@@ -3,16 +3,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=7';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=7';
-import * as offline from '../modules/offline.js?v=7';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=7';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=7';
+} from '../modules/storage.js?v=8';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=8';
+import * as offline from '../modules/offline.js?v=8';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=8';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=8';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=7';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=7';
+} from '../modules/dataModel.js?v=8';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=8';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -296,9 +296,8 @@ function mergeStates(base, local, remote) {
         '既読': { ...(remote['既読'] || {}) },
         'ハイライト': { ...(remote['ハイライト'] || {}) },
         'アーカイブ': { ...(remote['アーカイブ'] || {}) },
-        'あとで読む': { ...(remote['あとで読む'] || {}) },
     };
-    for (const field of ['既読', 'アーカイブ', 'あとで読む']) {
+    for (const field of ['既読', 'アーカイブ']) {
         for (const [key, value] of Object.entries(local[field] || {})) {
             const before = base[field]?.[key];
             if (value === before) continue;               // この端末では変えていない
@@ -1002,7 +1001,7 @@ function renderBookSidebarShell(book) {
             <div class="book-title">${escapeHtml(book['書名'] || book['ID'])}</div>
             <div class="book-meta">${escapeHtml([book['著者'], book['ステータス']].filter(Boolean).join(' ・ '))}</div>
             <div class="offline-box" id="offline-box"></div>
-            <details class="chapter-toc">
+            <details class="chapter-toc"${book['種別'] === 'newspaper' ? ' open' : ''}>
                 <summary class="chapter-toc-summary">目次<span class="chapter-toc-progress" id="chapter-toc-progress"></span></summary>
                 <div class="chapter-holder" data-book-id="${escapeAttr(book['ID'])}"></div>
             </details>
@@ -1089,7 +1088,6 @@ async function openBook(book, pageIdx = null) {
         pageIdx = firstUnreadIdx >= 0 ? firstUnreadIdx : 0;
     }
     selectedPageIdx = Math.min(Math.max(pageIdx, 0), Math.max(selectedPages.length - 1, 0));
-    npLaterView = false;
     renderContentArea();
     renderChapterList(book);
     renderOfflineBox(book);
@@ -1188,7 +1186,6 @@ function renderSummaryView() {
     holder.querySelectorAll('.text-mark-jump-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             selectedPageIdx = Number(btn.dataset.pageIdx);
-            npLaterView = false;
             activeTab = 'content';
             renderContentArea();
         });
@@ -1441,7 +1438,6 @@ function renderMarkerListView(color, mode) {
     holder.querySelectorAll('.marker-jump-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             selectedPageIdx = Number(btn.dataset.pageIdx);
-            npLaterView = false;
             activeTab = 'content';
             renderContentArea();
         });
@@ -1458,17 +1454,15 @@ function renderMarkerListView(color, mode) {
 
 // ===== 新聞ビュー：1ページ（チャンク）分の記事を描画 =====
 // 記事に「段」があるページ（2026-11-27〜、brain #-95）は3段で出す：上段「今日の10本」（要約つき）・
-// 中段「ほかの話題」（一言だけ）・下段「見出し」（見出しだけ、たたむ）。段の無いページ（古い日・アーカイブ・
-// あとで読む）は従来どおり面ごとの見出し帯で出す。どの段も本文は<details>で開ける。
-// 記事ごとの印は「あとで読む」（週末に一覧で読む）と「アーカイブ」（ずっと残す）の2つで、別のもの。
+// 中段「ほかの話題」（一言だけ）・下段「見出し」（見出しだけ、たたむ）。段の無いページ（古い日・アーカイブ）は
+// 従来どおり面ごとの見出し帯で出す。どの段も本文は<details>で開ける。
+// 記事ごとの印は「アーカイブ」だけ（2026-11-29、brain #-153で「あとで読む」をやめ、アーカイブに一本化）。
 
 const NP_TIERS = [
     { key: '上', title: '今日の10本' },
     { key: '中', title: 'ほかの話題' },
     { key: '下', title: '見出し' },
 ];
-
-let npLaterView = false; // true：「あとで読む」の一覧を出している
 
 function npBodyHtml(art) {
     const paragraphs = (art['本文'] || '').split('\n').filter(p => p.trim()).map(p => `<p>${escapeHtml(p)}</p>`).join('');
@@ -1479,10 +1473,6 @@ function npChecksHtml(art) {
     const id = escapeAttr(art['ID'] || '');
     return `
         <span class="np-checks">
-            <label class="page-read-check np-later-check">
-                <input type="checkbox" class="np-later-checkbox" data-article-id="${id}" ${art['あとで読む'] ? 'checked' : ''}>
-                あとで読む
-            </label>
             <label class="page-read-check np-archive-check">
                 <input type="checkbox" class="np-archive-checkbox" data-article-id="${id}" ${art['アーカイブ'] ? 'checked' : ''}>
                 アーカイブ
@@ -1559,28 +1549,6 @@ function renderNewspaperArticles(page) {
     }).join('');
 }
 
-// 「あとで読む」の印が付いた記事を、本の全ページ（未完了の日・あとで読む・アーカイブ）から集める
-function npLaterArticles() {
-    const out = [];
-    for (const page of selectedPages) {
-        for (const art of page['記事'] || []) {
-            if (art['あとで読む']) out.push({ art, page });
-        }
-    }
-    return out;
-}
-
-function renderNewspaperLaterList() {
-    const items = npLaterArticles();
-    if (items.length === 0) return '<p class="placeholder">「あとで読む」の印が付いた記事はありません。</p>';
-    // 日付のページの記事は面の前に日付を添える（あとで読む・アーカイブへ移った記事は、面に日付が入っている）
-    const dayLabel = page => String(page['表示ページ'] || '').replace(/（\d+\/\d+）$/, '');
-    return items.map(({ art, page }) => {
-        const face = page['日付'] >= 99999998 ? art['面'] : `${dayLabel(page)}　${art['面'] || ''}`;
-        return npArticleHtml({ ...art, '面': face }, 'full', true);
-    }).join('');
-}
-
 function findNewspaperArticle(id) {
     for (const page of selectedPages) {
         for (const art of page['記事'] || []) {
@@ -1606,7 +1574,21 @@ function renderPageView() {
     const isNewspaper = selectedBook['種別'] === 'newspaper';
     const pageLocationLabel = isNewspaper ? label : `p.${label}`;
 
+    // 新聞は上下とも同じ形：1行目に「書名 ／ 日付（n/m）（x / y）」、2行目に ←・完了・→（文言なし）（2026-11-29、brain #-153）
+    const npNav = (suffix) => `
+        <div class="page-nav np-page-nav ${suffix ? 'page-nav--bottom' : ''}">
+            <div class="np-page-nav-title">${escapeHtml(selectedBook['書名'] || '')} ／ ${escapeHtml(pageLocationLabel)}（${posLabel}）</div>
+            <div class="np-page-nav-row">
+                <button type="button" class="page-nav-btn np-page-nav-btn" id="page-prev-btn${suffix}" aria-label="前のページ" ${selectedPageIdx === 0 ? 'disabled' : ''}>←</button>
+                <label class="page-read-check np-page-nav-check" title="完了">
+                    <input type="checkbox" id="page-read-checkbox${suffix}" aria-label="完了" ${page['既読'] ? 'checked' : ''}>
+                </label>
+                <button type="button" class="page-nav-btn np-page-nav-btn" id="page-next-btn${suffix}" aria-label="次のページ" ${selectedPageIdx === selectedPages.length - 1 ? 'disabled' : ''}>→</button>
+            </div>
+        </div>`;
+
     holder.innerHTML = `
+        ${isNewspaper ? npNav('') : `
         <div class="page-nav">
             <button type="button" class="page-nav-btn" id="page-prev-btn" ${selectedPageIdx === 0 ? 'disabled' : ''}>← 前のページ</button>
             <span class="page-indicator">${selectedBook['書名']} ／ ${pageLocationLabel}（${posLabel}）</span>
@@ -1615,7 +1597,7 @@ function renderPageView() {
                 完了
             </label>
             <button type="button" class="page-nav-btn" id="page-next-btn" ${selectedPageIdx === selectedPages.length - 1 ? 'disabled' : ''}>次のページ →</button>
-        </div>
+        </div>`}
         ${isNewspaper ? '' : `
         <div class="highlight-toolbar">
             ${Object.entries(MARKER_COLORS).map(([key, c]) => `
@@ -1632,13 +1614,8 @@ function renderPageView() {
                 <button type="button" class="page-nav-btn" id="marker-cancel-btn">キャンセル</button>
             </div>
         ` : ''}`}
-        ${isNewspaper ? `
-        <div class="np-later-bar">
-            <button type="button" class="page-nav-btn" id="np-later-toggle">${npLaterView ? '← 紙面に戻る' : `あとで読む（${npLaterArticles().length}本）`}</button>
-            ${npLaterView ? '<span class="np-later-note">印を外した記事は、次の新聞の登録のときに一覧から外れます（アーカイブの印もあればアーカイブへ）</span>' : ''}
-        </div>` : ''}
         ${isNewspaper
-            ? `<div class="page-body newspaper-body">${npLaterView ? renderNewspaperLaterList() : renderNewspaperArticles(page)}</div>`
+            ? `<div class="page-body newspaper-body">${renderNewspaperArticles(page)}</div>`
             : `<div class="page-body ${markerColor ? 'marker-mode' : ''}" style="${markerColor ? `--marker-preview:${MARKER_COLORS[markerColor].bg}` : ''}">${marked.parse(withHighlightMarks(page['本文'] || '', page['ハイライト']))}</div>`}
         ${(page['画像'] && page['画像'].length > 0) ? `
             <div class="page-images" id="page-images">
@@ -1649,6 +1626,7 @@ function renderPageView() {
                 `).join('')}
             </div>
         ` : ''}
+        ${isNewspaper ? npNav('-bottom') : `
         <div class="page-nav page-nav--bottom">
             <button type="button" class="page-nav-btn" id="page-prev-btn-bottom" ${selectedPageIdx === 0 ? 'disabled' : ''}>← 前のページ</button>
             <label class="page-read-check">
@@ -1656,11 +1634,17 @@ function renderPageView() {
                 完了
             </label>
             <button type="button" class="page-nav-btn" id="page-next-btn-bottom" ${selectedPageIdx === selectedPages.length - 1 ? 'disabled' : ''}>次のページ →</button>
-        </div>
+        </div>`}
     `;
 
-    const goPrev = () => { if (selectedPageIdx > 0) { selectedPageIdx--; renderPageView(); holder.scrollTo(0, 0); } };
-    const goNext = () => { if (selectedPageIdx < selectedPages.length - 1) { selectedPageIdx++; renderPageView(); holder.scrollTo(0, 0); } };
+    // ページを移ったら、本文の先頭（タブの上）まで画面を戻す。スクロールするのは画面全体なので、windowを動かす
+    // （2026-11-29、brain #-153。それまでのholder.scrollTo(0, 0)はholderがスクロールしないため効いていなかった）
+    const scrollToContentTop = () => {
+        const top = content.getBoundingClientRect().top + window.scrollY;
+        if (window.scrollY > top) window.scrollTo(0, top);
+    };
+    const goPrev = () => { if (selectedPageIdx > 0) { selectedPageIdx--; renderPageView(); scrollToContentTop(); } };
+    const goNext = () => { if (selectedPageIdx < selectedPages.length - 1) { selectedPageIdx++; renderPageView(); scrollToContentTop(); } };
 
     document.getElementById('page-prev-btn')?.addEventListener('click', goPrev);
     document.getElementById('page-next-btn')?.addEventListener('click', goNext);
@@ -1676,23 +1660,13 @@ function renderPageView() {
         });
     });
 
-    // 記事の印（あとで読む・アーカイブ）。「あとで読む」の一覧には別のページの記事も出るので、IDで探す
-    [['.np-archive-checkbox', 'アーカイブ'], ['.np-later-checkbox', 'あとで読む']].forEach(([selector, field]) => {
-        holder.querySelectorAll(selector).forEach(cb => {
-            cb.addEventListener('change', (e) => {
-                const art = findNewspaperArticle(e.target.dataset.articleId);
-                if (art) art[field] = e.target.checked;
-                markUnsaved();
-                const toggle = document.getElementById('np-later-toggle');
-                if (field === 'あとで読む' && toggle && !npLaterView) toggle.textContent = `あとで読む（${npLaterArticles().length}本）`;
-            });
+    // 記事の印（アーカイブ）
+    holder.querySelectorAll('.np-archive-checkbox').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+            const art = findNewspaperArticle(e.target.dataset.articleId);
+            if (art) art['アーカイブ'] = e.target.checked;
+            markUnsaved();
         });
-    });
-
-    document.getElementById('np-later-toggle')?.addEventListener('click', () => {
-        npLaterView = !npLaterView;
-        renderPageView();
-        holder.scrollTo(0, 0);
     });
 
     holder.querySelectorAll('.marker-color-btn').forEach(btn => {
