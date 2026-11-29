@@ -556,7 +556,7 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
   margin-bottom: 0;
 }
 
-/* 3段の構成（上段「今日の10本」・中段「ほかの話題」・下段「見出し」）と「あとで読む」（2026-11-27、brain #-95） */
+/* 3段の構成（上段「今日の10本」・中段「ほかの話題」・下段「見出し」）と（2026-11-27、brain #-95） */
 .np-checks {
   display: inline-flex;
   flex-wrap: wrap;
@@ -614,16 +614,32 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
   font-weight: 400;
   color: var(--accent);
 }
-.np-later-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin: 8px 0;
+/* 新聞のページ送り（上下とも同じ形）：1行目＝書名・日付・位置、2行目＝← 完了 →（2026-11-29、brain #-153） */
+.np-page-nav {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
 }
-.np-later-note {
-  font-size: 12px;
-  color: #6b7280;
+.np-page-nav-title {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.np-page-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.np-page-nav-btn {
+  min-width: 64px;
+  padding: 8px 16px;
+  font-size: 18px;
+  line-height: 1;
+}
+.np-page-nav-check input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
 }
 
 /* ===== 図版（グラフ等のページ画像） ===== */
