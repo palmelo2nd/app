@@ -49,6 +49,7 @@
 - **読み込み:** 起動時は先に端末内キャッシュを表示し、続けてGitHub APIから読む。端末内に未保存の変更があれば、同期済みの基準・端末・GitHubの3-wayマージで両方を残す（無ければGitHubの内容にする）。通信に失敗したらキャッシュの内容のまま使う。
 - **書き込み:** 保存ボタン押下 → 即座にLocalStorage更新 → GitHubへPUT送信。圏外失敗時もデータはローカルに保持＋ユーザー通知。
 - **同期の決まり（2026-11-11、v74）:** (1) 端末内キャッシュへ書くときは`saveCache`を直接呼ばず、`app.js`の`writeLocalCache`／`refreshLocalCache`／`persistLocalCache`を通す（未保存の変更があるとき、同期済みの基準`brain_cached_base`を一緒に残すため。これが無いと、開き直したときに未保存分を見分けられず消える）。(2) GitHubとの通信は`loadFromGitproject`／`saveToGithub`（中で`runSync`を通り、1つずつ順番に実行される）を使い、`fetchFile`／`saveFile`を新しい場所から直接呼ばない。(3) `lastSyncedMarkdown`（同期済みの基準）に入れてよいのは、GitHubから読んだ内容・GitHubへ送って成功した内容・端末内に残した基準だけ（マージ後の内容や未保存分を含むキャッシュを入れると、保存を押しても「変更なし」と判定されて送られない）。経緯：`app_data/docs/brain/261111_同期の取りこぼし対策.md`
+- **アプリ本体（2026-11-30、v88、brain #-179）:** `sw.js`（中身は共通部品`../index_common/js/sw_core.js`、キャッシュ名`brain-shell`）が画面・JS・CSS・CDNを端末に残し、圏外で新しく開いても画面が出る。登録は`js/modules/shell.js`の`registerShellWorker`（起動時）。保存のたびに`requestPersistentStorage`（`navigator.storage.persist()`）を呼ぶ。iPhoneではホーム画面に置いてもらう（置かないと7日使わないと消えることがある）。「キャッシュ更新」は`brain-`で始まるキャッシュとbrainのSWだけを消す。経緯：`office/lab/works/261130_圏外対策をほかのアプリへ.md`
 - **注意:** LocalStorageキャッシュが残っていると、GitHub側を更新してもアプリ表示が古いままになることがある。データ不整合の調査時はまず「キャッシュ更新／Load」操作を確認する。
 
 ### データパース・整合性
@@ -121,6 +122,7 @@ updateView(filtered); // 画面描画
 
 - 2026-11-24（v86）: MM（マインドマップ）タブを追加した（brainのタスク#-37、labで決定。計画書と経緯：`app_data/docs/brain/261124_MMタブ.md`）。描くのはMermaidのmindmap（本人の選択。CDNから、MMタブを開いたときだけ`js/views/mindMap.js`内で動的importする）。**How to apply:** (1) Mermaidのmindmapには押したときの動き（click）が無いので、SVGのノードに書いた順で付く`<描画ID>-node_<番号>`と、`buildMindMapSource`が返す`ids`（書いた順のタスクID）を対応させてメニューを付けている。Mermaidの文を書く順番を変えるときは`ids`も同じ順にすること（Mermaidの版を上げたら、この対応が保たれているかを確かめる）。(2) ノードの文字はMermaidの記号と重なる括弧などを全角に置き換えている（`sanitizeLabel`）。(3) ステータスの色はノードの次の行の`:::mm-xxx`とCSS（`.mm-map`以下）で付ける。全画面の写しにも`.mm-map`を付けて同じ色を当てる。(4) 同じ中身なら描き直さない（`renderCalendar2`のたびにMermaidを走らせないため）。確認：実データを端末内キャッシュに入れてPlaywrightで、全体・中心の切替・深さ・完了の切替・メニュー（中心にする・編集）・全画面、PC幅と390px幅（横にはみ出さない）。全体（約150ノード）は重なりが多く読みにくい（Mermaidの放射状の配置のため）。枝を中心にして使う
 - 2026-11-24（v87）: MMタブに上のカテゴリ（`currentCategory`、ctxの`getCategory`）を効かせた（本人の依頼）。`buildMindMapChildren`で、そのカテゴリの行と、その祖先の行だけを残す。Why：親が別のカテゴリ・空欄の子があり（2026-11-24時点で11件）、`filterMainDataByCategory`で単純に絞ると枝ごと見えなくなるため。中心に選んだ行はカテゴリが違っても残す
+- 2026-11-30（v88）: 圏外でも開けるようにした（brain #-179）。`sw.js`と`js/modules/shell.js`を足し、SWの中身は共通部品`index_common/js/sw_core.js`に置いた（note・memory・日記・readingも順に移す。設計部の決定：`office/lab/works/261130_圏外対策をほかのアプリへ.md`）。確認：Playwrightで一度開いて`brain-shell`にJS・CSS・CDN（36件）が残ること、GitHub APIを外し圏外にして開き直すと画面と端末内のデータが出て「オフライン（未同期）」になること、「キャッシュ更新」でほかのアプリのキャッシュ（`reading-offline`）が残ること。iPhone実機の機内モードはまだ
 
 ## 用語変更履歴
 

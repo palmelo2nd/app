@@ -1,6 +1,6 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, activate } from './modules/storage.js?v=17';
+import { loadToken, saveToken, activate } from './modules/storage.js?v=18';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -19,7 +19,7 @@ if (versionBadgeEl && CURRENT_VERSION) versionBadgeEl.textContent = `v${CURRENT_
 // ===== アプリ一覧（名前・説明の辞書。表示するかどうかはデータ側のapps.jsonで決める） =====
 // offline: true は、圏外でも開けるアプリ（自分のsw.jsを持つもの）。それ以外は圏外のとき薄く表示して「圏外では開けません」と添える
 const APPS = [
-    { id: 'brain',  name: 'Brain',  desc: 'タスク管理' },
+    { id: 'brain',  name: 'Brain',  desc: 'タスク管理', offline: true },
     { id: 'stock',  name: 'Stock',  desc: '投資・ポートフォリオ' },
     { id: 'cook',   name: 'Cook',   desc: '料理データベース' },
     { id: 'reading', name: 'Reading', desc: '読む・目指す・決まり・記録（旧book・dream）', offline: true },
