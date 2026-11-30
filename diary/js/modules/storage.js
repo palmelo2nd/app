@@ -85,3 +85,18 @@ export function saveDraft(key, value) {
     if (Object.keys(drafts).length === 0) safeRemove(DRAFT_KEY);
     else safeSet(DRAFT_KEY, JSON.stringify(drafts));
 }
+
+// ===== 未送信の操作（圏外対策。2026-11-30、brain #-182） =====
+// 投稿・編集・削除・コメント・リアクションを1件ずつ順に残し、電波が戻ったら古い順に送る。写真の中身はCache Storageの diary-pending
+
+const PENDING_KEY = 'diary_pending';
+
+export function loadPendingOps() {
+    try { return JSON.parse(safeGet(PENDING_KEY)) || []; } catch (_) { return []; }
+}
+
+/** 残せなかったら（容量不足など）例外を投げる。未送信が消えたと気づかないままにしないため */
+export function savePendingOps(ops) {
+    if (!ops.length) { safeRemove(PENDING_KEY); return; }
+    localStorage.setItem(PENDING_KEY, JSON.stringify(ops));
+}
