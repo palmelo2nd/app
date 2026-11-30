@@ -52,6 +52,12 @@
 - **アプリ本体（2026-11-30、v88、brain #-179）:** `sw.js`（中身は共通部品`../index_common/js/sw_core.js`、キャッシュ名`brain-shell`）が画面・JS・CSS・CDNを端末に残し、圏外で新しく開いても画面が出る。登録は`js/modules/shell.js`の`registerShellWorker`（起動時）。保存のたびに`requestPersistentStorage`（`navigator.storage.persist()`）を呼ぶ。iPhoneではホーム画面に置いてもらう（置かないと7日使わないと消えることがある）。「キャッシュ更新」は`brain-`で始まるキャッシュとbrainのSWだけを消す。経緯：`office/lab/works/261130_圏外対策をほかのアプリへ.md`
 - **注意:** LocalStorageキャッシュが残っていると、GitHub側を更新してもアプリ表示が古いままになることがある。データ不整合の調査時はまず「キャッシュ更新／Load」操作を確認する。
 
+### PCの定期同期（2026-11-30、brain #-187）
+- `tools/brain_sync.py`をタスクスケジューラ「BrainSync」が5分おきに動かす（登録は`tools/register_task.ps1`）。app_data（共有の作業ツリー）のローカルcommitをfetchして、先行ならpush、遅れなら早送り、両方なら別の作業ツリー（`%LOCALAPPDATA%/brain_sync/wt`）でGitHubの最新の上に積み直してpushし、共有の作業ツリーを`git reset --keep`で動かす。brain/data.mdは`merge.js`の`mergeMainData`と同じタスク単位の3者マージで合わせる（Python版。`dataModel.js`の`normalizeMainRow`・`compactMainRow`・`stringifyMarkdown`と同じ形で書く。**これらの規則を変えたら`brain_sync.py`も合わせる**）
+- 同じタスクを両方で直した・brain以外のファイルがぶつかった・JSONが壊れているときはpushを止め、共有の作業ツリーには触らない。`%LOCALAPPDATA%/brain_sync/通知.md`に書いてトーストを出す。3回続けて失敗・30分続けて見送りでも知らせる。記録は同じ場所の`sync.log`・`state.json`
+- 走らない条件：`app_data/.git/brain-writing.lock`（AIの書き込み中の印。30分より古いものは無視）／brain/data.mdに未コミットの変更／gitの操作の途中／main以外。走っている間は`app_data/.git/brain-sync.running`を置く
+- 試験：`BRAIN_SYNC_REPO`・`BRAIN_SYNC_STATE`で作業ツリーと控えの場所を差し替えられる。`--dry-run`は判定と積み直しの試しだけ
+
 ### データパース・整合性
 - Markdownデータ属性の操作はオブジェクトのキー名ベースで行う。行番号・インデックス依存のアクセスは禁止。
 - 列名（変数名）を変更する場合、以下の3箇所すべてを揃える必要がある（1箇所でも漏れると `master.js` の整合性チェックで警告が出る）:
