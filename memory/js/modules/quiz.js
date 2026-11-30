@@ -1,5 +1,5 @@
 // (1) インポート
-import { isDue, calcAccuracy, formatDateOnly } from './srs.js';
+import { isDue, calcAccuracy, formatDateOnly } from './srs.js?v=3';
 
 /**
  * 指定した種別のうち、復習期限が来ているカードを抽出する。

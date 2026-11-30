@@ -34,6 +34,18 @@ body {
     font-size: 1.3rem;
 }
 
+.sync-badge {
+    font-size: 0.7rem;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: #ffb74d;
+    color: #3e2723;
+}
+
+.sync-badge[hidden] {
+    display: none;
+}
+
 .app-version-badge {
     font-size: 0.7rem;
     color: rgba(255, 255, 255, 0.75);
