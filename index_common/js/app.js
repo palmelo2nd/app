@@ -1,6 +1,6 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, activate } from './modules/storage.js?v=19';
+import { loadToken, saveToken, activate } from './modules/storage.js?v=20';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -23,7 +23,7 @@ const APPS = [
     { id: 'stock',  name: 'Stock',  desc: '投資・ポートフォリオ' },
     { id: 'cook',   name: 'Cook',   desc: '料理データベース' },
     { id: 'reading', name: 'Reading', desc: '読む・目指す・決まり・記録（旧book・dream）', offline: true },
-    { id: 'memory', name: 'Memory', desc: '記憶カード' },
+    { id: 'memory', name: 'Memory', desc: '記憶カード', offline: true },
     { id: 'kanzi',  name: 'Kanzi',  desc: '漢字学習' },
     { id: 'diary',  name: 'Diary',  desc: '日記の閲覧・入力' },
     { id: 'note',   name: 'Note',   desc: 'ナレッジ（手順・ルール・メモ）', offline: true },
