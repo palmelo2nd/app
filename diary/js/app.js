@@ -1,14 +1,16 @@
-// 現在のバージョン: 4
+// 現在のバージョン: 6
 // JS/CSSを変更した際は、index.htmlの参照とこのファイルのimport文の?v=Nを同じ値に揃えること（brain/book等と同じ方式）。
+// すべて同じ値にしておく（Service Workerが、今の ?v=N と違う版を端末から消すため。js/modules/shell.js）
 import {
     loadToken, saveToken, loadCache, saveCache, loadMyName, saveMyName,
-    loadLastSeen, saveLastSeen, loadDraft, saveDraft
-} from './modules/storage.js?v=5';
-import { fetchFile, saveFile, listFileNames, saveBinary, fetchBlob, deleteFile } from './modules/github.js?v=5';
+    loadLastSeen, saveLastSeen, loadDraft, saveDraft, loadPendingOps, savePendingOps
+} from './modules/storage.js?v=6';
+import { fetchFile, saveFile, listFileNames, saveBinary, fetchBlob, deleteFile } from './modules/github.js?v=6';
 import {
     parseFrontMatter, stringifyDiaryFile, countChars, nowStamp, newId, sortNewestFirst, lastTouched, collectAuthors
-} from './modules/dataModel.js?v=5';
-import { compressPhoto } from './modules/photo.js?v=5';
+} from './modules/dataModel.js?v=6';
+import { compressPhoto, blobToBase64 } from './modules/photo.js?v=6';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=6';
 
 // 画面右上の「vバッジ」表示（import.meta.urlの?v=Nから取得。brain/bookと同じ方式）
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -26,7 +28,8 @@ const REACTIONS = ['👍', '❤️', '😂', '😮', '😢'];
 const PAGE_SIZE = 20; // 一覧に一度に出す記事数（「もっと見る」で追加）
 
 // ===== 状態 =====
-let yearData = {};          // 年 -> { diaryData, tail, sha }
+let baseData = {};          // 年 -> { diaryData, tail, sha }（GitHubから最後に読んだ内容。端末のdiary_cache_*と同じ）
+let yearData = {};          // 画面に出す内容＝baseDataに未送信の操作を重ねたもの（rebuildView）
 let filterPerson = '';      // '' = すべて
 let filterDate = '';        // '' または 'YYYY/MM/DD'
 let calYear, calMonth;      // カレンダーに表示中の年・月（月は1〜12）
@@ -109,19 +112,21 @@ function parseYears(names) {
 
 function loadFromCache() {
     const cached = loadCache('years');
-    if (!cached) return false;
-    yearData = {};
-    for (const year of parseYears(JSON.parse(cached.content))) {
-        const c = loadCache(year);
-        if (!c) continue;
-        try {
-            const { data, tail } = parseFrontMatter(c.content);
-            yearData[year] = { diaryData: data.diaryData || [], tail, sha: c.sha };
-        } catch (error) {
-            console.error(error);
+    baseData = {};
+    if (cached) {
+        for (const year of parseYears(JSON.parse(cached.content))) {
+            const c = loadCache(year);
+            if (!c) continue;
+            try {
+                const { data, tail } = parseFrontMatter(c.content);
+                baseData[year] = { diaryData: data.diaryData || [], tail, sha: c.sha };
+            } catch (error) {
+                console.error(error);
+            }
         }
     }
-    return true;
+    rebuildView(); // 未送信の操作（圏外で書いた記事など）を重ねる
+    return !!cached;
 }
 
 /**
@@ -161,9 +166,17 @@ function selectPoster(name) {
     editingCommentId = '';
 }
 
+function showStatus(online) {
+    const count = pendingOps.length;
+    if (count) setNetworkStatus(`<span class="status-badge unsaved-badge">未送信 ${count}件</span>`);
+    else if (online) setNetworkStatus('<span class="status-badge online-badge">オンライン（最新）</span>');
+    else setNetworkStatus('<span class="status-badge offline-badge">オフライン（未同期）</span>');
+}
+
 async function loadAll(token, silent = true) {
     if (!token) { if (!silent) alert('トークンを入力してください'); return; }
     try {
+        await flushPending(); // 先に未送信を送る（圏外なら送らずに進み、下の読み込みも失敗してオフライン表示になる）
         const names = await listFileNames(token, OWNER, REPO, DIR);
         const years = parseYears(names);
         const next = {};
@@ -174,43 +187,304 @@ async function loadAll(token, silent = true) {
             saveCache(year, content, sha);
         }));
         saveCache('years', JSON.stringify(names), '');
-        yearData = next;
+        baseData = next;
+        rebuildView();
         synced = true;
         markNew();
-        setNetworkStatus('<span class="status-badge online-badge">オンライン（最新）</span>');
+        showStatus(true);
     } catch (error) {
         console.error(error);
-        setNetworkStatus('<span class="status-badge offline-badge">オフライン（未同期）</span>');
+        showStatus(false);
         if (!silent) alert('通信できませんでした（' + error.message + '）。端末内に保存されている前回のデータを表示します。');
     }
     renderDiary();
 }
 
+// ===== 未送信の操作（圏外対策。2026-11-30、brain #-182） =====
+// 決定は設計部のwork（office/lab/works/261130_圏外対策をほかのアプリへ.md）。
+// 書く操作（投稿・編集・削除・コメント・リアクション）は、まず「操作」として端末（diary_pending）に残し、古い順にGitHubへ送る。
+// 画面に出すのは「GitHubから最後に読んだ内容（baseData）」に未送信の操作を重ねたもの（yearData）。
+// 圏外・トークン無しなら残したまま。電波が戻ったとき（online）・起動時・「読込」・次の書き込みのときに送る。
+// 送るときは毎回年ファイルを取り直して操作をかけ直すので、ほかの人の書き込みと混ざっても消えない。
+// 同じ操作を2回送っても結果が変わらないようにしてある（応答が届かず送り直したときのため）。
+// 写真は Cache Storage の diary-pending（キー ./__pending/<保存先のパス>）に残し、その操作を送る直前に上げる。送れたら消す（自動では消さない）。
+
+const PENDING_PHOTO_CACHE = 'diary-pending';
+const NO_CHANGE = Symbol('no-change');
+const photoKey = (path) => new Request(`./__pending/${encodeURIComponent(path)}`);
+let pendingOps = loadPendingOps();
+let flushing = null;
+let lastSendError = '';
+
+// 通信できなかった（fetchの失敗）。HTTPの応答があったものや、記事が見つからないものは含めない
+function isNetworkError(error) { return !error.status && !error.gone; }
+function goneError(message) { const e = new Error(message); e.gone = true; return e; }
+
+function yearOf(view, year) {
+    return view[year] || (view[year] = { diaryData: [], tail: '\n', sha: undefined });
+}
+
+/** 記事を全部の年から探す。(4) { year, entry, list } または null */
+function locate(view, id) {
+    for (const [year, y] of Object.entries(view)) {
+        const entry = (y.diaryData || []).find(e => e['ID'] === id);
+        if (entry) return { year, entry, list: y.diaryData };
+    }
+    return null;
+}
+
+/** 画面に出す内容を作り直す：GitHubの内容（baseData）に、未送信の操作を古い順に重ねる */
+function rebuildView() {
+    const view = structuredClone(baseData);
+    for (const op of pendingOps) {
+        try {
+            if (op.type === 'edit') applyEditLocal(view, op);
+            else mutateYear(yearOf(view, op.type === 'post' ? op.entry['日付'].slice(0, 4) : op.year).diaryData, op);
+        } catch (_) { /* ほかの人が消した記事への操作など。送るときに知らせる */ }
+    }
+    yearData = view;
+}
+
+function applyEdit(e, op) {
+    e['日付'] = op.date;
+    e['本文'] = op.body;
+    e['更新日時'] = op.stamp;
+    if (op.photoMode === 'remove') e['写真'] = '';
+    else if (op.photoMode === 'new') e['写真'] = op.photo.path;
+}
+
+function applyEditLocal(view, op) {
+    const loc = locate(view, op.id);
+    if (!loc) return;
+    applyEdit(loc.entry, op);
+    const year = op.date.slice(0, 4);
+    if (year !== loc.year) {
+        loc.list.splice(loc.list.indexOf(loc.entry), 1);
+        yearOf(view, year).diaryData.push(loc.entry);
+    }
+}
+
+/**
+ * 1つの年ファイルの記事の配列に、編集以外の操作をかける（画面用・送信用で共通）。
+ * (4) 変わらなかったら NO_CHANGE（もうかかっている＝前に送れていた）
+ */
+function mutateYear(d, op) {
+    switch (op.type) {
+        case 'post':
+            if (d.some(e => e['ID'] === op.entry['ID'])) return NO_CHANGE;
+            d.push(structuredClone(op.entry));
+            return;
+        case 'delete': {
+            const i = d.findIndex(e => e['ID'] === op.id);
+            if (i < 0) return NO_CHANGE;
+            d.splice(i, 1);
+            return;
+        }
+        case 'comment': {
+            const e = requireEntry(d, op.entryId);
+            const comments = e['コメント'] = e['コメント'] || [];
+            if (comments.some(c => c['ID'] === op.comment['ID'])) return NO_CHANGE;
+            comments.push({ ...op.comment });
+            return;
+        }
+        case 'commentEdit': {
+            const c = requireComment(requireEntry(d, op.entryId), op.commentId);
+            if (c['本文'] === op.body && c['更新日時'] === op.stamp) return NO_CHANGE;
+            c['本文'] = op.body;
+            c['更新日時'] = op.stamp;
+            return;
+        }
+        case 'commentDelete': {
+            const e = requireEntry(d, op.entryId);
+            const i = (e['コメント'] || []).findIndex(c => c['ID'] === op.commentId);
+            if (i < 0) return NO_CHANGE;
+            e['コメント'].splice(i, 1);
+            return;
+        }
+        case 'reaction': {
+            const e = requireEntry(d, op.entryId);
+            const rx = e['リアクション'] = e['リアクション'] || {};
+            const names = rx[op.emoji] || [];
+            if (names.includes(op.name) === op.on) return NO_CHANGE;
+            rx[op.emoji] = op.on ? [...names, op.name] : names.filter(n => n !== op.name);
+            if (rx[op.emoji].length === 0) delete rx[op.emoji];
+            return;
+        }
+    }
+    throw new Error('知らない操作です：' + op.type);
+}
+
+/** 操作を1つ端末に残して、画面の内容を作り直す */
+function enqueue(op) {
+    pendingOps.push(op);
+    try {
+        savePendingOps(pendingOps);
+    } catch (error) {
+        pendingOps.pop();
+        throw new Error('端末に保存できませんでした（空き容量が足りない可能性があります）');
+    }
+    rebuildView();
+    requestPersistentStorage(); // 端末に残した未送信をブラウザが消さないように
+}
+
+/** 付けた写真を端末（diary-pending）に残す。(4) { path, sent: false } */
+async function keepPhoto(entryId, photo) {
+    const path = `${PHOTO_DIR}/${entryId}-${Date.now()}.jpg`;
+    const cache = await caches.open(PENDING_PHOTO_CACHE); // 使えない環境ではここで失敗し、「保存できませんでした」と出す
+    await cache.put(photoKey(path), new Response(photo.blob, { headers: { 'Content-Type': 'image/jpeg' } }));
+    photoUrls.set(path, photo.url);
+    return { path, sent: false };
+}
+
+async function pendingPhotoBlob(path) {
+    try {
+        const hit = await (await caches.open(PENDING_PHOTO_CACHE)).match(photoKey(path));
+        return hit ? await hit.blob() : null;
+    } catch (_) { return null; }
+}
+
+async function forgetPendingPhoto(op) {
+    if (!op.photo) return;
+    try { await (await caches.open(PENDING_PHOTO_CACHE)).delete(photoKey(op.photo.path)); } catch (_) { /* 何もしない */ }
+}
+
+/**
+ * 未送信の操作を古い順に送る。同時には1回だけ走る。
+ * (4) 'saved'（全部送れた）| 'offline'（圏外で止まった）| 'local'（トークンが無い）| 'error'（トークン違いなどで止まった）
+ */
+function flushPending() {
+    if (!flushing) flushing = doFlush().finally(() => { flushing = null; });
+    return flushing;
+}
+
+async function doFlush() {
+    if (!pendingOps.length) return 'saved';
+    const token = getToken();
+    if (!token) return 'local';
+    let result = 'saved';
+    while (pendingOps.length) {
+        const op = pendingOps[0];
+        try {
+            await sendOp(token, op);
+        } catch (error) {
+            if (isNetworkError(error)) { result = 'offline'; break; }
+            if (!error.gone) {
+                // トークン違い・競合が続いたなど：残したまま止め、次の機会に送り直す
+                console.error(error);
+                lastSendError = error.message;
+                result = 'error';
+                break;
+            }
+            // 送りようがない（ほかの人が記事を消したなど）：この操作は取りやめて知らせる
+            console.error(error);
+            toast('送れなかった操作を取りやめました：' + error.message, true);
+            if (op.photo?.sent) await removePhoto(token, op.photo.path);
+        }
+        pendingOps.shift();
+        savePendingOps(pendingOps);
+        await forgetPendingPhoto(op);
+    }
+    rebuildView();
+    return result;
+}
+
+/** 操作を1つGitHubへ送る（写真があれば先に上げる） */
+async function sendOp(token, op) {
+    if (op.photo && !op.photo.sent) {
+        const blob = await pendingPhotoBlob(op.photo.path);
+        if (blob) {
+            try {
+                await saveBinary(token, OWNER, REPO, op.photo.path, await blobToBase64(blob), 'docs: 日記アプリから写真を追加');
+            } catch (error) {
+                if (error.status !== 422) throw error; // 422＝もうある（前回、送れたのに応答が届かなかった）
+            }
+            op.photo.sent = true;
+        } else {
+            // 端末に写真が残っていない（ブラウザに消された）：写真なしで送る
+            toast('端末に残した写真が見つからないため、写真なしで送ります', true);
+            if (op.type === 'post') op.entry['写真'] = '';
+            else op.photoMode = 'keep';
+            op.photo = null;
+        }
+        savePendingOps(pendingOps);
+    }
+
+    if (op.type === 'edit') return sendEdit(token, op);
+    const year = op.type === 'post' ? op.entry['日付'].slice(0, 4) : op.year;
+    await updateYear(token, year, d => mutateYear(d, op), OP_MESSAGES[op.type]);
+    if (op.type === 'delete') await removePhoto(token, op.oldPhoto);
+}
+
+const OP_MESSAGES = {
+    post: 'docs: 日記を投稿', delete: 'docs: 日記を削除', comment: 'docs: 日記にコメント',
+    commentEdit: 'docs: 日記のコメントを編集', commentDelete: 'docs: 日記のコメントを削除', reaction: 'docs: 日記にリアクション',
+};
+
+async function sendEdit(token, op) {
+    const year = op.date.slice(0, 4);
+    if (op.fromYear === year) {
+        await updateYear(token, year, d => applyEdit(requireEntry(d, op.id), op), 'docs: 日記を編集');
+    } else {
+        // 年をまたいで日付を変えたときは、新しい年ファイルに入れてから元の年ファイルから外す（途中で切れても記事を失わないように）
+        const source = (await readYear(token, op.fromYear)).find(e => e['ID'] === op.id);
+        await updateYear(token, year, d => {
+            let e = d.find(x => x['ID'] === op.id);
+            if (!e) {
+                if (!source) throw goneError('記事が見つかりません（ほかの人が削除した可能性があります）');
+                e = structuredClone(source);
+                d.push(e);
+            }
+            applyEdit(e, op);
+        }, 'docs: 日記を編集（年の移動）');
+        if (source) {
+            await updateYear(token, op.fromYear, d => {
+                const i = d.findIndex(x => x['ID'] === op.id);
+                if (i < 0) return NO_CHANGE;
+                d.splice(i, 1);
+            }, 'docs: 日記を編集（年の移動）');
+        }
+    }
+    if (op.photoMode !== 'keep' && op.oldPhoto && op.oldPhoto !== op.photo?.path) await removePhoto(token, op.oldPhoto);
+}
+
+async function readYear(token, year) {
+    try {
+        const file = await fetchFile(token, OWNER, REPO, yearPath(year));
+        return parseFrontMatter(file.content).data.diaryData || [];
+    } catch (error) {
+        if (error.status === 404) return [];
+        throw error;
+    }
+}
+
 /**
  * 年ファイルを取り直して変更し、保存する。競合（409）は取り直して1回だけ再試行。
- * (2) インプット: year, mutate(diaryData) — 配列を直接書き換える。戻り値はそのまま返す
+ * (2) インプット: token, year, mutate(diaryData) — 配列を直接書き換える。NO_CHANGE を返したら保存しない
  */
-async function updateYear(year, mutate, message) {
-    const token = getToken();
-    if (!token) throw new Error('トークンが入力されていません');
+async function updateYear(token, year, mutate, message) {
     for (let attempt = 0; attempt < 2; attempt++) {
-        let diaryData = [], tail = '\n', sha;
+        let diaryData = [], tail = '\n', sha, content = '';
         try {
             const file = await fetchFile(token, OWNER, REPO, yearPath(year));
             const parsed = parseFrontMatter(file.content);
             diaryData = parsed.data.diaryData || [];
             tail = parsed.tail;
             sha = file.sha;
+            content = file.content;
         } catch (error) {
             if (error.status !== 404) throw error; // 404＝その年の最初の記事
         }
         const result = mutate(diaryData);
+        if (result === NO_CHANGE) {
+            if (sha) { baseData[year] = { diaryData, tail, sha }; saveCache(year, content, sha); }
+            return result;
+        }
         const text = stringifyDiaryFile(diaryData, tail);
         try {
             const { newSha } = await saveFile(token, OWNER, REPO, yearPath(year), text, sha, message);
-            yearData[year] = { diaryData, tail, sha: newSha };
+            baseData[year] = { diaryData, tail, sha: newSha };
             saveCache(year, text, newSha);
-            const years = Object.keys(yearData).sort();
+            const years = Object.keys(baseData).sort();
             saveCache('years', JSON.stringify(years.map(y => `${y}.md`)), '');
             return result;
         } catch (error) {
@@ -222,19 +496,29 @@ async function updateYear(year, mutate, message) {
 
 function requireEntry(diaryData, id) {
     const entry = diaryData.find(e => e['ID'] === id);
-    if (!entry) throw new Error('記事が見つかりません（ほかの人が削除した可能性があります）');
+    if (!entry) throw goneError('記事が見つかりません（ほかの人が削除した可能性があります）');
     return entry;
 }
 
-// 通信を伴う操作の共通処理（二重押し防止・エラー表示・再描画）
+function locateOrThrow(id) {
+    const loc = locate(yearData, id);
+    if (!loc) throw new Error('記事が見つかりません');
+    return loc;
+}
+
+// 書く操作の共通処理（二重押し防止・端末に残す・送る・結果の表示・再描画）
 async function run(task, doneMessage) {
     if (busy) return;
-    if (!getToken()) return alert('トークンを入力してください');
     busy = true;
     diaryEl.classList.add('is-busy');
     try {
         await task();
-        if (doneMessage) toast(doneMessage);
+        const result = await flushPending();
+        if (result === 'saved') { if (doneMessage) toast(doneMessage); }
+        else if (result === 'offline') toast('圏外のため端末に残しました。電波が戻ったら送ります');
+        else if (result === 'local') toast('トークンが無いため端末に残しました（トークンを入れて「読込」を押すと送ります）');
+        else toast(`送れませんでした（${lastSendError}）。端末に残しているので、あとで「読込」を押してください`, true);
+        showStatus(result === 'saved');
     } catch (error) {
         console.error(error);
         toast('保存できませんでした：' + error.message, true);
@@ -245,39 +529,27 @@ async function run(task, doneMessage) {
     }
 }
 
-async function uploadPhoto(entryId, photo) {
-    const path = `${PHOTO_DIR}/${entryId}-${Date.now()}.jpg`;
-    await saveBinary(getToken(), OWNER, REPO, path, photo.base64, 'docs: 日記アプリから写真を追加');
-    photoUrls.set(path, photo.url);
-    return path;
-}
-
-async function removePhoto(path) {
+async function removePhoto(token, path) {
     if (!path) return;
     try {
-        await deleteFile(getToken(), OWNER, REPO, path, 'docs: 日記アプリから写真を削除');
+        await deleteFile(token, OWNER, REPO, path, 'docs: 日記アプリから写真を削除');
     } catch (error) {
         console.warn('写真の削除に失敗しました（記事の保存は完了しています）', error);
     }
 }
 
-// ===== 記事の操作 =====
+// ===== 記事の操作（端末に操作を残すだけ。送るのは run → flushPending） =====
 
 async function postEntry(dateStr, body) {
     const me = myName();
     const id = newId();
     const stamp = nowStamp();
-    const photoPath = composePhoto ? await uploadPhoto(id, composePhoto) : '';
+    const photo = composePhoto ? await keepPhoto(id, composePhoto) : null;
     const entry = {
         'ID': id, '日付': dateStr, '投稿者': me, '本文': body,
-        '投稿日時': stamp, '更新日時': stamp, '写真': photoPath, 'コメント': [], 'リアクション': {},
+        '投稿日時': stamp, '更新日時': stamp, '写真': photo ? photo.path : '', 'コメント': [], 'リアクション': {},
     };
-    try {
-        await updateYear(dateStr.slice(0, 4), d => { d.push(entry); }, 'docs: 日記を投稿');
-    } catch (error) {
-        await removePhoto(photoPath); // 記事が保存できなかったら写真も消す
-        throw error;
-    }
+    enqueue({ type: 'post', entry, photo });
     composePhoto = null;
     saveDraft('post', null);
     // 書いた記事が見えるように絞り込みを合わせる
@@ -286,94 +558,54 @@ async function postEntry(dateStr, body) {
 }
 
 async function saveEdit(id, dateStr, body) {
-    const old = findEntry(id);
-    if (!old) throw new Error('記事が見つかりません');
-    const oldYear = old['日付'].slice(0, 4);
-    const newYear = dateStr.slice(0, 4);
-    const oldPhoto = old['写真'] || '';
-    let photoPath = oldPhoto;
-    if (editPhoto === 'remove') photoPath = '';
-    else if (editPhoto) photoPath = await uploadPhoto(id, editPhoto);
-
-    const apply = (e) => {
-        e['日付'] = dateStr;
-        e['本文'] = body;
-        e['写真'] = photoPath;
-        e['更新日時'] = nowStamp();
-    };
-    if (oldYear === newYear) {
-        await updateYear(oldYear, d => apply(requireEntry(d, id)), 'docs: 日記を編集');
-    } else {
-        // 年をまたいで日付を変えたときは、元の年ファイルから外して新しい年ファイルへ移す
-        const moved = await updateYear(oldYear, d => {
-            const e = requireEntry(d, id);
-            d.splice(d.indexOf(e), 1);
-            return e;
-        }, 'docs: 日記を編集（年の移動）');
-        apply(moved);
-        await updateYear(newYear, d => { d.push(moved); }, 'docs: 日記を編集（年の移動）');
-    }
-    if (photoPath !== oldPhoto) await removePhoto(oldPhoto);
+    const loc = locateOrThrow(id);
+    let photoMode = 'keep', photo = null;
+    if (editPhoto === 'remove') photoMode = 'remove';
+    else if (editPhoto) { photoMode = 'new'; photo = await keepPhoto(id, editPhoto); }
+    enqueue({
+        type: 'edit', id, fromYear: loc.year, date: dateStr, body, stamp: nowStamp(),
+        photoMode, photo, oldPhoto: loc.entry['写真'] || '',
+    });
     editingId = '';
     editPhoto = null;
 }
 
 async function deleteEntry(id) {
-    const entry = findEntry(id);
-    if (!entry) return;
-    await updateYear(entry['日付'].slice(0, 4), d => {
-        const e = requireEntry(d, id);
-        d.splice(d.indexOf(e), 1);
-    }, 'docs: 日記を削除');
-    await removePhoto(entry['写真']);
+    const loc = locate(yearData, id);
+    if (!loc) return;
+    enqueue({ type: 'delete', id, year: loc.year, oldPhoto: loc.entry['写真'] || '' });
 }
 
 async function addComment(entryId, body) {
-    const entry = findEntry(entryId);
+    const loc = locateOrThrow(entryId);
     const stamp = nowStamp();
     const comment = { 'ID': newId(), '投稿者': myName(), '本文': body, '投稿日時': stamp, '更新日時': stamp };
-    await updateYear(entry['日付'].slice(0, 4), d => {
-        const e = requireEntry(d, entryId);
-        (e['コメント'] = e['コメント'] || []).push(comment);
-    }, 'docs: 日記にコメント');
+    enqueue({ type: 'comment', entryId, year: loc.year, comment });
     saveDraft('comment:' + entryId, null);
 }
 
 function requireComment(entry, commentId) {
     const c = (entry['コメント'] || []).find(x => x['ID'] === commentId);
-    if (!c) throw new Error('コメントが見つかりません（ほかの人が削除した可能性があります）');
+    if (!c) throw goneError('コメントが見つかりません（ほかの人が削除した可能性があります）');
     return c;
 }
 
 async function saveCommentEdit(entryId, commentId, body) {
-    const entry = findEntry(entryId);
-    await updateYear(entry['日付'].slice(0, 4), d => {
-        const c = requireComment(requireEntry(d, entryId), commentId);
-        c['本文'] = body;
-        c['更新日時'] = nowStamp();
-    }, 'docs: 日記のコメントを編集');
+    const loc = locateOrThrow(entryId);
+    enqueue({ type: 'commentEdit', entryId, year: loc.year, commentId, body, stamp: nowStamp() });
     editingCommentId = '';
 }
 
 async function deleteComment(entryId, commentId) {
-    const entry = findEntry(entryId);
-    await updateYear(entry['日付'].slice(0, 4), d => {
-        const e = requireEntry(d, entryId);
-        const c = requireComment(e, commentId);
-        e['コメント'].splice(e['コメント'].indexOf(c), 1);
-    }, 'docs: 日記のコメントを削除');
+    const loc = locateOrThrow(entryId);
+    enqueue({ type: 'commentDelete', entryId, year: loc.year, commentId });
 }
 
 async function toggleReaction(entryId, emoji) {
-    const entry = findEntry(entryId);
+    const loc = locateOrThrow(entryId);
     const me = myName();
-    await updateYear(entry['日付'].slice(0, 4), d => {
-        const e = requireEntry(d, entryId);
-        const rx = e['リアクション'] = e['リアクション'] || {};
-        const names = rx[emoji] || [];
-        rx[emoji] = names.includes(me) ? names.filter(n => n !== me) : [...names, me];
-        if (rx[emoji].length === 0) delete rx[emoji];
-    }, 'docs: 日記にリアクション');
+    const on = !((loc.entry['リアクション'] || {})[emoji] || []).includes(me);
+    enqueue({ type: 'reaction', entryId, year: loc.year, emoji, name: me, on });
 }
 
 // ===== 画面：日記 =====
@@ -614,6 +846,11 @@ function loadPhotos() {
         const path = box.dataset.path;
         const show = (url) => { box.innerHTML = `<img src="${url}" alt="写真" loading="lazy">`; };
         if (photoUrls.has(path)) return show(photoUrls.get(path));
+        const pending = await pendingPhotoBlob(path); // 圏外で付けた、まだ送っていない写真
+        if (pending) {
+            if (!photoUrls.has(path)) photoUrls.set(path, URL.createObjectURL(pending));
+            return box.isConnected && show(photoUrls.get(path));
+        }
         if (!token) { box.innerHTML = '<span class="photo-loading">写真（読込すると表示されます）</span>'; return; }
         try {
             const blob = await fetchBlob(token, OWNER, REPO, path);
@@ -824,23 +1061,28 @@ document.querySelectorAll('.js-load-btn').forEach(btn => {
 });
 
 document.querySelectorAll('.js-save-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
         const token = tokenInput.value.trim();
         if (!token) return alert('トークンを入力してください');
         saveToken(token);
         btn.textContent = '保存しました';
         setTimeout(() => { btn.textContent = '保存'; }, 1200);
+        if (!pendingOps.length || busy) return;
+        const result = await flushPending(); // トークン無しで残した書き込みを送る
+        showStatus(result === 'saved');
+        if (result === 'saved') toast('端末に残していた書き込みを送りました');
+        renderDiary();
     });
 });
 
 document.querySelectorAll('.js-cache-reset-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-        if (!confirm('キャッシュを更新して最新版を読み込み直します。よろしいですか？')) return;
+        if (!confirm('キャッシュを更新して最新版を読み込み直します。よろしいですか？（記事と未送信の書き込み・写真は消えません）')) return;
         try {
             if ('caches' in window) {
-                // 同じドメインの他のアプリ（bookの「端末に保存した本」など）のキャッシュを消さないよう、自分の名前で始まるものだけ消す
-                const keys = await caches.keys();
-                await Promise.all(keys.filter(k => k.startsWith('diary-')).map(k => caches.delete(k)));
+                // 消すのはアプリ本体の diary-shell だけ（2026-11-30、brain #-182）。未送信の写真（diary-pending）は残す。
+                // 同じドメインの他のアプリのキャッシュにも触れない
+                await caches.delete('diary-shell');
             }
             if ('serviceWorker' in navigator) {
                 // 他のアプリのService Worker（bookなど）は解除しない
@@ -859,6 +1101,18 @@ document.querySelectorAll('.js-cache-reset-btn').forEach(btn => {
     const saved = loadToken();
     if (saved) tokenInput.value = saved;
     loadFromCache();
+    showStatus(false);
     switchView(myName() ? 'diary' : 'settings');
+    registerShellWorker(); // 圏外でも日記を開けるように、アプリ本体を端末に残す（sw.js、brain #-182）
     if (saved) loadAll(saved, true);
 }
+
+// 電波が戻ったら、未送信を送る（書いている途中の画面は描き直さない）
+window.addEventListener('online', async () => {
+    if (!pendingOps.length || !getToken() || busy) return;
+    const result = await flushPending();
+    showStatus(result === 'saved');
+    if (result === 'saved') toast('端末に残していた書き込みを送りました');
+    const typing = document.activeElement?.matches?.('textarea, input');
+    if (!typing && !diaryEl.hidden && !editingId && !editingCommentId) renderDiary();
+});
