@@ -1,0 +1,57 @@
+# アプリをまたぐ全体地図（MAP）
+
+2026-12-01作成（brain #-223。方針は設計部のwork `office/lab/works/261201_アプリコードと解説の見直し.md`）。2つ以上のアプリやデータの形に関わる改修のときに読む。1つのアプリの中のことは、各アプリのCLAUDE.mdの「機能の索引」を見る。
+
+**直す決まり**：アプリをまたぐ改修・データの形を変える改修・共通部品や複製した部品を直す改修では、終わりにこのファイルも直す。
+
+## 1. アプリとデータの置き場
+
+コードはすべてこのリポジトリ（`palmelo2nd/app`、public、GitHub Pagesで配信）。データは用途ごとの別リポジトリ（すべてprivate）で、各アプリはGitHub APIで読み書きする。
+
+| アプリ | 中身 | データ | 記号 |
+|---|---|---|---|
+| brain | タスク管理 | `app_data/brain/data.md` | BR |
+| note | ナレッジ | `app_data/note/`（1ノート1ファイル） | NT |
+| reading | 読む・目指す・決まり・記録 | book＝`book_data`（暗号化）、dream・rules・log＝`app_data/reading/02〜04` | RD |
+| memory | 記憶カード | `app_data/memory/data.md` | ME |
+| kanzi | 漢字学習（ストア申請準備中） | 進捗＝`app_data`、漢字マスタ＝コード側`kanzi/data/` | KZ |
+| stock | 投資管理 | 共通＝`stock_data/stock/`、個人＝`app_data_repo`の`stock/`（`users/`） | ST |
+| cook | 料理データベース | `app_data_repo`に従う | CK |
+| skillmap・opnote | 両親との取り組み（save向け） | `save_data/skillmap/`・`save_data/opnote/` | SM・ON |
+| world・japan | 地図（読み取り専用） | コード側`data/`（`tools/build_data.py`で作る） | WD・JP |
+| hobby | 趣味ハブ（読み取り専用） | `app_data/hobby/`（情報部が書く） | HB |
+| office | オフィスの作業風景（読み取り専用） | `app_data/office/status.json`（PCの定期処理が書く） | OF |
+| diary・typing・flickflock・chat | CLAUDE.mdなし（READMEを見る） | `app_data_repo`に従う（chatは未整理） | — |
+| kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
+
+- 入口：`index_my`（my＝`app_data`）／`index_fam`（`family_data`）／`index_save`（`save_data`）。中身は`index_common/`（`js/app.js`の`APPS`がアプリの一覧。メニューは各データリポジトリの`index/apps.json`）。管理者用の`master`は3つの入口とトークンをまとめる
+- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い、ほかはapp_data固定
+
+## 2. データの流れ（アプリの外から書くもの）
+
+- brain：AI（各部署）が`data.md`を直接書いてcommitし、PCの定期処理BrainSync（`brain/tools/brain_sync.py`、5分おき）がpull・push・タスク単位の3者マージを行う。**`brain/js/modules/dataModel.js`・`merge.js`の規則を変えたら`brain_sync.py`も合わせる**（`[BR-PCSYNC]`）
+- reading：bookの本文は編集部などが`~/.claude/scripts/book/book_data.py`で暗号化版へ書く。rules・log・b19は毎朝の`reading_copy.py`が写しを作る（手で直さない）
+- office：PCの定期処理OfficeStatusPush（`office/tools/office_status.py`、1分ごと）が案件の台帳から`status.json`をGitHub APIで書く
+- opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く
+- hobby：情報部が`app_data/hobby/<趣味>.json`を書く
+- stock：GitHub Actions（`.github/workflows/`）が株価を取得し`stock_data`へ書く。ローカル専用のnotebookもある（`[ST-PRICE]`・`[ST-IRBANK]`）
+
+## 3. 共通の仕組み
+
+- **オフラインファースト**：GitHub API＋LocalStorageの二重化。各アプリの`js/modules/github.js`・`storage.js`が持つ（アプリごとに中身が違う。複製ではなく別物として扱う）
+- **キャッシュバスティング**：`?v=N`。アプリごとに関係するファイルの値をそろえて+1。`tools/check_version.py`がpre-pushで確かめる（警告だけ）
+- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
+- **キャッシュ名**：Cache Storage・localStorageのキーは`<アプリ名>-`／`<アプリ名>_`で始め、「キャッシュ更新」は自分の分だけ消す（`app/CLAUDE.md`の2節）
+- **見た目**：`DESIGN.md`
+
+## 4. 共通部品と複製している部品
+
+置き場の決まり（2026-12-01）：基本はアプリごとに複製して持つ。3つ以上のアプリで同じものを使う部品だけを`common/`に置く。
+
+| 部品 | 置き場 | 使うアプリ | 直すとき |
+|---|---|---|---|
+| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my | 全部の`sw.js`の`?v=N`を上げる |
+| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary（ほぼ同じ）、reading（4機能をたどる別版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
+| 図の全画面・拡大 | `reading/js/modules/diagramZoom.js`・`brain/js/views/diagramZoom.js`（複製） | reading・brain | 両方を合わせて直す |
+| 3者マージ | 各アプリの`js/modules/merge.js` | brain・note・memory（それぞれ別の作り） | brainはBrainSyncのPython版も合わせる |
+| Excel入出力・マスタ整合性 | `excel.js`・`master.js` | brain・cook（cookはbrainから派生） | 片方を直したら、もう片方に要るか確かめる |

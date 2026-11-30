@@ -1,5 +1,5 @@
 // (1) インポート — なし
-// 日記のService Worker（../../sw.js、中身はindex_common/js/sw_core.js）を登録し、アプリ本体（画面・JS・CSS）を端末に残してもらう。
+// 日記のService Worker（../../sw.js、中身はcommon/sw_core.js）を登録し、アプリ本体（画面・JS・CSS）を端末に残してもらう。
 // memoryのjs/modules/shell.jsの複製（部品はアプリごとに持つ）。日記のJSはすべて静的importなので、読んだファイルの一覧だけで足りる。
 // 2026-11-30、brain #-182
 

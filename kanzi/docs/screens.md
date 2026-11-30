@@ -1,0 +1,12 @@
+# [KZ-SCREEN] 画面構成（TOP／リリース／開発／設定）
+
+kanziのCLAUDE.mdから切り出した機能別の資料（2026-12-01、brain #-223）。関係するコードの冒頭コメントにも同じ記号`[KZ-SCREEN]`がある。
+
+- **画面構成：TOP／リリース／開発／設定（2026-09-13導入）**：`state.rootView`（`'top' | 'app' | 'release'`）が最上位の画面切り替えを担う。**Why:** 開発タブ・設定タブ・実際のリリース内容確認が対象級プルダウン＋その他タブという単一のナビゲーションに混在し、継続開発する上で分かりにくくなっていたため。**How to apply:**
+  - `renderRoot()`（`js/app.js`）が`state.rootView`に応じて`#view-top`（TOPページ）・`.app-shell`（`rootView`が`'top'`以外なら常に表示）・`.app-header`（`rootView==='app'`のみ）・`#release-header`（`rootView==='release'`のみ）の表示を切り替える。`.app-shell`内の`<main>`が持つ各`.view`セクション自体は既存の`switchView(viewName)`で従来どおり切り替える（`rootView`はどのヘッダー／チュートリアル的な外枠を見せるかだけを決め、`.view`の中身の切り替えロジックには一切手を入れていない）。
+  - **'app'（TOPの「開発」ボタン）**：既存の全機能（対象級プルダウンで10級〜1級すべてのクイズ・その他タブ＝ホーム／意味熟語クイズ／フラッシュカード／成績／設定・開発タブ）を一切変更せず、そのまま配置している。「設定」ボタンも同じ`'app'` rootViewに入った上で`switchView('settings')`するだけの違い。
+  - **'release'（TOPの「リリース」ボタン）**：新規の最小フロー。`view-release-title`（タイトル＋勉強モード／試験モード／オプション）→`view-release-study-kyu`（`RELEASE_KYU_LIST`に含まれる級だけ有効、他は「（開発中）」から`view-release-comingsoon`へ）→`view-release-genre`（`KYU_GENRE_MAP[kyu]`から読み・書き・画数を選択）→**既存の`view-quiz`をそのまま再利用**（`state.currentKyu`/`state.quizGenre`をセットしてから`switchView('quiz')`するだけで、クイズ描画ロジックの二重実装はしていない）。リリースモード中は`renderQuizGenreTabs()`が`#quiz-genre-tabs`（ジャンルタブバー）を非表示にする（対象級・ジャンルの選択導線が`view-release-genre`・後述のハンバーガーメニューに一本化されているため）。
+  - **オプション（`view-release-option`、2026-09-13追加）**：当初「試験モード」と同じ開発中スタブの予定だったが、CC-BY-SA系ライセンスのデータ出典表示は表示義務があり、設定タブ（`rootView==='app'`側）だけでなく**実際のリリース体験の中にも表示先が必要**と気づいたため、設定タブの「データ出典・ライセンス」欄と同じ内容をここに複製した（`index.html`内で2箇所に同じ`.credit-text`段落を持つ。**どちらかを更新したらもう一方も揃えること**）。「試験モード」は引き続き`view-release-comingsoon`（開発中スタブ）のまま。
+  - **ハンバーガーメニュー**（`#release-hamburger-btn`→`#release-drawer`、`#kanji-detail-modal`と同じ`style.display`のflex/none切り替えオーバーレイパターンを流用）：`state.release.drawerTier`（`'kyu' | 'genre'`）で1階層目＝`RELEASE_KYU_LIST`の級一覧、2階層目＝選んだ級のジャンル一覧を切り替え、どちらの階層からも直接クイズへ遷移できる。
+  - 「リリース対象を増やす」＝`RELEASE_KYU_LIST`に級を足すだけで、`view-release-study-kyu`のグリッド・ハンバーガーメニュー両方に自動的に反映される（この定数は元々RELEASE_BUILD配布ビルドの対象級フィルタに使われていたものと共通）。
+  - **`RELEASE_BUILD`との連動（2026-09-14対応）**：`RELEASE_BUILD = true`のとき、`init()`はTOPページを経由せず`state.rootView = 'release'`で`view-release-title`から直接起動する。あわせてTOPページの「開発」「設定」ボタン（`#top-btn-dev`／`#top-btn-settings`）自体を非表示にし、一般ユーザーが開発者専用機能（コードリポジトリへの書き込み権限を要求する開発タブ、GitHub PAT同期欄）へ辿り着く導線を完全に断つ。「← TOP」で戻れるTOPページ自体は残るが、`RELEASE_BUILD = true`時は「リリース」ボタンしか表示されないため実害はない（当初この対応は2026-09-13のTOPページ新設時に保留にしていたが、本対応で解消）。

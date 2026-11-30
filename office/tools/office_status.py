@@ -1,3 +1,4 @@
+# [OF-STATUS] 機能の記号（資料はoffice/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 """オフィスの作業風景（officeアプリ）用に、案件の台帳から状態のまとめを作り、GitHub APIで app_data/office/status.json を書く。
 
 2026-11-30 作成（brain #-186、仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md）。

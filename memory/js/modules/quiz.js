@@ -1,3 +1,4 @@
+// [ME-QUIZ] 機能の記号（資料はmemory/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート
 import { isDue, calcAccuracy, formatDateOnly } from './srs.js?v=3';
 

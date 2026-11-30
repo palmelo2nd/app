@@ -1,3 +1,4 @@
+# [ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 """
 株価CSV（stock/prices/{code}.csv）のデータ品質チェックを行うスクリプト。
 yfinance側のアクセス制限・通信エラー等により、一部の期間が欠損したまま

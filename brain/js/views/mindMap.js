@@ -1,3 +1,4 @@
+// [BR-MM] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // MM（マインドマップ）タブ（2026-11-24、brain #-37。計画書：app_data/docs/brain/261124_MMタブ.md）
 // 親IDの階層をMermaidのmindmapで描く。中心はプルダウンで上の階層から掘り下げて選ぶ。ノードを押すと「中心にする」「編集」のメニュー。
 // 描くノードの計算は js/modules/mindMap.js、全画面・拡大は js/views/diagramZoom.js。

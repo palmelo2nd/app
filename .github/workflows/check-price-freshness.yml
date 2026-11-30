@@ -1,3 +1,4 @@
+# [ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 name: Check Price Freshness
 
 # stock/prices/配下のCSVの最終日付だけを集計し、データ全体の鮮度サマリーを

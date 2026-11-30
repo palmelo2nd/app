@@ -1,3 +1,4 @@
+# [WD-DATA] 機能の記号（資料はworld/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 # world の data/ を作る：Natural Earth 10m 日本見解版（_jpn）を mapshaper で軽くし、国の情報（名前・国旗・首都・地域・区分）をまとめる
 #
 # 使い方（README.md の「データの作り方」）：

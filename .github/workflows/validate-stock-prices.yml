@@ -1,3 +1,4 @@
+# [ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 name: Validate Stock Prices
 
 # stock/prices/配下のCSVのデータ品質チェック（欠損・重複・並び順）を行い、

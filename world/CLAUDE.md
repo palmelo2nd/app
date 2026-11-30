@@ -2,6 +2,17 @@
 
 共通ルールは `app/CLAUDE.md` と `app/DESIGN.md`。ここには world だけの決まりを書く。
 
+## 機能の索引（2026-12-01、brain #-223）
+
+機能を触るときは、この表の資料を読んでから直す。資料の見出しとコードの冒頭コメントに同じ記号がある（`grep -rn "\[WD-" .`で両方を辿れる）。新しい機能を作ったら記号を付けてこの表に足す。
+
+| 記号 | 機能 | 資料 | 主なコード |
+|---|---|---|---|
+| `[WD-MAP]` | 地図の表示・国を知る | `README.md` | `js/app.js` |
+| `[WD-DATA]` | 国のデータの作成 | このファイル | `tools/build_data.py` |
+
+---
+
 - **公開リポジトリに置かないもの**：APIキー・トークン・中継URLのような端末ごとの設定（端末の localStorage に `world-` で始まるキーで置く）、再配布が禁止されたデータ（OpenSky の取得結果など）。**Why:** `app` は public で GitHub Pages から誰でも読めるため。
 - **キャッシュ名**：Cache Storage・localStorage のキーは `world-` で始める。「キャッシュ更新」で消すのも `world-` で始まるものだけ（`app/CLAUDE.md` 2章）。
 - **地図ライブラリ**：MapLibre GL JS 6（ESMだけの配布なので `import * as maplibregl from 'https://cdn.jsdelivr.net/npm/maplibre-gl@<版>/dist/maplibre-gl.mjs'`）。版は固定で書く。

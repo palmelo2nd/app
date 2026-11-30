@@ -1,3 +1,4 @@
+// [RD-OFFLINE] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web標準のCache Storage・LocalStorageのみ使用）
 // 「端末に保存した本」の置き場。本文・state・図版を、GitHubから取ったままの形（暗号化版は暗号文のまま）でCache Storageに入れる。
 // LocalStorage（全アプリで約5MBを共有）には入りきらないため。noteの画像キャッシュ（note-attachments）と同じ方式。

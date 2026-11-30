@@ -1,3 +1,4 @@
+// [BR-MM] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // 図を全画面で開き、指で拡大・移動する部品（2026-11-24、brain #-37のMMタブ用）。
 // readingの js/modules/diagramZoom.js の openDiagramViewer と同じもの（brainはreadingと別のフォルダなので複製した。
 // 直すときは両方を見ること）。2本指でつまむ・1本指でずらす。パソコンはホイールとドラッグ、ダブルクリックで2倍。

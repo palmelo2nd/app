@@ -1,3 +1,4 @@
+// [BR-AUTHOR] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート（純粋なデータ判定のみ）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
 import { getSystemInfo } from './task.js?v=88';

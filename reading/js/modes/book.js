@@ -1,3 +1,4 @@
+// [RD-CRYPT][RD-BOOK][RD-SHELF][RD-FIG][RD-NEWS][RD-TABS] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // readingの「book」（書籍・新聞・講義ノート）。旧bookアプリ（v33）を2026-11-17に移した（brain #1695）。
 // JS/CSSを変更した際は、index.html・js/app.js・各modeの?v=Nを同じ値に揃えること（brain/cook等と同じ方式）。
 import {

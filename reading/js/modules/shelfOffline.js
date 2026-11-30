@@ -1,3 +1,4 @@
+// [RD-MODES] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // readingの「dream」「rules」「log」を、機能ごとにまとめて端末に保存する（2026-11-27、brain #-107。設計部のwork「readingのdream等の端末保存」）。
 // 置き場はbookの本と同じCache Storage「reading-offline」（modules/offline.js）。キーはGitHub上のパス（app_data）。
 // 目録は reading_offline_index に「shelf:<機能>」のキーで持つ（kind: 'shelf'。bookの本は「<リポジトリ名>:<書籍ID>」なので混ざらない）。

@@ -1,3 +1,4 @@
+// [HB-VIEW] 機能の記号（資料はhobby/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // 趣味ハブ（2026-11-30、brain #-170）。趣味ごとのサマリーと日程を1か所で見る読み取り専用のアプリ。
 // データは app_data/hobby/hobbies.json（趣味の一覧）と hobby/<id>.json（情報部が更新）。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。

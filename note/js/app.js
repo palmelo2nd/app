@@ -1,3 +1,4 @@
+// [NT-SYNC] 機能の記号（資料はnote/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // 現在のバージョン: 7
 // JS/CSSを変更した際は、index.htmlの参照とこのファイルのimport文の?v=Nを同じ値に揃えること（diary/book等と同じ方式）。
 import {

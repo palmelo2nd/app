@@ -1,3 +1,4 @@
+// [NT-VIEW] 機能の記号（資料はnote/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — markdown.js（本文の#タグの判定を表示とそろえるため）
 import { tagLineTags } from './markdown.js?v=7';
 //

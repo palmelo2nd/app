@@ -1,3 +1,4 @@
+// [KZ-QUIZ] 機能の記号（資料はkanzi/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（progressData配列の集計・加工のみ）
 
 /**

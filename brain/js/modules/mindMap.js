@@ -1,3 +1,4 @@
+// [BR-MM] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // MM（マインドマップ）タブの計算（2026-11-24、brain #-37。計画書：app_data/docs/brain/261124_MMタブ.md）。
 // 親IDの階層から、中心・深さ・完了の切替に応じて描くノードを集め、Mermaidのmindmapの文を作る。DOMは触らない。
 

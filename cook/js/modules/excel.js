@@ -1,3 +1,4 @@
+// [CK-EXCEL] 機能の記号（資料はcook/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — dataModel.js から列定義を参照、XLSX は window.XLSX (CDN) を使用
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
 import { INGREDIENT_COLUMNS, TOOL_COLUMNS, DISH_COLUMNS, MEALPLAN_COLUMNS, MASTER_DATA_COLUMNS } from './dataModel.js?v=22';

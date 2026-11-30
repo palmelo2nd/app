@@ -1,3 +1,4 @@
+// [HB-DATA] 機能の記号（資料はhobby/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web標準APIのみ使用）
 // 趣味ハブの端末内の保存（localStorage）。キーはすべて hobby_ で始める。
 

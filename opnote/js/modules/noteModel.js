@@ -1,3 +1,4 @@
+// [ON-WRITE] 機能の記号（資料はopnote/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし
 // 操作ノートのデータ（Front Matter JSON）。画面には触らない。
 // categoryData：分類 { ID, 名前, 並び順 }（例：phone＝スマホ、pc＝パソコン）

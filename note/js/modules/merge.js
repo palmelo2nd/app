@@ -1,3 +1,4 @@
+// [NT-SYNC] 機能の記号（資料はnote/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — noteModel.js（Front Matterの読み書き）
 import { parseNote, noteTags } from './noteModel.js?v=7';
 //

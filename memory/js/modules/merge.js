@@ -1,3 +1,4 @@
+// [ME-OFFLINE] 機能の記号（資料はmemory/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（行の比較・組み立てだけ）
 // brainのjs/modules/merge.jsのmergeMainDataを写したもの（部品はアプリごとに持つ。2026-11-30、brain #-181）。
 // brainと違い、同じカードを両方の端末で変えた「真の競合」も画面で選ばせず、resolveCardConflictで自動でまとめる

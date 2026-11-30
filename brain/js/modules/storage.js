@@ -1,3 +1,4 @@
+// [BR-SYNC] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web標準APIのみ使用）
 
 const TOKEN_KEY = 'brain_pat_token';
