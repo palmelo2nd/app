@@ -1,0 +1,69 @@
+/* ===== リセット & ベース ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+    background: #f0f2f5; color: #333; min-height: 100vh;
+}
+.app-shell { min-height: 100vh; padding: 16px; max-width: 560px; margin: 0 auto; }
+
+/* ---- 常時表示バー（brain・hobbyと同じ） ---- */
+.top-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; background:#1e2a38; border-radius:10px; padding:10px 16px; margin-bottom:16px; }
+.top-bar-group { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.app-version-badge { font-size:11px; color:#8b949e; white-space:nowrap; }
+.top-bar input[type="password"] { width:220px; padding:6px 8px; font-size:16px; background:#0d1117; border:1px solid #2d3f52; border-radius:6px; color:#c9d1d9; }
+.top-bar input[type="password"]::placeholder { color:#484f58; font-size:12px; }
+.top-bar input[type="password"]:focus { outline:none; border-color:#007bff; }
+.js-network-status { display:block; min-height:20px; font-size:12px; }
+.top-bar button { padding:6px 10px; font-size:12px; font-weight:500; cursor:pointer; border:none; border-radius:5px; white-space:nowrap; font-family:inherit; }
+.top-bar button:hover { opacity:.85; }
+.js-load-btn { background:#007bff; color:#fff; }
+.js-save-btn { background:#28a745; color:#fff; }
+.js-cache-reset-btn { background:#6c757d; color:#fff; }
+.status-badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:10px; font-weight:bold; }
+.online-badge { background:#e2f0d9; color:#385723; }
+.offline-badge { background:#fff2cc; color:#7f6000; }
+.error-badge { background:#fce4d6; color:#9c4221; }
+
+/* ===== オフィス本体（2026-11-30）。色・形はDESIGN.mdに従う ===== */
+:root { --navy:#1a2744; --accent:#2f6fed; --border:#dfe3ea; --muted:#6b7280; --soft:#eef3fe; }
+.page-title { font-size:22px; color:var(--navy); margin-bottom:12px; }
+.panel { background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:12px; }
+.sub { font-size:12px; color:var(--muted); }
+.notice { background:#fce4d6; color:#9c4221; border-radius:8px; padding:8px 12px; font-size:13px; margin-bottom:12px; }
+
+.stage { background:#fff; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.office { display:block; width:100%; height:auto; }
+.legend { margin:6px 2px 12px; }
+.person, .desk { cursor:pointer; }
+.person:focus { outline:none; }
+.person:focus-visible rect:first-child { stroke:var(--accent); stroke-width:2; }
+
+/* 動き：作業中は手が交互に動き、PCのランプが点く／順番待ちは体を揺らす／保留は吹き出しが浮く */
+.hand-l, .hand-r, .sway, .bubble { transform-box: fill-box; }
+.hand-l { animation: type .35s ease-in-out infinite alternate; }
+.hand-r { animation: type .35s ease-in-out .17s infinite alternate; }
+@keyframes type { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+.blink { animation: blink 1.2s steps(2, start) infinite; }
+@keyframes blink { to { opacity: .2; } }
+.sway { transform-origin: 50% 100%; animation: sway 2.4s ease-in-out infinite; }
+@keyframes sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+.bubble { animation: float 1.6s ease-in-out infinite alternate; }
+@keyframes float { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .hand-l, .hand-r, .blink, .sway, .bubble { animation: none; } }
+
+/* 押したときの案件の情報 */
+.detail-item + .detail-item { border-top:1px solid var(--border); margin-top:10px; padding-top:10px; }
+.detail-head { display:flex; align-items:center; gap:8px; font-size:15px; color:var(--navy); margin-bottom:6px; }
+.detail-item dl { display:grid; grid-template-columns:56px 1fr; gap:4px 8px; font-size:13px; }
+.detail-item dt { color:var(--muted); font-size:12px; }
+.dot { display:inline-block; width:10px; height:10px; border-radius:999px; flex:none; }
+.badge { display:inline-block; font-size:11px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--accent); white-space:nowrap; }
+.state-保留 { background:#fce4d6; color:#9c4221; }
+.state-待ち { background:#fff2cc; color:#7f6000; }
+
+/* 一覧（多くなったらスクロール） */
+details.panel summary { cursor:pointer; font-size:13px; color:var(--navy); font-weight:600; }
+.rows { margin-top:8px; max-height:420px; overflow-y:auto; }
+.row { display:flex; align-items:center; gap:8px; width:100%; padding:8px 2px; border:none; border-bottom:1px solid var(--border); background:none; font:inherit; font-size:13px; text-align:left; cursor:pointer; color:#333; }
+.row-dept { width:72px; flex:none; color:var(--navy); font-weight:600; }
+.row-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

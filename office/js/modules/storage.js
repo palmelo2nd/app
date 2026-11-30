@@ -1,0 +1,22 @@
+// (1) インポート — なし（Web標準APIのみ使用）
+// officeの端末内の保存（localStorage）。キーはすべて office_ で始める。
+
+const TOKEN_KEY = 'office_pat_token';
+const CACHE_KEY = 'office_cache_status';
+
+function safeGet(key) {
+    try { return localStorage.getItem(key); } catch (_) { return null; }
+}
+function safeSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (error) { console.warn('端末への保存に失敗しました', key, error); }
+}
+
+// トークンはIndexが用途ごとに書き込む。無ければ日記のトークンを使う（同じ人が同じ端末で使うため。hobbyと同じ）
+export function loadToken() {
+    return safeGet(TOKEN_KEY) || safeGet('diary_pat_token');
+}
+export function saveToken(token) { safeSet(TOKEN_KEY, token); }
+
+// 前回の status.json（電波が無いときに見るため）
+export function loadCache() { return safeGet(CACHE_KEY); }
+export function saveCache(content) { safeSet(CACHE_KEY, content); }
