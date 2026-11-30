@@ -7,13 +7,13 @@
 // 個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に一括で書き換える
 // こと（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 28
-import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=87';
-import { fetchFile, saveFile } from './modules/github.js?v=87';
-import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=87';
-import { mergeMainData, rowsEqual } from './modules/merge.js?v=87';
-import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=87';
-import { resolveMergeConflicts } from './views/conflictModal.js?v=87';
-import { exportToExcel, importFromExcel } from './modules/excel.js?v=87';
+import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=88';
+import { fetchFile, saveFile } from './modules/github.js?v=88';
+import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=88';
+import { mergeMainData, rowsEqual } from './modules/merge.js?v=88';
+import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=88';
+import { resolveMergeConflicts } from './views/conflictModal.js?v=88';
+import { exportToExcel, importFromExcel } from './modules/excel.js?v=88';
 import {
     RECURRING_FREQ_KEY,
     RECURRING_FREQ_OPTIONS,
@@ -24,8 +24,8 @@ import {
     stringifyChildTemplates,
     getRecurringTemplatesValue,
     RECURRING_TEMPLATE_KEY
-} from './modules/recurring.js?v=87';
-import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=87';
+} from './modules/recurring.js?v=88';
+import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=88';
 import {
     parseJpDatetime,
     formatJpDatetime,
@@ -51,7 +51,7 @@ import {
     getRowKind,
     setSystemField,
     getSystemInfo
-} from './modules/task.js?v=87';
+} from './modules/task.js?v=88';
 import {
     isDayPlanRow,
     isTaskDoneForCalendar,
@@ -66,23 +66,24 @@ import {
     getPriorityDotClass,
     taskOrganizeStatusRank,
     detachDayPlanRefs
-} from './modules/calendar.js?v=87';
+} from './modules/calendar.js?v=88';
 import {
     computeMasterWarnings as computeMasterWarningsM
-} from './modules/master.js?v=87';
-import { createProjectTreeView } from './views/projectTree.js?v=87';
-import { createMindMapView } from './views/mindMap.js?v=87';
-import { createGanttView } from './views/gantt.js?v=87';
-import { createWorkCalendarView } from './views/workCalendar.js?v=87';
-import { createInfoView } from './views/info.js?v=87';
-import { createReportView } from './views/report.js?v=87';
-import { createDayPlanView } from './views/dayPlan.js?v=87';
-import { createWeekPlanView } from './views/weekPlan.js?v=87';
-import { createTaskListsView } from './views/taskLists.js?v=87';
-import { createProjectAdminView } from './views/projectAdmin.js?v=87';
-import { createRecurringListView } from './views/recurringList.js?v=87';
-import { createFiltersView } from './views/filters.js?v=87';
-import { createTaskTableView } from './views/taskTable.js?v=87';
+} from './modules/master.js?v=88';
+import { createProjectTreeView } from './views/projectTree.js?v=88';
+import { createMindMapView } from './views/mindMap.js?v=88';
+import { createGanttView } from './views/gantt.js?v=88';
+import { createWorkCalendarView } from './views/workCalendar.js?v=88';
+import { createInfoView } from './views/info.js?v=88';
+import { createReportView } from './views/report.js?v=88';
+import { createDayPlanView } from './views/dayPlan.js?v=88';
+import { createWeekPlanView } from './views/weekPlan.js?v=88';
+import { createTaskListsView } from './views/taskLists.js?v=88';
+import { createProjectAdminView } from './views/projectAdmin.js?v=88';
+import { createRecurringListView } from './views/recurringList.js?v=88';
+import { createFiltersView } from './views/filters.js?v=88';
+import { createTaskTableView } from './views/taskTable.js?v=88';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=88';
 
 // 画面右上の「vバッジ」表示（top-barの「キャッシュ更新」ボタン右）。import.meta.urlはこのモジュール
 // 自身の完全URL（?v=N込み）を返すため、キャッシュバスティングの値を別途手入力・同期する必要がない
@@ -149,6 +150,7 @@ window.addEventListener('DOMContentLoaded', () => {
         loadFromGitproject(saved, true);
     }
     renderSummary();
+    registerShellWorker(); // 圏外でもbrainを開けるように、アプリ本体を端末に残す（sw.js、brain #-179）
 });
 
 // ===== サイドバー／TOPページ共通コントロール（PW・Load・Save・Export・Import） =====
@@ -628,6 +630,7 @@ async function saveToGithubNow(token, silent) {
     }
 
     writeLocalCache(newMarkdown);
+    requestPersistentStorage(); // 端末に残した未送信の変更をブラウザが消さないように（brain #-179）
 
     try {
         const { newSha } = await saveFile(token, OWNER, REPO, PATH, newMarkdown, currentSha);
