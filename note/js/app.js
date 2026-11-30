@@ -1,19 +1,20 @@
-// 現在のバージョン: 5
+// 現在のバージョン: 7
 // JS/CSSを変更した際は、index.htmlの参照とこのファイルのimport文の?v=Nを同じ値に揃えること（diary/book等と同じ方式）。
 import {
     loadToken, saveToken, loadIndex, saveIndex, loadFile, saveFileCache, removeFileCache,
     loadPending, setPending, loadDrafts, setDraft
-} from './modules/storage.js?v=6';
-import { listFiles, fetchFile, saveFile, saveBinary, fetchBlob } from './modules/github.js?v=6';
-import { mergeNoteTexts, hasConflictMarks } from './modules/merge.js?v=6';
-import { compressPhoto } from './modules/photo.js?v=6';
+} from './modules/storage.js?v=7';
+import { listFiles, fetchFile, saveFile, saveBinary, fetchBlob } from './modules/github.js?v=7';
+import { mergeNoteTexts, hasConflictMarks } from './modules/merge.js?v=7';
+import { compressPhoto, blobToBase64 } from './modules/photo.js?v=7';
 import {
     NOTE_DIR, CATEGORIES, parseNote, stringifyNote, noteTitle, noteTags, parseTagInput,
     nowStamp, newNoteId, makeNotePath, normalizeForSearch, matchesSearch, snippetFor,
     normTitle, noteLinks, allTags, replaceLinkTarget
-} from './modules/noteModel.js?v=6';
-import { renderMarkdown } from './modules/markdown.js?v=6';
-import { createGraphView } from './graphView.js?v=6';
+} from './modules/noteModel.js?v=7';
+import { renderMarkdown } from './modules/markdown.js?v=7';
+import { createGraphView } from './graphView.js?v=7';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=7';
 
 // 画面右上の「vバッジ」表示（import.meta.urlの?v=Nから取得。diary/bookと同じ方式）
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -137,7 +138,8 @@ function linkingLine(note, target) {
     return (line || '').trim().replace(/^[-*+]\s+/, '').slice(0, 80);
 }
 
-function pendingCount() { return [...notes.values()].filter(n => n.pending).length; }
+// 未送信の件数（ノート＋圏外で追加した画像）
+function pendingCount() { return [...notes.values()].filter(n => n.pending).length + pendingImageNames.size; }
 
 function showStatus(online) {
     const count = pendingCount();
@@ -211,6 +213,7 @@ async function loadAll(token, silent = true) {
         saveIndex(newIndex);
         notes = next;
 
+        await flushPendingImages(token);
         await flushPending(token);
         showStatus(true);
     } catch (error) {
@@ -361,8 +364,11 @@ async function persistNote(note, meta, body, baseSha, baseText = null, fresh = f
     setPending(note.path, entry);
     setDraft(note.path, null);
 
+    requestPersistentStorage(); // 端末に残した未送信の保存をブラウザが消さないように（brain #-180）
+
     const token = getToken();
     if (!token) return 'local';
+    await flushPendingImages(token); // 本文が指す未送信の画像を先に送る（圏外なら何もしないで進む）
     const result = await pushNote(token, note, text, entry.baseSha);
     if (result === 'conflict') return await mergeOrMarkConflict(token, note, entry);
     return result;
@@ -762,21 +768,21 @@ notePaneEl.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const token = getToken();
-    if (!token) return alert('画像を追加するにはトークンが必要です');
     const note = notes.get(editState.path);
     const btn = notePaneEl.querySelector('[data-action="add-image"]');
     if (btn) { btn.disabled = true; btn.textContent = '画像を保存中…'; }
     try {
         const { blob, base64 } = await compressPhoto(file);
         const name = `${note.meta.id || 'n'}_${newNoteId().slice(1)}.jpg`;
-        await saveBinary(token, OWNER, REPO, `${ATTACHMENT_DIR}/${name}`, base64, `docs: ナレッジアプリから画像を追加（${noteTitle(note)}）`);
-        await putImageCache(name, blob);
+        const result = await addImage(name, blob, base64, noteTitle(note));
         insertAtCursor(document.getElementById('edit-body'), `![[${name}]]\n`);
-        toast('画像を追加しました（ノートを保存すると本文に残ります）');
+        toast(result === 'saved' ? '画像を追加しました（ノートを保存すると本文に残ります）'
+            : result === 'local' ? 'トークンが無いため、画像を端末に残しました（トークンを入れて保存すると送ります）'
+            : '圏外のため画像を端末に残しました。電波が戻ったら、読込・保存のときに送ります');
+        showStatus(result === 'saved');
     } catch (error) {
         console.error(error);
-        toast(isNetworkError(error) ? '圏外のため画像を追加できませんでした（画像はオンラインのときだけ追加できます）' : '画像を追加できませんでした：' + error.message, true);
+        toast('画像を追加できませんでした：' + error.message, true);
     }
     if (btn) { btn.disabled = false; btn.textContent = '画像を追加'; }
 });
@@ -810,7 +816,8 @@ async function getImageUrl(name) {
     if (imageUrls.has(name)) return imageUrls.get(name);
     try {
         const cache = await caches.open(IMAGE_CACHE);
-        const hit = await cache.match(new Request(`./__attachments/${encodeURIComponent(name)}`));
+        const hit = await cache.match(new Request(`./__attachments/${encodeURIComponent(name)}`))
+            || await (await caches.open(PENDING_IMAGE_CACHE)).match(pendingImageKey(name)); // 未送信の画像
         if (hit) { const url = URL.createObjectURL(await hit.blob()); imageUrls.set(name, url); return url; }
     } catch (_) { /* 何もしない */ }
     const token = getToken();
@@ -818,6 +825,72 @@ async function getImageUrl(name) {
     const blob = await fetchBlob(token, OWNER, REPO, `${ATTACHMENT_DIR}/${name}`);
     await putImageCache(name, blob);
     return imageUrls.get(name);
+}
+
+// ===== 圏外で追加した画像（未送信）（2026-11-30、brain #-180） =====
+// 圏外・トークン無しで追加した画像は、Cache Storageの note-pending（キー ./__pending/<ファイル名>）に残し、
+// 電波が戻ったら（読込・ノートの保存・上のバーの「保存」のとき）送る。送れたら消す（自動では消さない）。
+// 「キャッシュ更新」では消さない（消すのは note-shell だけ）
+const PENDING_IMAGE_CACHE = 'note-pending';
+const pendingImageNames = new Set(); // 未送信の画像のファイル名（件数の表示に使う。起動時にCache Storageから読む）
+const pendingImageKey = (name) => new Request(`./__pending/${encodeURIComponent(name)}`);
+
+async function loadPendingImageNames() {
+    pendingImageNames.clear();
+    try {
+        const cache = await caches.open(PENDING_IMAGE_CACHE);
+        for (const req of await cache.keys()) {
+            const m = new URL(req.url).pathname.match(/\/__pending\/([^/]+)$/);
+            if (m) pendingImageNames.add(decodeURIComponent(m[1]));
+        }
+    } catch (_) { /* Cache Storageが使えない環境 */ }
+}
+
+/**
+ * 画像を1枚追加する。送れればGitHubへ、圏外・トークン無しなら端末に未送信として残す。
+ * (2) インプット: name（ファイル名）, blob, base64, title（コミットの説明に使うノートの題名）
+ * (4) アウトプット: 'saved' | 'offline' | 'local'（トークンが無い）
+ */
+async function addImage(name, blob, base64, title) {
+    await putImageCache(name, blob); // 表示用（圏外でもすぐ出す）
+    const token = getToken();
+    if (token) {
+        try {
+            await saveBinary(token, OWNER, REPO, `${ATTACHMENT_DIR}/${name}`, base64, `docs: ナレッジアプリから画像を追加（${title}）`);
+            return 'saved';
+        } catch (error) {
+            if (!isNetworkError(error)) throw error;
+        }
+    }
+    const cache = await caches.open(PENDING_IMAGE_CACHE); // 使えない環境ではここで失敗し、「追加できませんでした」と出す
+    await cache.put(pendingImageKey(name), new Response(blob, {
+        headers: { 'Content-Type': 'image/jpeg', 'X-Note-Title': encodeURIComponent(title) }
+    }));
+    pendingImageNames.add(name);
+    requestPersistentStorage();
+    return token ? 'offline' : 'local';
+}
+
+/** 未送信の画像を順に送る。送れたものは端末から消す。圏外なら途中でやめる（エラーは投げない）。 */
+async function flushPendingImages(token) {
+    if (!token || pendingImageNames.size === 0) return;
+    let cache;
+    try { cache = await caches.open(PENDING_IMAGE_CACHE); } catch (_) { return; }
+    for (const name of [...pendingImageNames]) {
+        const hit = await cache.match(pendingImageKey(name));
+        if (!hit) { pendingImageNames.delete(name); continue; }
+        const title = decodeURIComponent(hit.headers.get('X-Note-Title') || '');
+        try {
+            const base64 = await blobToBase64(await hit.blob());
+            await saveBinary(token, OWNER, REPO, `${ATTACHMENT_DIR}/${name}`, base64, `docs: ナレッジアプリから画像を追加（${title || name}）`);
+        } catch (error) {
+            if (isNetworkError(error)) return;
+            // 422＝もうある（前回、送れたのに応答が届かなかった）。送れたものとして消す。それ以外は残して次の機会に
+            if (error.status !== 422) { console.error(error); continue; }
+        }
+        await cache.delete(pendingImageKey(name));
+        pendingImageNames.delete(name);
+    }
 }
 
 /** 表示した本文の ![[画像]] に、画像を読み込んで入れる。 */
@@ -879,6 +952,7 @@ document.querySelectorAll('.js-save-btn').forEach(btn => {
         saveToken(token);
         if (pendingCount() === 0) { toast('トークンを保存しました'); return; }
         try {
+            await flushPendingImages(token);
             await flushPending(token);
         } catch (error) {
             console.error(error);
@@ -893,12 +967,12 @@ document.querySelectorAll('.js-save-btn').forEach(btn => {
 
 document.querySelectorAll('.js-cache-reset-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-        if (!confirm('キャッシュを更新して最新版を読み込み直します。よろしいですか？（ノートと未送信の保存は消えません）')) return;
+        if (!confirm('キャッシュを更新して最新版を読み込み直します。よろしいですか？（ノート・画像と未送信の保存は消えません）')) return;
         try {
             if ('caches' in window) {
-                // 同じドメインの他のアプリ（bookの「端末に保存した本」など）のキャッシュを消さないよう、自分の名前で始まるものだけ消す
-                const keys = await caches.keys();
-                await Promise.all(keys.filter(k => k.startsWith('note-')).map(k => caches.delete(k)));
+                // 消すのはアプリ本体の note-shell だけ（2026-11-30、brain #-180）。見た画像（note-attachments）と
+                // 未送信の画像（note-pending）は残す。同じドメインの他のアプリのキャッシュにも触れない
+                await caches.delete('note-shell');
             }
             if ('serviceWorker' in navigator) {
                 // 他のアプリのService Worker（bookなど）は解除しない
@@ -919,5 +993,9 @@ document.querySelectorAll('.js-cache-reset-btn').forEach(btn => {
     loadFromCache();
     showStatus(false);
     route();
-    if (saved) loadAll(saved, true);
+    registerShellWorker(); // 圏外でもnoteを開けるように、アプリ本体を端末に残す（sw.js、brain #-180）
+    loadPendingImageNames().then(() => {
+        if (pendingImageNames.size) showStatus(false);
+        if (saved) loadAll(saved, true);
+    });
 }
