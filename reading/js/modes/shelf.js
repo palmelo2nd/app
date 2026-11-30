@@ -1,15 +1,15 @@
 // readingの「dream」「rules」「log」が共通で使う、棚（一覧）→目次付きページの読み取り専用ビューア。
 // 旧dreamアプリ（v2）を2026-11-17に移し、データの置き場所を引数で受け取るようにした（brain #1695）。
 // JS/CSSを変更した際は、index.html・js/app.js・各modeの?v=Nを同じ値に揃えること。
-import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=8';
-import { fetchFile } from '../modules/github.js?v=8';
-import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=8';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=8';
-import * as offline from '../modules/offline.js?v=8';
+import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=9';
+import { fetchFile } from '../modules/github.js?v=9';
+import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=9';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=9';
+import * as offline from '../modules/offline.js?v=9';
 import {
     getShelfEntry, getSavedText, saveShelf, refreshShelf, removeShelf, estimateShelfSize,
     shelfEntrySize, shelfFileCount, loadMermaid
-} from '../modules/shelfOffline.js?v=8';
+} from '../modules/shelfOffline.js?v=9';
 
 const OWNER = 'palmelo2nd';
 const REPO  = 'app_data';
@@ -337,17 +337,20 @@ function renderPageView() {
     const atFirst = selectedPageIdx === 0;
     const atLast = selectedPageIdx === selectedPages.length - 1;
 
+    // ページ送りは上下とも同じ形：1行目に「ページ（x / y）」、2行目に ← → （文言なし。bookと同じ形。2026-11-30、brain #-221）
+    const nav = (suffix) => `
+        <div class="page-nav np-page-nav ${suffix ? 'page-nav--bottom' : ''}">
+            <div class="np-page-nav-title">${escapeHtml(label)}（${posLabel}）</div>
+            <div class="np-page-nav-row">
+                <button type="button" class="page-nav-btn np-page-nav-btn" id="page-prev-btn${suffix}" aria-label="前のページ" ${atFirst ? 'disabled' : ''}>←</button>
+                <button type="button" class="page-nav-btn np-page-nav-btn" id="page-next-btn${suffix}" aria-label="次のページ" ${atLast ? 'disabled' : ''}>→</button>
+            </div>
+        </div>`;
+
     content.innerHTML = `
-        <div class="page-nav">
-            <button type="button" class="page-nav-btn" id="page-prev-btn" ${atFirst ? 'disabled' : ''}>← 前のページ</button>
-            <span class="page-indicator">${escapeHtml(label)}（${posLabel}）</span>
-            <button type="button" class="page-nav-btn" id="page-next-btn" ${atLast ? 'disabled' : ''}>次のページ →</button>
-        </div>
+        ${nav('')}
         <div class="page-body">${marked.parse(page['本文'] || '')}</div>
-        <div class="page-nav page-nav--bottom">
-            <button type="button" class="page-nav-btn" id="page-prev-btn-bottom" ${atFirst ? 'disabled' : ''}>← 前のページ</button>
-            <button type="button" class="page-nav-btn" id="page-next-btn-bottom" ${atLast ? 'disabled' : ''}>次のページ →</button>
-        </div>
+        ${nav('-bottom')}
     `;
 
     const goPrev = () => { if (selectedPageIdx > 0) { selectedPageIdx--; renderPageView(); content.scrollTo(0, 0); } };

@@ -3,16 +3,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=8';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=8';
-import * as offline from '../modules/offline.js?v=8';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=8';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=8';
+} from '../modules/storage.js?v=9';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=9';
+import * as offline from '../modules/offline.js?v=9';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=9';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=9';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=8';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=8';
+} from '../modules/dataModel.js?v=9';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=9';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -1574,7 +1574,8 @@ function renderPageView() {
     const isNewspaper = selectedBook['種別'] === 'newspaper';
     const pageLocationLabel = isNewspaper ? label : `p.${label}`;
 
-    // 新聞は上下とも同じ形：1行目に「書名 ／ 日付（n/m）（x / y）」、2行目に ←・完了・→（文言なし）（2026-11-29、brain #-153）
+    // ページ送りは上下とも同じ形：1行目に「書名 ／ 日付かp.ページ（x / y）」、2行目に ←・完了・→（文言なし）
+    // （2026-11-29、新聞で始めた形（brain #-153）を、2026-11-30に新聞以外の本にも広げた（brain #-221））
     const npNav = (suffix) => `
         <div class="page-nav np-page-nav ${suffix ? 'page-nav--bottom' : ''}">
             <div class="np-page-nav-title">${escapeHtml(selectedBook['書名'] || '')} ／ ${escapeHtml(pageLocationLabel)}（${posLabel}）</div>
@@ -1588,16 +1589,7 @@ function renderPageView() {
         </div>`;
 
     holder.innerHTML = `
-        ${isNewspaper ? npNav('') : `
-        <div class="page-nav">
-            <button type="button" class="page-nav-btn" id="page-prev-btn" ${selectedPageIdx === 0 ? 'disabled' : ''}>← 前のページ</button>
-            <span class="page-indicator">${selectedBook['書名']} ／ ${pageLocationLabel}（${posLabel}）</span>
-            <label class="page-read-check">
-                <input type="checkbox" id="page-read-checkbox" ${page['既読'] ? 'checked' : ''}>
-                完了
-            </label>
-            <button type="button" class="page-nav-btn" id="page-next-btn" ${selectedPageIdx === selectedPages.length - 1 ? 'disabled' : ''}>次のページ →</button>
-        </div>`}
+        ${npNav('')}
         ${isNewspaper ? '' : `
         <div class="highlight-toolbar">
             ${Object.entries(MARKER_COLORS).map(([key, c]) => `
@@ -1626,15 +1618,7 @@ function renderPageView() {
                 `).join('')}
             </div>
         ` : ''}
-        ${isNewspaper ? npNav('-bottom') : `
-        <div class="page-nav page-nav--bottom">
-            <button type="button" class="page-nav-btn" id="page-prev-btn-bottom" ${selectedPageIdx === 0 ? 'disabled' : ''}>← 前のページ</button>
-            <label class="page-read-check">
-                <input type="checkbox" id="page-read-checkbox-bottom" ${page['既読'] ? 'checked' : ''}>
-                完了
-            </label>
-            <button type="button" class="page-nav-btn" id="page-next-btn-bottom" ${selectedPageIdx === selectedPages.length - 1 ? 'disabled' : ''}>次のページ →</button>
-        </div>`}
+        ${npNav('-bottom')}
     `;
 
     // ページを移ったら、本文の先頭（タブの上）まで画面を戻す。スクロールするのは画面全体なので、windowを動かす
