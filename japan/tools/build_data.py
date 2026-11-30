@@ -1,3 +1,4 @@
+# [JP-DATA] 機能の記号（資料はjapan/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 # japan の data/ を作る：国土数値情報「行政区域」（N03）を mapshaper で県ごとにまとめて軽くし、県の情報（prefs.json）を作る
 #
 # 使い方（README.md の「データの作り方」）：

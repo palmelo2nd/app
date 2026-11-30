@@ -1,3 +1,4 @@
+# [ST-TARGET][ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 """
 株価（終値のみ・日足）をyfinanceで取得し、銘柄コードごとのCSVとして保存するスクリプト。
 

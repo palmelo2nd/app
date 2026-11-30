@@ -1,3 +1,4 @@
+// [RD-OFFLINE] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし
 // readingのService Worker（sw.js）を登録し、アプリ本体（画面・JS・CSS・CDN）を端末に残してもらう。
 // 2026-11-27までbook.jsだけが呼んでいたため、dream・rules・logだけを開く端末ではアプリ本体が圏外で開けなかった。

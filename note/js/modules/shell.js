@@ -1,5 +1,6 @@
+// [NT-SYNC] 機能の記号（資料はnote/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし
-// noteのService Worker（../../sw.js、中身はindex_common/js/sw_core.js）を登録し、アプリ本体（画面・JS・CSS・force-graph）を端末に残してもらう。
+// noteのService Worker（../../sw.js、中身はcommon/sw_core.js）を登録し、アプリ本体（画面・JS・CSS・force-graph）を端末に残してもらう。
 // brainのjs/modules/shell.jsの複製（部品はアプリごとに持つ）。noteのJSはすべて静的importなので、読んだファイルの一覧だけで足りる。
 // 2026-11-30、brain #-180
 

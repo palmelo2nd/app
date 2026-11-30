@@ -1,3 +1,4 @@
+// [ME-OFFLINE] 機能の記号（資料はmemory/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web標準APIのみ使用）
 // brainアプリのjs/modules/storage.jsと同じ構造。GitHub Pagesでは同一オリジン配下に複数アプリが
 // 同居するためlocalStorageキーが衝突しうる。他アプリ（brain/kanzi/stock）と被らないよう、

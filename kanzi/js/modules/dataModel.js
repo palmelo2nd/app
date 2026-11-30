@@ -1,3 +1,4 @@
+// [KZ-MASTER][KZ-FILTER] 機能の記号（資料はkanzi/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（純粋な文字列/オブジェクト変換のみ）
 
 // kanjiData（data/kanjiMaster.json、コードリポジトリに同梱される固定の参照データ）の列定義。

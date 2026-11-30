@@ -1,3 +1,4 @@
+# [OF-STATUS] feature marker (see office/CLAUDE.md, feature index; brain #-223)
 # Register the Task Scheduler task "OfficeStatusPush" (brain #-186, 2026-11-30).
 # Runs office_status.py every minute with pythonw.exe (no console window).
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as cp932.

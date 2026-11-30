@@ -1,3 +1,4 @@
+# [BR-PCSYNC] feature marker (see brain/CLAUDE.md, feature index; brain #-223)
 # Register the Task Scheduler task "BrainSync" (brain #-187, 2026-11-30).
 # Runs brain_sync.py every 5 minutes with pythonw.exe (no console window).
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as cp932.

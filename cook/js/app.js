@@ -1,3 +1,4 @@
+// [CK-DISH][CK-EASY][CK-ING] 機能の記号（資料はcook/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // ES modules（import文）はURLごとにブラウザキャッシュされるため、更新後もブラウザが古いモジュールを
 // 使い続けてしまうことがある（brain/stock/kanziと同じ問題）。全importに「?v=N」を付け、バージョンを
 // 上げるたびに全モジュールが新しいURLとして再取得されるようにする。JS/CSSを編集した際は、index.htmlの

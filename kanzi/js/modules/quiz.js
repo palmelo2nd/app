@@ -1,3 +1,4 @@
+// [KZ-FILTER][KZ-QUIZ] 機能の記号（資料はkanzi/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — progress.js（出題重み付けのため）、devReview.js（KYU_ORDER、級の上下比較のため）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
 import { weightedSample } from './progress.js?v=14';

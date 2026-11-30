@@ -1,5 +1,6 @@
+// [BR-SYNC] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし
-// brainのService Worker（../../sw.js、中身はindex_common/js/sw_core.js）を登録し、アプリ本体（画面・JS・CSS・CDN）を端末に残してもらう。
+// brainのService Worker（../../sw.js、中身はcommon/sw_core.js）を登録し、アプリ本体（画面・JS・CSS・CDN）を端末に残してもらう。
 // readingのjs/modules/shell.jsと同じ方式（部品はアプリごとに持つ）。brainのJSはすべて静的importなので、読んだファイルの一覧だけで足りる。
 // 2026-11-30、brain #-179
 

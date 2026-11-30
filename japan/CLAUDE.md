@@ -2,6 +2,17 @@
 
 共通ルールは `app/CLAUDE.md` と `app/DESIGN.md`。ここには japan だけの決まりを書く。worldの作り（`world/CLAUDE.md`）を流用しているが、コードは複製して japan に持つ（部品はアプリごとに持つ、2026-11-24）。
 
+## 機能の索引（2026-12-01、brain #-223）
+
+機能を触るときは、この表の資料を読んでから直す。資料の見出しとコードの冒頭コメントに同じ記号がある（`grep -rn "\[JP-" .`で両方を辿れる）。新しい機能を作ったら記号を付けてこの表に足す。
+
+| 記号 | 機能 | 資料 | 主なコード |
+|---|---|---|---|
+| `[JP-MAP]` | 地図の表示・都道府県を知る | `README.md` | `js/app.js` |
+| `[JP-DATA]` | 県の境界・表の作成 | このファイル | `tools/build_data.py`・`tools/prefs_table.py` |
+
+---
+
 - **公開リポジトリに置かないもの**：APIキー・トークンなどの端末ごとの設定（localStorage に `japan-` で始まるキーで置く）、再配布できないデータ、段階Bの個人のメモ（場所のメモは非公開のデータリポジトリに置く。段階Bで決める）。**Why:** `app` は public で GitHub Pages から誰でも読めるため。
 - **キャッシュ名**：Cache Storage・localStorage のキーは `japan-` で始める。「キャッシュ更新」で消すのも `japan-` で始まるものだけ（`app/CLAUDE.md` 2章）。
 - **地図ライブラリ**：MapLibre GL JS 6（worldと同じ版を固定で書く）。日本語の文字は端末の字（`localIdeographFontFamily`）。表示は平面だけ（地球儀なし。labで決定）。

@@ -1,3 +1,4 @@
+// [OF-VIEW] 機能の記号（資料はoffice/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // オフィス（2026-11-30、brain #-186）。各部署の会話の状態を、オフィスの絵の人物の動きで見る読み取り専用のアプリ。
 // データは app_data/office/status.json（PCの定期処理 tools/office_status.py が1分ごとに書く）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md

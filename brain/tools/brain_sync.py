@@ -1,3 +1,4 @@
+# [BR-PCSYNC] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 """brainの定期同期：app_data（共有の作業ツリー）のローカルcommitを、5分おきにGitHubとpull・pushする。
 
 2026-11-30 作成（brain #-187、仕様：office/lab/works/261128_brainの同期の切り替え.md の決定事項）。

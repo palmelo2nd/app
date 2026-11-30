@@ -1,3 +1,4 @@
+// [HB-DATA] 機能の記号（資料はhobby/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web標準 fetch API のみ使用）
 // diaryのgithub.jsから、ファイルの取得・保存だけを持ってきた（2026-11-18）。saveFileはshaを省略すると新規作成になる。
 

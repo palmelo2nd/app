@@ -1,3 +1,4 @@
+// [RD-CRYPT] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web Crypto API・CompressionStreamのみ使用）
 // book_dataリポジトリの暗号化ファイルの復号・暗号化（brain #1520）。
 // 形式は~/.claude/scripts/book/book_crypto.pyと同じ：

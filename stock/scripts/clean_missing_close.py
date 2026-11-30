@@ -1,3 +1,4 @@
+# [ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 """
 株価CSV（stock/prices/{code}.csv）から、終値が空の行を取り除く一回限りの修復用スクリプト。
 

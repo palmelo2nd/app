@@ -3,7 +3,7 @@
 // SWのファイル自体はscopeの決まりでアプリのフォルダに置く（GitHub PagesはService-Worker-Allowedヘッダーで広げられない）。
 // 各アプリの sw.js は、設定を渡してこれを読む数行だけにする：
 //   self.SHELL_CONFIG = { app: 'brain' };
-//   importScripts('../index_common/js/sw_core.js?v=1');
+//   importScripts('../common/sw_core.js?v=2');
 // 設定：
 //   app     … アプリ名。キャッシュ名は「<app>-shell」（「キャッシュ更新」は自分の -shell とSWだけ消す。未送信の <app>-pending は消さない）
 //   extras  … scopeの外で残すフォルダ（sw.jsからの相対。例：['../index_common/']）。省略可

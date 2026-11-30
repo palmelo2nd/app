@@ -1,3 +1,4 @@
+// [BR-WORK] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) No external imports needed
 
 const WORK_TYPES = ['出勤日', '休日', '有給', '特別休暇'];

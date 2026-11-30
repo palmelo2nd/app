@@ -1,3 +1,4 @@
+// [KZ-DEV] 機能の記号（資料はkanzi/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web標準APIのみ使用）
 
 const TOKEN_KEY = 'kanzi_pat_token';

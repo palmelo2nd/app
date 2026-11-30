@@ -1,3 +1,4 @@
+// [NT-VIEW] 機能の記号（資料はnote/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — グラフのデータ組み立て（modules/graph.js）。描画はforce-graph（js/vendor、index.htmlで読み込み済みの window.ForceGraph）
 import { buildGraph, colorScheme } from './modules/graph.js?v=7';
 

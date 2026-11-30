@@ -1,3 +1,4 @@
+// [RD-MODES] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // readingの「dream」「rules」「log」用のLocalStorageキャッシュ（旧dreamアプリのstorage.jsを移した）。
 // idには機能ごとの接頭辞（dream_・rules_・log_）を付けて渡す。キーの頭は reading_ で、旧dreamのキャッシュとは混ざらない。
 // トークンはbookと共通（book_pat_token）。旧dreamだけで入力していた端末は、初回だけ dream_pat_token を流用する。

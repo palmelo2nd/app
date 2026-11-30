@@ -1,3 +1,4 @@
+// [BR-SYNC] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — なし（Web標準 fetch API のみ使用）
 
 const API_BASE = 'https://api.github.com';

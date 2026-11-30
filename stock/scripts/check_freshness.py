@@ -1,3 +1,4 @@
+# [ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 """
 株価CSV（stock/prices/{code}.csv）の最終日付だけを集計し、データ鮮度の全体像を素早く把握するスクリプト。
 
