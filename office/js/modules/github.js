@@ -15,7 +15,8 @@ function authHeaders(token, accept) {
  */
 export async function fetchFile(token, owner, repo, path) {
     const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
-    const response = await fetch(url, { headers: authHeaders(token) });
+    // GitHubの応答は60秒ブラウザに残る（max-age=60）ので、毎回ETagで確かめ直す（変化なしの304は回数の上限に数えられない。2026-12-02、brain #-241）
+    const response = await fetch(url, { headers: authHeaders(token), cache: 'no-cache' });
     if (!response.ok) {
         const error = new Error(`取得失敗 (${response.status})`);
         error.status = response.status;
@@ -27,7 +28,7 @@ export async function fetchFile(token, owner, repo, path) {
         return { content: decodeURIComponent(escape(atob(data.content))), sha: data.sha };
     }
 
-    const rawResponse = await fetch(url, { headers: authHeaders(token, 'application/vnd.github.raw+json') });
+    const rawResponse = await fetch(url, { headers: authHeaders(token, 'application/vnd.github.raw+json'), cache: 'no-cache' });
     if (!rawResponse.ok) {
         const error = new Error(`取得失敗 (${rawResponse.status})`);
         error.status = rawResponse.status;
