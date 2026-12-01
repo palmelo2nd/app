@@ -21,11 +21,12 @@
 | world・japan | 地図（読み取り専用） | コード側`data/`（`tools/build_data.py`で作る） | WD・JP |
 | hobby | 趣味ハブ（読み取り専用） | `app_data/hobby/`（情報部が書く） | HB |
 | office | オフィスの作業風景（読み取り専用） | `app_data/office/status.json`（PCの定期処理が書く） | OF |
+| shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル） | SG |
 | diary・typing・flickflock・chat | CLAUDE.mdなし（READMEを見る） | `app_data_repo`に従う（chatは未整理） | — |
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
 
 - 入口：`index_my`（my＝`app_data`）／`index_fam`（`family_data`）／`index_save`（`save_data`）。中身は`index_common/`（`js/app.js`の`APPS`がアプリの一覧。メニューは各データリポジトリの`index/apps.json`）。管理者用の`master`は3つの入口とトークンをまとめる
-- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い、ほかはapp_data固定
+- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogiはapp_data固定）、ほかはapp_data固定
 
 ## 2. データの流れ（アプリの外から書くもの）
 
@@ -40,7 +41,7 @@
 
 - **オフラインファースト**：GitHub API＋LocalStorageの二重化。各アプリの`js/modules/github.js`・`storage.js`が持つ（アプリごとに中身が違う。複製ではなく別物として扱う）
 - **キャッシュバスティング**：`?v=N`。アプリごとに関係するファイルの値をそろえて+1。`tools/check_version.py`がpre-pushで確かめる（警告だけ）
-- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
+- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
 - **キャッシュ名**：Cache Storage・localStorageのキーは`<アプリ名>-`／`<アプリ名>_`で始め、「キャッシュ更新」は自分の分だけ消す（`app/CLAUDE.md`の2節）
 - **見た目**：`DESIGN.md`
 
@@ -50,8 +51,8 @@
 
 | 部品 | 置き場 | 使うアプリ | 直すとき |
 |---|---|---|---|
-| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my | 全部の`sw.js`の`?v=N`を上げる |
-| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary（ほぼ同じ）、reading（4機能をたどる別版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
+| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi | 全部の`sw.js`の`?v=N`を上げる |
+| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary（ほぼ同じ）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
 | 図の全画面・拡大 | `reading/js/modules/diagramZoom.js`・`brain/js/views/diagramZoom.js`（複製） | reading・brain | 両方を合わせて直す |
 | 3者マージ | 各アプリの`js/modules/merge.js` | brain・note・memory（それぞれ別の作り） | brainはBrainSyncのPython版も合わせる |
 | Excel入出力・マスタ整合性 | `excel.js`・`master.js` | brain・cook（cookはbrainから派生） | 片方を直したら、もう片方に要るか確かめる |
