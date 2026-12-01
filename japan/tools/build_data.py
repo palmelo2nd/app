@@ -9,7 +9,7 @@
 # 竹島・沖ノ鳥島・南鳥島などの小さな島は、面積で落とさずに残す（KEEP_BOXES）。
 import json, subprocess, os, sys, math, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from prefs_table import PREFS, REGIONS, CAPITAL_WARD
+from prefs_table import PREFS, REGIONS, CAPITAL_WARD, CAPITAL_OFFICE
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
 SRC = sys.argv[1]
@@ -49,7 +49,7 @@ mapshaper(f'{TMP}/prefs.geojson', '-rename-layers', 'prefs', '-innerlines', '+',
 # 県名の位置（面の中の点）
 mapshaper(f'{TMP}/prefs.geojson', '-points', 'inner', '-o', f'{TMP}/labels.geojson')
 
-# --- 2. 県庁所在地の印：その市区の面（簡略化前）をまとめ、面の中の点 ---
+# --- 2. 県庁所在地の市区の面の代表点（2026-12-01から印の位置には使わず、prefs_table.py の CAPITAL_OFFICE を使う。brain #-240） ---
 # 政令指定都市は市全体だと中心が県庁から離れる（京都市など）ので、県庁のある区で取る（CAPITAL_WARD）
 def cap_cond(p):
     ward = CAPITAL_WARD.get(p[0])
@@ -85,7 +85,7 @@ assert set(geo) == set(labels) == set(caps) == {p[0] for p in PREFS}, (sorted(se
 prefs = []
 for code, ja, kana, en, region, cap_ja, cap_kana, cap_en, _ in PREFS:
     lx, ly = labels[code]
-    cx, cy = caps[code]
+    cy, cx = CAPITAL_OFFICE[code]   # 印は県庁の位置（2026-12-01、brain #-240。市区の面の代表点 caps は県庁からずれたので、県の揃いの確認にだけ使う）
     prefs.append({'code': code, 'ja': ja, 'kana': kana, 'en': en, 'region': region,
                   'cap': {'ja': cap_ja, 'kana': cap_kana, 'en': cap_en, 'lon': round(cx, 4), 'lat': round(cy, 4)},
                   'lx': round(lx, 4), 'ly': round(ly, 4), 'bbox': fly_bbox(geo[code])})

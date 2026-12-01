@@ -207,14 +207,38 @@ function buildMap() {
     });
     map.on('load', collapseAttribution);
 
+    // タップの判定は県の面（形）で行う（県庁所在地の点ではない）。沖縄・離島のように小さな県は
+    // 指が少し海に外れやすいので、真下に県がなければ周りを少しずつ広げて探す（2026-12-01、brain #-240）
     map.on('click', e => {
-        const hit = map.queryRenderedFeatures(e.point, { layers: ['pref-fill'] })[0];
-        if (hit) selectPref(hit.properties.code, { fly: false });
+        const code = prefAtPoint(e.point);
+        if (code) selectPref(code, { fly: false });
     });
     map.on('mousemove', e => {
         const hit = map.queryRenderedFeatures(e.point, { layers: ['pref-fill'] });
         map.getCanvas().style.cursor = hit.length ? 'pointer' : '';
     });
+}
+
+/** タップした点の県のコード。真下になければ半径 8・16・24px の範囲で、いちばん近い県を返す。 */
+function prefAtPoint(pt) {
+    const direct = map.queryRenderedFeatures(pt, { layers: ['pref-fill'] })[0];
+    if (direct) return direct.properties.code;
+    for (const r of [8, 16, 24]) {
+        const hits = map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: ['pref-fill'] });
+        if (!hits.length) continue;
+        // 範囲に複数の県があれば、その県の小さな升目（4px）のうち点に近いものを持つ県を選ぶ
+        let best = null, bestD = Infinity;
+        for (let dx = -r; dx <= r; dx += 4) {
+            for (let dy = -r; dy <= r; dy += 4) {
+                const d = dx * dx + dy * dy;
+                if (d >= bestD || d > r * r) continue;
+                const h = map.queryRenderedFeatures([pt.x + dx, pt.y + dy], { layers: ['pref-fill'] })[0];
+                if (h) { best = h.properties.code; bestD = d; }
+            }
+        }
+        return best || hits[0].properties.code;
+    }
+    return null;
 }
 
 function refreshSelectionOnMap() {
