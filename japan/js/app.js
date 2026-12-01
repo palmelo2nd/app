@@ -112,7 +112,7 @@ function plainStyle() {
         version: 8,
         glyphs: FONT_URL,
         sources: {},
-        layers: [{ id: 'ocean', type: 'background', paint: { 'background-color': '#dfe8f3' } }],
+        layers: [{ id: 'ocean', type: 'background', paint: { 'background-color': '#bcd3ea' } }],
     };
 }
 
@@ -141,6 +141,10 @@ function addPrefLayers() {
     map.addLayer({ id: 'pref-selected-fill', type: 'fill', source: 'prefs',
         filter: ['==', ['get', 'code'], state.selectedCode || ''],
         paint: { 'fill-color': '#2f6fed', 'fill-opacity': onTiles ? 0.25 : 0.22 } });
+    // 海岸線（県の面の外周）。県境の線は隣の県がある所だけなので、北海道・沖縄のような
+    // 島だけの県は線がなく、海の色と見分けにくかった（2026-12-01、brain #-239）
+    map.addLayer({ id: 'pref-coast', type: 'line', source: 'prefs',
+        paint: { 'line-color': '#6f86a3', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 8, 1.2] } });
     map.addLayer({ id: 'pref-line', type: 'line', source: 'pref-lines',
         paint: { 'line-color': '#9aa3b2', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.5, 8, 1.2] } });
     map.addLayer({ id: 'pref-selected-line', type: 'line', source: 'prefs',
