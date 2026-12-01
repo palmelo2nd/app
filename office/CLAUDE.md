@@ -14,7 +14,7 @@
 
 ---
 
-- 読み取り専用。データ`app_data/office/status.json`はPCの定期処理（`tools/office_status.py`）だけが書く。アプリから書き込む機能は足さない。手でも直さない（1分後に上書きされる）
+- 読み取り専用。データ`app_data/office/status.json`はPCの定期処理（`tools/office_status.py`）だけが書く。アプリから書き込む機能は足さない。手でも直さない（台帳が変わるか15分たつと上書きされる）
 - 定期処理は共有の作業ツリー（`data/app_data`）を使わず、GitHub APIでこの1ファイルだけを書く（他部署のgit操作とぶつからないため）
 - status.jsonにsession_idは載せない
 - 絵はSVGの簡単な図形で自作する（外部の素材は使わない）。スマホの縦長を先に考える

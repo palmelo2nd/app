@@ -3,8 +3,8 @@
 // データは app_data/office/status.json（PCの定期処理 tools/office_status.py が1分ごとに書く）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile } from './modules/github.js?v=1';
-import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=1';
+import { fetchFile } from './modules/github.js?v=2';
+import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=2';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -13,7 +13,7 @@ if (versionBadgeEl && CURRENT_VERSION) versionBadgeEl.textContent = `v${CURRENT_
 const OWNER = 'palmelo2nd';
 const REPO = (() => { try { return localStorage.getItem('app_data_repo') || 'app_data'; } catch { return 'app_data'; } })();
 const STATUS_PATH = 'office/status.json';
-const RELOAD_SEC = 60;      // 読み直しの間隔
+const RELOAD_SEC = 10;      // 読み直しの間隔（見えているあいだ1時間360回まで。トークン付きの上限5000回/時に収まる。2026-12-02、brain #-241）
 const STALE_MIN = 30;       // 更新時刻がこれより古ければ「PCの更新が止まっています」
 const MAX_PEOPLE = 3;       // 1つの席に描く人数（4人目からは「+n」）
 
@@ -264,7 +264,7 @@ document.querySelectorAll('.js-cache-reset-btn').forEach(btn => btn.addEventList
     location.href = location.pathname + '?nocache=' + Date.now();
 }));
 
-// ===== 初期化と1分ごとの読み直し =====
+// ===== 初期化と10秒ごとの読み直し =====
 
 document.addEventListener('DOMContentLoaded', () => {
     const saved = loadToken();
