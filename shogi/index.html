@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>将棋検討</title>
+<!-- 「?v=N」はキャッシュバスティング用。JS・CSSを直したら、js/app.js冒頭の手順に従い、ここも含めて同じ新しい値にそろえる -->
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div class="app-shell">
+
+  <div class="top-bar">
+    <div class="top-bar-group">
+      <button id="load-btn" class="js-load-btn">読込</button>
+      <button id="save-btn" class="js-save-btn">保存</button>
+    </div>
+    <div class="top-bar-group">
+      <input type="password" id="token-input" placeholder="GitHub Personal Access Token">
+    </div>
+    <span id="network-status" class="js-network-status"></span>
+    <div class="top-bar-group">
+      <button id="cache-reset-btn" class="js-cache-reset-btn" title="更新が反映されないときに押してください">キャッシュ更新</button>
+      <span id="app-version-badge" class="app-version-badge"></span>
+    </div>
+  </div>
+
+  <!-- ノートの選択 -->
+  <div class="panel note-bar">
+    <select id="note-select" aria-label="研究ノート"></select>
+    <button id="new-note-btn" class="btn-sub btn-small">新規</button>
+    <details class="note-manage">
+      <summary>管理</summary>
+      <div class="note-manage-body">
+        <button id="rename-note-btn" class="btn-sub btn-small">名前を変える</button>
+        <button id="delete-note-btn" class="btn-danger btn-small">ノートを削除</button>
+      </div>
+    </details>
+  </div>
+  <div id="status-line" class="status-line"></div>
+
+  <!-- 盤 -->
+  <div class="panel board-panel">
+    <div id="hand-top" class="hand"></div>
+    <div class="board-wrap">
+      <div id="file-labels" class="file-labels"></div>
+      <div class="board-row">
+        <div id="board" class="board"></div>
+        <div id="rank-labels" class="rank-labels"></div>
+      </div>
+    </div>
+    <div id="hand-bottom" class="hand"></div>
+    <div class="nav-row">
+      <button id="first-btn" class="btn-sub nav-btn" aria-label="最初">|&lt;</button>
+      <button id="prev-btn" class="btn-sub nav-btn" aria-label="1手戻る">&lt;</button>
+      <button id="next-btn" class="btn-sub nav-btn" aria-label="1手進む">&gt;</button>
+      <button id="last-btn" class="btn-sub nav-btn" aria-label="最後">&gt;|</button>
+      <button id="flip-btn" class="btn-sub nav-btn" aria-label="盤の反転">反転</button>
+    </div>
+    <div id="move-info" class="move-info"></div>
+  </div>
+
+  <!-- 次の手の候補（分岐） -->
+  <div class="panel">
+    <div class="panel-title">次の手</div>
+    <div id="candidates" class="candidates"></div>
+  </div>
+
+  <!-- メモ -->
+  <div class="panel">
+    <div class="panel-title">メモ（この局面）</div>
+    <textarea id="memo" rows="4" placeholder="なぜこの手か、狙い、注意点など"></textarea>
+  </div>
+
+  <!-- 評価値 -->
+  <div class="panel">
+    <div class="eval-head">
+      <div class="panel-title">評価値</div>
+      <button id="analyze-btn" class="btn-main btn-small">解析</button>
+    </div>
+    <div id="eval-score" class="eval-score">—</div>
+    <div id="eval-detail" class="eval-detail"></div>
+  </div>
+
+  <!-- KIF -->
+  <details class="panel kif-panel">
+    <summary class="panel-title">KIFの取り込み・書き出し</summary>
+    <textarea id="kif-input" rows="8" placeholder="KIFを貼り付けてください（分岐・コメントつきも可）"></textarea>
+    <div class="kif-buttons">
+      <button id="kif-new-btn" class="btn-main btn-small">新しいノートにする</button>
+      <button id="kif-graft-btn" class="btn-sub btn-small">今の局面から足す</button>
+      <button id="kif-export-btn" class="btn-sub btn-small">このノートを書き出す</button>
+    </div>
+    <div id="kif-message" class="kif-message"></div>
+  </details>
+
+</div>
+
+<!-- 成り・不成の選択 -->
+<div id="promote-dialog" class="dialog-back" hidden>
+  <div class="dialog">
+    <div class="dialog-title">成りますか</div>
+    <div class="dialog-buttons">
+      <button id="promote-yes" class="btn-main">成る</button>
+      <button id="promote-no" class="btn-sub">成らない</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>

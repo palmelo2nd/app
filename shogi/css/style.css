@@ -1,0 +1,120 @@
+/* shogi（将棋検討）。色・文字・形はapp/code/DESIGN.mdに従う。2026-12-01、brain #-229 */
+:root {
+  --navy: #1a2744;
+  --accent: #2f6fed;
+  --border: #dfe3ea;
+  --muted: #6b7280;
+  --soft: #eef3fe;
+  --board: #f3d9a4;      /* 盤の木の色 */
+  --board-line: #8a6d3b;
+  --highlight: #ffe08a;  /* 選んだ駒・行き先 */
+  --last: #f5c46b;       /* 直前の指し手 */
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+  background: #f0f2f5; color: #333; font-size: 13px; min-height: 100vh;
+}
+button, input, select, textarea { font-family: inherit; }
+.app-shell { max-width: 560px; margin: 0 auto; padding: 16px; }
+
+/* ---- 上のバー（brainと同じ） ---- */
+.top-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  background: #1e2a38; border-radius: 10px; padding: 10px 16px; margin-bottom: 12px;
+}
+.top-bar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.top-bar input[type="password"] {
+  width: 200px; padding: 6px 8px; font-size: 16px; background: #0d1117;
+  border: 1px solid #2d3f52; border-radius: 6px; color: #c9d1d9;
+}
+.top-bar button { padding: 6px 10px; font-size: 12px; font-weight: 500; cursor: pointer; border: none; border-radius: 5px; color: #fff; }
+.js-load-btn { background: #007bff; }
+.js-save-btn { background: #28a745; }
+.js-cache-reset-btn { background: #6c757d; }
+.app-version-badge { font-size: 11px; color: #8b949e; }
+.js-network-status { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+.js-network-status.online { background: #e2f0d9; color: #385723; }
+.js-network-status.offline { background: #fff2cc; color: #7f6000; }
+
+/* ---- パネル・ボタン ---- */
+.panel { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+.panel-title { font-size: 15px; font-weight: 600; color: var(--navy); margin-bottom: 8px; }
+button { cursor: pointer; border-radius: 8px; }
+.btn-main { background: #28a745; color: #fff; border: none; padding: 8px 16px; font-size: 14px; font-weight: 600; }
+.btn-sub { background: #fff; color: var(--navy); border: 1px solid var(--border); padding: 8px 16px; font-size: 14px; font-weight: 600; }
+.btn-danger { background: #c0392b; color: #fff; border: none; padding: 8px 16px; font-size: 14px; font-weight: 600; }
+.btn-small { padding: 6px 12px; font-size: 13px; }
+.btn-link { background: none; border: none; color: var(--accent); font-size: 12px; padding: 2px 4px; }
+textarea, select, input[type="text"] {
+  width: 100%; font-size: 16px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #333;
+}
+
+/* ---- ノートの選択 ---- */
+.note-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
+.note-bar select { flex: 1 1 160px; width: auto; }
+.note-manage summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+.note-manage-body { display: flex; gap: 6px; margin-top: 6px; }
+.status-line { font-size: 12px; color: var(--muted); margin: -6px 4px 10px; min-height: 16px; }
+.status-line.warn { color: #9c4221; }
+
+/* ---- 盤 ---- */
+.board-panel { padding: 10px; }
+.board-wrap { width: 100%; max-width: 440px; margin: 0 auto; }
+.file-labels { display: grid; grid-template-columns: repeat(9, 1fr) 18px; font-size: 11px; color: var(--muted); text-align: center; }
+.board-row { display: flex; }
+.board {
+  flex: 1; display: grid; grid-template-columns: repeat(9, 1fr);
+  background: var(--board); border: 2px solid var(--board-line);
+}
+.rank-labels { width: 18px; display: grid; grid-template-rows: repeat(9, 1fr); font-size: 11px; color: var(--muted); align-items: center; text-align: center; }
+.cell {
+  aspect-ratio: 1 / 1.1; border: 1px solid rgba(138, 109, 59, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  font-size: clamp(15px, 5.2vw, 26px); font-weight: 600; color: #222; user-select: none; -webkit-user-select: none;
+}
+.cell.last { background: var(--last); }
+.cell.selected { background: var(--highlight); }
+.cell.target { box-shadow: inset 0 0 0 3px rgba(47, 111, 237, 0.55); }
+.piece.rot { transform: rotate(180deg); }
+.piece.promoted { color: #c0392b; }
+
+.hand { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 34px; padding: 4px 2px; max-width: 440px; margin: 0 auto; }
+.hand-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.hand-piece {
+  font-size: 18px; font-weight: 600; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #222;
+}
+.hand-piece.selected { background: var(--highlight); }
+.hand-piece .count { font-size: 11px; color: var(--muted); margin-left: 1px; }
+.hand-piece.rot { transform: rotate(180deg); }
+
+.nav-row { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
+.nav-btn { flex: 1; max-width: 80px; padding: 8px 0; }
+.move-info { text-align: center; font-size: 13px; color: var(--navy); margin-top: 6px; min-height: 18px; }
+
+/* ---- 次の手 ---- */
+.candidates { display: flex; flex-direction: column; gap: 6px; }
+.candidate { display: flex; align-items: center; gap: 6px; }
+.candidate .move-btn { flex: 1; text-align: left; }
+.candidate .main-mark { font-size: 11px; color: var(--muted); width: 28px; }
+.candidates .empty { font-size: 12px; color: var(--muted); }
+
+/* ---- 評価値 ---- */
+.eval-head { display: flex; align-items: center; justify-content: space-between; }
+.eval-head .panel-title { margin-bottom: 0; }
+.eval-score { font-size: 22px; font-weight: 600; color: var(--navy); margin-top: 6px; }
+.eval-detail { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
+
+/* ---- KIF ---- */
+.kif-panel summary { cursor: pointer; margin-bottom: 0; }
+.kif-panel[open] summary { margin-bottom: 8px; }
+.kif-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.kif-message { font-size: 12px; color: var(--muted); margin-top: 6px; white-space: pre-wrap; }
+
+/* ---- 成りの選択 ---- */
+.dialog-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.dialog-back[hidden] { display: none; }
+.dialog { background: #fff; border-radius: 10px; padding: 16px 20px; min-width: 220px; }
+.dialog-title { font-size: 15px; font-weight: 600; color: var(--navy); margin-bottom: 12px; text-align: center; }
+.dialog-buttons { display: flex; gap: 8px; justify-content: center; }

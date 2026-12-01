@@ -1,0 +1,777 @@
+// shogi（将棋検討）の画面。2026-12-01、brain #-229。資料：shogi/CLAUDE.md の機能の索引
+// キャッシュバスティング：JS・CSSを直したら、下のimportの「?v=N」と index.html の <link>・<script> を同じ新しい値にそろえる
+// 現在のバージョン: 1
+import * as S from './modules/shogi.js?v=1';
+import * as T from './modules/tree.js?v=1';
+import { parseKif, toKif } from './modules/kif.js?v=1';
+import { createEngine } from './modules/engine.js?v=1';
+import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=1';
+import * as store from './modules/storage.js?v=1';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=1';
+
+const VERSION = new URL(import.meta.url).searchParams.get('v');
+const OWNER = 'palmelo2nd';
+const REPO = 'app_data';
+const DIR = 'shogi';
+const INDEX_PATH = `${DIR}/index.json`;
+const notePath = (id) => `${DIR}/notes/${id}.json`;
+// エンジンのファイルには ?v= を付けない（付けると版を上げるたびに端末から消える）。エンジンを入れ替えるときはファイル名を変える
+const ENGINE_SRC = './engine/yaneuraou.k-p.js';
+const ENGINE_FILES = [ENGINE_SRC, './engine/yaneuraou.k-p.wasm', './engine/yaneuraou.k-p.worker.js'];
+
+const $ = (id) => document.getElementById(id);
+
+// ===== 状態 =====
+const state = {
+    index: store.loadIndex(),   // { list, sha, dirty }
+    note: null,                 // 開いているノート
+    noteSha: null,
+    path: [],                   // 根から今の局面までのノードid
+    positions: [],              // path と同じ長さの局面
+    flipped: false,
+    sel: null,                  // 選んだ駒 { file, rank } か { drop: 'P' }
+    pendingMoves: null,         // 成り・不成を選ぶ途中の手
+    busy: false,
+};
+const engineState = { engine: null, loading: false, running: false };
+
+function now() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+// ===== ノートの開閉・端末への保存 =====
+function currentNode() { return state.note.nodes[state.path[state.path.length - 1]]; }
+function currentPos() { return state.positions[state.positions.length - 1]; }
+
+function openNote(note, sha, nodeId = null) {
+    state.note = note;
+    state.noteSha = sha;
+    const target = nodeId && note.nodes[nodeId] ? nodeId : note.root;
+    setPath(T.pathTo(note, target));
+}
+
+// 道（ノードidの列）から局面を作り直す。途中で指せない手があれば、そこで止める
+function setPath(path) {
+    const positions = [S.parseSfen(state.note.start)];
+    const ok = [path[0]];
+    for (let i = 1; i < path.length; i++) {
+        const next = S.playUsi(positions[i - 1], state.note.nodes[path[i]].move);
+        if (!next) break;
+        positions.push(next);
+        ok.push(path[i]);
+    }
+    state.path = ok;
+    state.positions = positions;
+    state.sel = null;
+    saveViewState();
+    render();
+    if (engineState.running) analyzeCurrent();
+}
+
+// 別の版のノート（ノードidが変わりうる）に入れ替え、今見ている局面と同じ手順の所を開く
+function reopenAtSameMoves(note, sha) {
+    const moves = state.path.slice(1).map((id) => state.note.nodes[id].move);
+    let at = note.root;
+    for (const m of moves) {
+        const c = T.childByMove(note, at, m);
+        if (!c) break;
+        at = c;
+    }
+    openNote(note, sha, at);
+}
+
+function saveViewState() {
+    if (!state.note) return;
+    store.saveView({ noteId: state.note.id, nodeId: state.path[state.path.length - 1], flipped: state.flipped });
+}
+
+// ノートを変えたら端末に残し、一覧の更新日時も変える
+function touchNote() {
+    state.note.updated = now();
+    const ok = store.saveNote(state.note.id, { note: state.note, sha: state.noteSha, dirty: true });
+    const entry = state.index.list.find((e) => e.id === state.note.id);
+    if (entry) { entry.updated = state.note.updated; entry.name = state.note.name; }
+    else state.index.list.push({ id: state.note.id, name: state.note.name, updated: state.note.updated });
+    state.index.dirty = true;
+    store.saveIndex(state.index);
+    if (!ok) setStatus('端末に保存できませんでした（容量不足の可能性）。保存ボタンでGitHubへ送ってください', true);
+    else updateStatus();
+    requestPersistentStorage();
+}
+
+function unsentCount() {
+    let n = store.loadDeleted().length;
+    for (const e of state.index.list) { const c = store.loadNote(e.id); if (c?.dirty) n++; }
+    return n;
+}
+
+// ===== 描画 =====
+const KANJI_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const BOARD_CHAR = { P: '歩', L: '香', N: '桂', S: '銀', G: '金', B: '角', R: '飛', K: '玉',
+    '+P': 'と', '+L': '杏', '+N': '圭', '+S': '全', '+B': '馬', '+R': '龍' };
+const HAND_CHAR = { R: '飛', B: '角', G: '金', S: '銀', N: '桂', L: '香', P: '歩' };
+
+function render() {
+    renderNoteSelect();
+    if (!state.note) return;
+    renderBoard();
+    renderMoveInfo();
+    renderCandidates();
+    const memo = $('memo');
+    if (document.activeElement !== memo) memo.value = currentNode().comment || '';
+}
+
+function renderNoteSelect() {
+    const sel = $('note-select');
+    const list = [...state.index.list].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+    sel.innerHTML = '';
+    if (!list.length) {
+        const o = document.createElement('option');
+        o.textContent = '（ノートがありません。「新規」で作ります）';
+        o.value = '';
+        sel.appendChild(o);
+        return;
+    }
+    for (const e of list) {
+        const o = document.createElement('option');
+        o.value = e.id;
+        o.textContent = e.name + (store.loadNote(e.id)?.dirty ? '（未送信）' : '');
+        sel.appendChild(o);
+    }
+    sel.value = state.note ? state.note.id : '';
+}
+
+function renderBoard() {
+    const pos = currentPos();
+    const board = $('board');
+    board.innerHTML = '';
+    const flipped = state.flipped;
+    const lastMove = state.path.length > 1 ? S.parseUsi(currentNode().move) : null;
+    const targets = selectionTargets();
+
+    const files = flipped ? [1, 2, 3, 4, 5, 6, 7, 8, 9] : [9, 8, 7, 6, 5, 4, 3, 2, 1];
+    const ranks = flipped ? [9, 8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    $('file-labels').innerHTML = files.map((f) => `<span>${f}</span>`).join('') + '<span></span>';
+    $('rank-labels').innerHTML = ranks.map((r) => `<span>${KANJI_NUM[r]}</span>`).join('');
+
+    for (const rank of ranks) {
+        for (const file of files) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.file = file;
+            cell.dataset.rank = rank;
+            if (lastMove && lastMove.to.file === file && lastMove.to.rank === rank) cell.classList.add('last');
+            if (state.sel && !state.sel.drop && state.sel.file === file && state.sel.rank === rank) cell.classList.add('selected');
+            if (targets.has(`${file},${rank}`)) cell.classList.add('target');
+            const p = S.pieceAt(pos, file, rank);
+            if (p) {
+                const span = document.createElement('span');
+                span.className = 'piece';
+                const key = S.isPromoted(p) ? '+' + S.baseOf(p) : S.baseOf(p);
+                span.textContent = key === 'K' && S.ownerOf(p) === S.WHITE ? '王' : BOARD_CHAR[key];
+                if (S.isPromoted(p)) span.classList.add('promoted');
+                const isWhite = S.ownerOf(p) === S.WHITE;
+                if (isWhite !== flipped) span.classList.add('rot');
+                cell.appendChild(span);
+            }
+            cell.addEventListener('click', () => onCellClick(file, rank));
+            board.appendChild(cell);
+        }
+    }
+    // 持ち駒：下が手前の側
+    const bottom = flipped ? S.WHITE : S.BLACK;
+    const top = flipped ? S.BLACK : S.WHITE;
+    renderHand($('hand-top'), top, true);
+    renderHand($('hand-bottom'), bottom, false);
+}
+
+function renderHand(el, side, isTop) {
+    const pos = currentPos();
+    el.innerHTML = '';
+    const label = document.createElement('span');
+    label.className = 'hand-label';
+    label.textContent = side === S.BLACK ? '☗先手' : '☖後手';
+    el.appendChild(label);
+    let any = false;
+    for (const k of S.HAND_ORDER) {
+        const n = pos.hands[side][k];
+        if (!n) continue;
+        any = true;
+        const b = document.createElement('button');
+        b.className = 'hand-piece' + (isTop ? ' rot' : '');
+        if (state.sel?.drop === k && pos.turn === side) b.classList.add('selected');
+        b.innerHTML = HAND_CHAR[k] + (n > 1 ? `<span class="count">${n}</span>` : '');
+        b.addEventListener('click', () => onHandClick(side, k));
+        el.appendChild(b);
+    }
+    if (!any) {
+        const none = document.createElement('span');
+        none.className = 'hand-label';
+        none.textContent = 'なし';
+        el.appendChild(none);
+    }
+}
+
+function renderMoveInfo() {
+    const ply = state.path.length - 1;
+    const pos = currentPos();
+    const turn = pos.turn === S.BLACK ? '先手番' : '後手番';
+    if (!ply) { $('move-info').textContent = `開始局面（${turn}）`; return; }
+    $('move-info').textContent = `${ply}手目 ${labelAt(state.path.length - 1)}（次は${turn}）`;
+}
+
+// path の i 番目のノードの手の表記
+function labelAt(i) {
+    const prev = i >= 2 ? state.note.nodes[state.path[i - 1]].move : null;
+    return S.moveLabel(state.positions[i - 1], state.note.nodes[state.path[i]].move, prev);
+}
+
+function renderCandidates() {
+    const el = $('candidates');
+    el.innerHTML = '';
+    const node = currentNode();
+    const pos = currentPos();
+    const prevMove = state.path.length > 1 ? node.move : null;
+    if (!node.children.length) {
+        el.innerHTML = '<div class="empty">この先の手はまだありません。盤で指すと足せます</div>';
+        return;
+    }
+    node.children.forEach((cid, i) => {
+        const child = state.note.nodes[cid];
+        const row = document.createElement('div');
+        row.className = 'candidate';
+        const mark = document.createElement('span');
+        mark.className = 'main-mark';
+        mark.textContent = i === 0 ? '本筋' : `変化${i}`;
+        const btn = document.createElement('button');
+        btn.className = 'btn-sub btn-small move-btn';
+        btn.textContent = S.moveLabel(pos, child.move, prevMove) + (child.comment ? '　＊' : '');
+        btn.addEventListener('click', () => setPath([...state.path, cid]));
+        row.append(mark, btn);
+        if (i > 0) {
+            const mainBtn = document.createElement('button');
+            mainBtn.className = 'btn-link';
+            mainBtn.textContent = '本筋にする';
+            mainBtn.addEventListener('click', () => { T.makeMain(state.note, cid); touchNote(); render(); });
+            row.appendChild(mainBtn);
+        }
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn-link';
+        delBtn.textContent = '削除';
+        delBtn.addEventListener('click', () => {
+            const count = countFrom(cid);
+            if (!confirm(`${S.moveLabel(pos, child.move, prevMove)} とその先（${count}手）を消します。よろしいですか？`)) return;
+            T.deleteFrom(state.note, cid);
+            touchNote();
+            render();
+        });
+        row.appendChild(delBtn);
+        el.appendChild(row);
+    });
+}
+
+function countFrom(nodeId) {
+    let n = 0;
+    const stack = [nodeId];
+    while (stack.length) { const id = stack.pop(); n++; stack.push(...state.note.nodes[id].children); }
+    return n;
+}
+
+function setStatus(text, warn = false) {
+    const el = $('status-line');
+    el.textContent = text;
+    el.classList.toggle('warn', warn);
+}
+function updateStatus() {
+    const n = unsentCount();
+    setStatus(n ? `未送信 ${n}件（保存でGitHubへ送ります）` : '');
+}
+function updateNetwork() {
+    const el = $('network-status');
+    el.textContent = navigator.onLine ? 'オンライン' : 'オフライン';
+    el.className = 'js-network-status ' + (navigator.onLine ? 'online' : 'offline');
+}
+
+// ===== 盤の操作 =====
+function selectionTargets() {
+    const set = new Set();
+    if (!state.sel || !state.note) return set;
+    for (const m of S.legalMoves(currentPos())) {
+        if (state.sel.drop ? m.drop === state.sel.drop
+            : (!m.drop && m.from.file === state.sel.file && m.from.rank === state.sel.rank)) set.add(`${m.to.file},${m.to.rank}`);
+    }
+    return set;
+}
+
+function onCellClick(file, rank) {
+    if (!state.note) return;
+    const pos = currentPos();
+    const p = S.pieceAt(pos, file, rank);
+    if (state.sel) {
+        const moves = S.legalMoves(pos).filter((m) => m.to.file === file && m.to.rank === rank
+            && (state.sel.drop ? m.drop === state.sel.drop
+                : (!m.drop && m.from.file === state.sel.file && m.from.rank === state.sel.rank)));
+        if (moves.length === 1) { playMove(moves[0]); return; }
+        if (moves.length === 2) { askPromote(moves); return; }
+    }
+    // 自分の駒を選ぶ（もう一度押せば外す）
+    if (p && S.ownerOf(p) === pos.turn && !(state.sel && state.sel.file === file && state.sel.rank === rank)) {
+        state.sel = { file, rank };
+    } else {
+        state.sel = null;
+    }
+    renderBoard();
+}
+
+function onHandClick(side, kind) {
+    if (!state.note) return;
+    if (currentPos().turn !== side) return;
+    state.sel = state.sel?.drop === kind ? null : { drop: kind };
+    renderBoard();
+}
+
+function askPromote(moves) {
+    state.pendingMoves = moves;
+    $('promote-dialog').hidden = false;
+}
+function resolvePromote(promote) {
+    $('promote-dialog').hidden = true;
+    const moves = state.pendingMoves;
+    state.pendingMoves = null;
+    if (!moves) return;
+    playMove(moves.find((m) => m.promote === promote));
+}
+
+function playMove(move) {
+    const usi = S.toUsi(move);
+    const { id, added } = T.addMove(state.note, state.path[state.path.length - 1], usi);
+    if (added) touchNote();
+    setPath([...state.path, id]);
+}
+
+function goTo(index) { setPath(state.path.slice(0, Math.max(1, index + 1))); }
+function goNext() {
+    const node = currentNode();
+    if (node.children.length) setPath([...state.path, node.children[0]]);
+}
+function goLast() {
+    setPath([...state.path, ...T.mainLineFrom(state.note, state.path[state.path.length - 1])]);
+}
+
+// ===== ノートの作成・名前・削除 =====
+function createNote(name, start = 'startpos') {
+    const note = T.newNote(name, start, now());
+    state.note = note;
+    state.noteSha = null;
+    touchNote();
+    openNote(note, null);
+    return note;
+}
+
+function onNewNote() {
+    const name = prompt('戦法の名前（例：四間飛車）');
+    if (!name || !name.trim()) return;
+    createNote(name.trim());
+}
+
+function onRename() {
+    if (!state.note) return;
+    const name = prompt('新しい名前', state.note.name);
+    if (!name || !name.trim()) return;
+    state.note.name = name.trim();
+    touchNote();
+    render();
+}
+
+function onDelete() {
+    if (!state.note) return;
+    if (!confirm(`ノート「${state.note.name}」を消します（GitHubからも消えます）。よろしいですか？`)) return;
+    const id = state.note.id;
+    const cached = store.loadNote(id);
+    if (cached?.sha || state.noteSha) {
+        const deleted = store.loadDeleted();
+        deleted.push({ id, sha: cached?.sha || state.noteSha });
+        store.saveDeleted(deleted);
+    }
+    store.removeNote(id);
+    state.index.list = state.index.list.filter((e) => e.id !== id);
+    state.index.dirty = true;
+    store.saveIndex(state.index);
+    state.note = null;
+    const first = state.index.list[0];
+    if (first) selectNote(first.id);
+    else { clearBoardArea(); render(); }
+    updateStatus();
+}
+
+function clearBoardArea() {
+    $('board').innerHTML = '';
+    $('hand-top').innerHTML = '';
+    $('hand-bottom').innerHTML = '';
+    $('candidates').innerHTML = '<div class="empty">「新規」でノートを作るか、KIFを取り込んでください</div>';
+    $('move-info').textContent = '';
+    $('memo').value = '';
+}
+
+async function selectNote(id, nodeId = null) {
+    const cached = store.loadNote(id);
+    if (cached) openNote(cached.note, cached.sha, nodeId);
+    const token = getToken();
+    if (cached?.dirty || !token || !navigator.onLine) {
+        if (!cached) setStatus('このノートは端末にありません。電波のある所で読込を押してください', true);
+        return;
+    }
+    try {
+        const remote = await fetchFile(token, OWNER, REPO, notePath(id));
+        if (!remote) return;
+        const note = JSON.parse(remote.content);
+        store.saveNote(id, { note, sha: remote.sha, dirty: false });
+        if (state.note?.id === id) reopenAtSameMoves(note, remote.sha);  // 他の端末の版ではノードidが違いうる
+        else if (!state.note) openNote(note, remote.sha, nodeId);
+    } catch (error) {
+        if (!cached) setStatus(`ノートを読み込めませんでした：${error.message}`, true);
+    }
+}
+
+// ===== GitHubとのやり取り =====
+function getToken() {
+    const typed = $('token-input').value.trim();
+    if (typed) { store.saveToken(typed); return typed; }
+    return store.loadToken();
+}
+
+// fn が文字列を返したら、それを状態の行に出す。返さなければ未送信の件数を出す
+async function runBusy(fn) {
+    if (state.busy) return;
+    state.busy = true;
+    let message = '';
+    try { message = await fn(); } finally {
+        state.busy = false;
+        renderNoteSelect();
+        if (message) setStatus(message, /できません|送れません/.test(message));
+        else updateStatus();
+    }
+}
+
+// 一覧（index.json）を読み、端末の一覧とまとめる。端末で消したもの・端末だけにあるものを反映する。
+// keepIds：GitHubの一覧に無くても残すノート（今送ったばかりのもの）。dropIds：GitHubの一覧にあっても外すノート（今消したもの）
+function mergeIndex(remoteList, keepIds = new Set(), dropIds = new Set()) {
+    const deletedIds = new Set([...store.loadDeleted().map((d) => d.id), ...dropIds]);
+    const local = new Map(state.index.list.map((e) => [e.id, e]));
+    const merged = new Map();
+    for (const e of remoteList) {
+        if (deletedIds.has(e.id)) continue;
+        const mine = local.get(e.id);
+        const dirty = store.loadNote(e.id)?.dirty;
+        merged.set(e.id, dirty && mine ? mine : e);
+    }
+    for (const [id, e] of local) {
+        if (merged.has(id)) continue;
+        if (store.loadNote(id)?.dirty || keepIds.has(id)) merged.set(id, e);  // 端末で作って、まだ一覧に載っていないノート
+    }
+    return [...merged.values()];
+}
+
+async function onLoad(silent = false) {
+    const token = getToken();
+    if (!token) { if (!silent) alert('トークンを入力してください'); return; }
+    await runBusy(async () => {
+        setStatus('読み込み中…');
+        let remote;
+        try {
+            remote = await fetchFile(token, OWNER, REPO, INDEX_PATH);
+        } catch (error) {
+            return error.offline ? '圏外のため、端末の内容を出しています' : `読み込めませんでした：${error.message}`;
+        }
+        const remoteList = remote ? JSON.parse(remote.content).notes || [] : [];
+        state.index.list = mergeIndex(remoteList);
+        state.index.sha = remote ? remote.sha : null;
+        store.saveIndex(state.index);
+        const view = store.loadView();
+        const id = state.note?.id || view.noteId;
+        const target = state.index.list.find((e) => e.id === id) || state.index.list[0];
+        if (target) {
+            await selectNote(target.id, state.note?.id === target.id ? state.path[state.path.length - 1] : view.nodeId);
+        } else { state.note = null; clearBoardArea(); }
+        return '';
+    });
+}
+
+async function onSave() {
+    const token = getToken();
+    if (!token) { alert('トークンを入力してください（端末には保存されています）'); return; }
+    if (!navigator.onLine) { setStatus('圏外のため送れません。端末には保存されています。電波が戻ったら保存を押してください', true); return; }
+    await runBusy(async () => {
+        setStatus('保存中…');
+        try {
+            // 1. 消したノート
+            const deleted = store.loadDeleted();
+            const removed = new Set();
+            for (const d of [...deleted]) {
+                try {
+                    await deleteFile(token, OWNER, REPO, notePath(d.id), d.sha, `shogi: ノートを削除（${d.id}）`);
+                } catch (error) {
+                    if (error.status !== 409 && error.status !== 422) throw error;
+                    // 他の端末で先に変わっていた：今の版を取り直して消す（消すと決めたため）
+                    const remote = await fetchFile(token, OWNER, REPO, notePath(d.id));
+                    if (remote) await deleteFile(token, OWNER, REPO, notePath(d.id), remote.sha, `shogi: ノートを削除（${d.id}）`);
+                }
+                removed.add(d.id);
+                deleted.splice(deleted.indexOf(d), 1);
+                store.saveDeleted(deleted);
+            }
+            // 2. 変えたノート
+            const sent = new Set();
+            const mergedNames = [];
+            for (const e of state.index.list) {
+                const c = store.loadNote(e.id);
+                if (!c?.dirty) continue;
+                const content = JSON.stringify(c.note, null, 1);
+                let sha = c.sha;
+                try {
+                    ({ newSha: sha } = await saveFile(token, OWNER, REPO, notePath(e.id), content, c.sha, `shogi: ノート「${c.note.name}」を更新`));
+                } catch (error) {
+                    if (error.status !== 409 && error.status !== 422) throw error;
+                    // 他の端末で先に変わっていた：両方の手をまとめて送る
+                    const remote = await fetchFile(token, OWNER, REPO, notePath(e.id));
+                    const merged = remote ? T.mergeNotes(JSON.parse(remote.content), c.note) : c.note;
+                    if (!merged) throw new Error(`ノート「${c.note.name}」は他の端末で開始局面が変わっていて、まとめられません`);
+                    merged.updated = now();
+                    c.note = merged;
+                    ({ newSha: sha } = await saveFile(token, OWNER, REPO, notePath(e.id), JSON.stringify(merged, null, 1), remote?.sha || null, `shogi: ノート「${merged.name}」を更新（他の端末の変更とまとめた）`));
+                    mergedNames.push(merged.name);
+                    if (state.note?.id === e.id) reopenAtSameMoves(merged, sha);
+                }
+                store.saveNote(e.id, { note: c.note, sha, dirty: false });
+                sent.add(e.id);
+                if (state.note?.id === e.id) state.noteSha = sha;
+            }
+            // 3. 一覧（GitHubの今の一覧とまとめてから送る）
+            const remote = await fetchFile(token, OWNER, REPO, INDEX_PATH);
+            state.index.list = mergeIndex(remote ? JSON.parse(remote.content).notes || [] : [], sent, removed);
+            const content = JSON.stringify({ notes: state.index.list }, null, 1);
+            if (!remote || remote.content !== content) {
+                const { newSha } = await saveFile(token, OWNER, REPO, INDEX_PATH, content, remote?.sha || null, 'shogi: ノートの一覧を更新');
+                state.index.sha = newSha;
+            } else state.index.sha = remote.sha;
+            state.index.dirty = false;
+            store.saveIndex(state.index);
+            return mergedNames.length ? `保存しました（${mergedNames.join('・')}は、他の端末の変更とまとめました）` : '保存しました';
+        } catch (error) {
+            return error.offline ? '圏外のため送れませんでした。端末には保存されています' : `保存できませんでした：${error.message}`;
+        }
+    });
+}
+
+// ===== 評価値 =====
+function loadScript(src) {
+    return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('エンジンを読み込めませんでした'));
+        document.head.appendChild(s);
+    });
+}
+
+function positionCommand() {
+    const start = state.note.start === 'startpos' ? 'startpos' : `sfen ${state.note.start}`;
+    const moves = state.path.slice(1).map((id) => state.note.nodes[id].move);
+    return moves.length ? `${start} moves ${moves.join(' ')}` : start;
+}
+
+async function toggleAnalyze() {
+    if (engineState.running) {
+        engineState.running = false;
+        $('analyze-btn').textContent = '解析';
+        await engineState.engine?.stop();
+        return;
+    }
+    if (!window.crossOriginIsolated) {
+        $('eval-score').textContent = '—';
+        $('eval-detail').textContent = 'この端末・ブラウザではエンジンを動かせません（ページを読み直すと動くことがあります）';
+        return;
+    }
+    engineState.running = true;
+    $('analyze-btn').textContent = '止める';
+    if (!engineState.engine) {
+        $('eval-score').textContent = '読み込み中…';
+        try {
+            if (!window.YaneuraOu_K_P) await loadScript(ENGINE_SRC);
+            const threads = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+            engineState.engine = await createEngine(window.YaneuraOu_K_P, { threads, hashMb: 64 });
+        } catch (error) {
+            engineState.running = false;
+            $('analyze-btn').textContent = '解析';
+            $('eval-score').textContent = '—';
+            $('eval-detail').textContent = `エンジンを起動できませんでした：${error.message || error}`;
+            return;
+        }
+        if (!engineState.running) return;
+    }
+    analyzeCurrent();
+}
+
+function analyzeCurrent() {
+    if (!engineState.engine || !state.note) return;
+    const pos = currentPos();
+    const sign = pos.turn === S.BLACK ? 1 : -1;  // エンジンの値は手番の側から。先手から見た値にそろえる
+    $('eval-score').textContent = '解析中…';
+    $('eval-detail').textContent = '';
+    if (!S.legalMoves(pos).length) { $('eval-score').textContent = '詰み（指せる手がありません）'; return; }
+    engineState.engine.analyze(positionCommand(), (info) => {
+        if (info.scoreCp === null && info.mate === null) return;
+        if (info.mate !== null) {
+            const m = info.mate;
+            const winning = (m.startsWith('-') ? -1 : 1) * sign > 0 ? '先手' : '後手';
+            const n = m.replace(/[+-]/, '');
+            $('eval-score').textContent = `${winning}の勝ち（${n ? n + '手で' : ''}詰み）`;
+        } else {
+            const v = info.scoreCp * sign;
+            $('eval-score').textContent = `${v > 0 ? '+' : ''}${v}（${Math.abs(v) < 200 ? '互角' : v > 0 ? '先手有利' : '後手有利'}）`;
+        }
+        $('eval-detail').textContent = `深さ ${info.depth ?? '-'}　読み筋：${pvLabels(pos, info.pv).join(' ')}`;
+    });
+}
+
+function pvLabels(pos, pv) {
+    const labels = [];
+    let p = pos;
+    let prev = state.path.length > 1 ? currentNode().move : null;
+    for (const usi of pv.slice(0, 10)) {
+        const next = S.playUsi(p, usi);
+        if (!next) break;
+        labels.push(S.moveLabel(p, usi, prev));
+        prev = usi; p = next;
+    }
+    return labels;
+}
+
+// ===== KIF =====
+function kifMessage(text) { $('kif-message').textContent = text; }
+
+function onKifNew() {
+    const text = $('kif-input').value;
+    if (!text.trim()) { kifMessage('KIFを貼り付けてください'); return; }
+    try {
+        const { note, title, warnings } = parseKif(text);
+        const name = prompt('ノートの名前', title || '取り込んだ棋譜');
+        if (!name || !name.trim()) return;
+        note.name = name.trim();
+        note.created = note.updated = now();
+        state.note = note;
+        state.noteSha = null;
+        touchNote();
+        openNote(note, null);
+        kifMessage(`取り込みました（${T.moveCount(note)}手）` + (warnings.length ? `\n注意：${warnings.join('／')}` : ''));
+        $('kif-input').value = '';
+    } catch (error) {
+        kifMessage(`取り込めませんでした：${error.message}`);
+    }
+}
+
+function onKifGraft() {
+    if (!state.note) { kifMessage('先にノートを開いてください'); return; }
+    const text = $('kif-input').value;
+    if (!text.trim()) { kifMessage('KIFを貼り付けてください'); return; }
+    try {
+        const { note: src, warnings } = parseKif(text);
+        // KIFの開始局面が今の局面と同じときは今の局面から、平手の初手からのときは平手の開始局面からつなぐ
+        const here = S.toSfen(currentPos()).split(' ').slice(0, 3).join(' ');
+        const srcStart = S.toSfen(S.parseSfen(src.start)).split(' ').slice(0, 3).join(' ');
+        let at = state.path[state.path.length - 1];
+        if (srcStart !== here) {
+            const rootStart = S.toSfen(S.parseSfen(state.note.start)).split(' ').slice(0, 3).join(' ');
+            if (srcStart !== rootStart) { kifMessage('KIFの開始局面が、今の局面ともノートの開始局面とも違うため足せません'); return; }
+            at = state.note.root;
+        }
+        const before = T.moveCount(state.note);
+        T.graft(state.note, at, src);
+        touchNote();
+        render();
+        kifMessage(`足しました（新しい手 ${T.moveCount(state.note) - before}手）` + (warnings.length ? `\n注意：${warnings.join('／')}` : ''));
+        $('kif-input').value = '';
+    } catch (error) {
+        kifMessage(`取り込めませんでした：${error.message}`);
+    }
+}
+
+async function onKifExport() {
+    if (!state.note) { kifMessage('先にノートを開いてください'); return; }
+    const kif = toKif(state.note);
+    $('kif-input').value = kif;
+    try {
+        await navigator.clipboard.writeText(kif);
+        kifMessage('書き出して、クリップボードに写しました');
+    } catch {
+        kifMessage('書き出しました（上の欄から写してください）');
+    }
+}
+
+// ===== イベント =====
+function bind() {
+    $('first-btn').addEventListener('click', () => state.note && goTo(0));
+    $('prev-btn').addEventListener('click', () => state.note && goTo(state.path.length - 2));
+    $('next-btn').addEventListener('click', () => state.note && goNext());
+    $('last-btn').addEventListener('click', () => state.note && goLast());
+    $('flip-btn').addEventListener('click', () => { state.flipped = !state.flipped; saveViewState(); if (state.note) renderBoard(); });
+    $('promote-yes').addEventListener('click', () => resolvePromote(true));
+    $('promote-no').addEventListener('click', () => resolvePromote(false));
+    $('new-note-btn').addEventListener('click', onNewNote);
+    $('rename-note-btn').addEventListener('click', onRename);
+    $('delete-note-btn').addEventListener('click', onDelete);
+    $('note-select').addEventListener('change', (e) => e.target.value && selectNote(e.target.value));
+    $('memo').addEventListener('input', (e) => {
+        if (!state.note) return;
+        currentNode().comment = e.target.value;
+        touchNote();
+    });
+    $('memo').addEventListener('blur', () => state.note && renderCandidates());
+    $('analyze-btn').addEventListener('click', toggleAnalyze);
+    $('load-btn').addEventListener('click', () => onLoad(false));
+    $('save-btn').addEventListener('click', onSave);
+    $('kif-new-btn').addEventListener('click', onKifNew);
+    $('kif-graft-btn').addEventListener('click', onKifGraft);
+    $('kif-export-btn').addEventListener('click', onKifExport);
+    $('cache-reset-btn').addEventListener('click', async () => {
+        if (!confirm('キャッシュを更新して最新版を読み込み直します。よろしいですか？（ノートと未送信の変更は消えません）')) return;
+        try {
+            if ('caches' in window) await caches.delete('shogi-shell');  // 自分のアプリ本体の分だけ消す
+            if ('serviceWorker' in navigator) {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.filter((r) => r.scope.startsWith(new URL('./', location.href).href)).map((r) => r.unregister()));
+            }
+        } catch (error) { console.error(error); }
+        location.href = location.pathname + '?nocache=' + Date.now();
+    });
+    window.addEventListener('online', updateNetwork);
+    window.addEventListener('offline', updateNetwork);
+    // 盤の横で左右キー（PC）
+    document.addEventListener('keydown', (e) => {
+        if (!state.note || ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName)) return;
+        if (e.key === 'ArrowLeft') goTo(state.path.length - 2);
+        else if (e.key === 'ArrowRight') goNext();
+    });
+}
+
+// ===== 起動 =====
+function boot() {
+    if (VERSION) $('app-version-badge').textContent = `v${VERSION}`;
+    bind();
+    updateNetwork();
+    const token = store.loadToken();
+    if (token) $('token-input').value = token;
+    const view = store.loadView();
+    state.flipped = !!view.flipped;
+    const cached = view.noteId && store.loadNote(view.noteId);
+    if (cached) openNote(cached.note, cached.sha, view.nodeId);
+    else if (state.index.list[0] && store.loadNote(state.index.list[0].id)) {
+        const c = store.loadNote(state.index.list[0].id);
+        openNote(c.note, c.sha);
+    } else { clearBoardArea(); render(); }
+    updateStatus();
+    registerShellWorker(ENGINE_FILES);
+    if (token && navigator.onLine) onLoad(true);
+}
+
+boot();
