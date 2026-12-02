@@ -11,13 +11,16 @@
 |---|---|---|---|
 | `[OF-VIEW]` | 部屋の絵・状態ごとの動き・案件の情報 | `README.md` | `js/app.js` |
 | `[OF-STATUS]` | 状態のまとめの定期処理（OfficeStatusPush） | `README.md` | `tools/office_status.py`・`tools/register_task.ps1` |
-| `[OF-PORTAL]` | 作業のポータル：社長と秘書の席・掲示板・書類ケース・未決ボックス（portal.json） | `README.md`の「作業のポータル」 | `js/app.js`・`tools/office_status.py`の`build_portal` |
+| `[OF-PORTAL]` | 作業のポータル：社長と秘書の席・掲示板（天気・チャレンジ・お金の実績）・書類ケース・未決ボックス・本棚・片付けの確認待ち（portal.json・status.json） | `README.md`の「作業のポータル」 | `js/app.js`・`tools/office_status.py`の`build_portal`・`build_cleanup` |
+| `[OF-APPS]` | オフィスの物から各アプリを開く（物との対応・案内板） | `README.md`の「アプリを開く物」 | `js/app.js`の`APP_PLACE`・`appProp` |
+| `[OF-ASK]` | 書類ケースのやりたいことから秘書へ依頼（依頼.json） | `README.md`の「秘書への依頼」 | `js/app.js`の`sendAsk`・`js/modules/github.js`の`putFile` |
 
 ---
 
-- 読み取り専用。データ`app_data/office/status.json`・`portal.json`はPCの定期処理（`tools/office_status.py`）だけが書く。アプリから書き込む機能は足さない。手でも直さない（台帳が変わるか15分たつと上書きされる）
+- データ`app_data/office/status.json`・`portal.json`はPCの定期処理（`tools/office_status.py`）だけが書く。手でも直さない（台帳が変わるか15分たつと上書きされる）。アプリが書くのは`office/依頼.json`（秘書への依頼）だけ（2026-12-02、brain #-265。それまでは読み取り専用）。ほかに書き込む機能は足さない
 - 定期処理は共有の作業ツリー（`data/app_data`）を使わず、GitHub APIでこの2ファイルだけを書く（他部署のgit操作とぶつからないため）
 - status.jsonにsession_idは載せない
 - 絵はSVGの簡単な図形で自作する（外部の素材は使わない）。スマホの縦長を先に考える
-- 席（部署）の並びと色は`js/app.js`の`DEPTS`（秘書は上の段の`SECRETARY`）。部署が増えたらここと、`office/CLAUDE.md`の呼び名の表を合わせる
+- 席（部署）の並びと色は`js/app.js`の`BACK_ROW`・`FRONT_ROW`（6人がけの島）・`SECRETARY`（上の段）・`MANAGER`（入口の受付）。部署が増えたらここと、`office/CLAUDE.md`の呼び名の表を合わせる
+- アプリが増えたら、`js/app.js`の`APP_NAMES`（名前。index_commonの`APPS`と同じ）に足す。物を決めたら`APP_PLACE`と絵に足す（決めないうちは受付の案内板に出る）
 - localStorageのキーは`office_`で始める

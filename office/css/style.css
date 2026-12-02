@@ -104,3 +104,31 @@ details.sec > summary { cursor:pointer; font-size:13px; font-weight:600; color:v
 .chip-blank { background:#eceff3; color:var(--muted); }
 .inbox { max-height:480px; overflow-y:auto; }
 .path { font-size:11px; color:var(--muted); word-break:break-all; }
+
+/* ===== 第2回（2026-12-02、brain #-265）：島・受付・窓の時間帯・アプリを開く物・秘書への依頼・本棚 ===== */
+.app-prop { cursor:pointer; }
+.nod, .twinkle, .steam, .birds { transform-box: fill-box; }
+.nod { transform-origin: 50% 100%; animation: nod 1.4s ease-in-out infinite alternate; }
+@keyframes nod { from { transform: translateY(0); } to { transform: translateY(1.5px); } }
+.twinkle { animation: blink 2.2s ease-in-out infinite; }
+.steam { animation: float 1.8s ease-in-out infinite alternate; opacity:.8; }
+.birds { animation: fly 6s linear infinite alternate; }
+@keyframes fly { from { transform: translateX(0); } to { transform: translateX(14px); } }
+@media (prefers-reduced-motion: reduce) { .nod, .twinkle, .steam, .birds { animation: none; } }
+
+.pbtn .count-shelf { background:#6a1b9a; }
+.row.static { cursor:default; }
+.ask-item { display:inline; padding:0 4px; margin:0 1px; font:inherit; font-size:13px; color:var(--accent); background:var(--soft); border:none; border-radius:4px; cursor:pointer; text-align:left; }
+.ask-item:hover { text-decoration:underline; }
+.ask-q { font-size:14px; color:var(--navy); margin:4px 0 10px; }
+.ask-btns { display:flex; gap:8px; margin-bottom:8px; }
+.abtn { flex:1; padding:8px; font:inherit; font-size:14px; font-weight:600; border-radius:8px; border:1px solid var(--accent); background:#fff; color:var(--accent); cursor:pointer; }
+.abtn.primary { background:var(--accent); color:#fff; }
+.abtn.ghost { border-color:var(--border); color:var(--muted); }
+.abtn:disabled { opacity:.5; cursor:default; }
+.ask-msg { background:#e2f0d9; color:#385723; border-radius:8px; padding:8px 12px; font-size:13px; margin-bottom:8px; }
+.ask-list { border:1px solid var(--border); border-radius:8px; padding:6px 10px; margin-bottom:8px; }
+.ask-row { font-size:13px; padding:3px 0; }
+.app-btns { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0; }
+.app-btn { display:inline-block; padding:8px 14px; font-size:14px; font-weight:600; color:var(--accent); background:var(--soft); border:1px solid var(--accent); border-radius:8px; text-decoration:none; margin-bottom:8px; }
+.shelf-note { margin:4px 0 8px; }

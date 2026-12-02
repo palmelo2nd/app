@@ -25,3 +25,10 @@ export function saveCache(content) { safeSet(CACHE_KEY, content); }
 const PORTAL_CACHE_KEY = 'office_cache_portal';
 export function loadPortalCache() { return safeGet(PORTAL_CACHE_KEY); }
 export function savePortalCache(content) { safeSet(PORTAL_CACHE_KEY, content); }
+
+// 表示するアプリの一覧（app_data/index/apps.json。圏外のときに使う。2026-12-02、brain #-265）
+const APPS_CACHE_KEY = 'office_cache_apps';
+export function loadAppsCache() {
+    try { const ids = JSON.parse(safeGet(APPS_CACHE_KEY)); return Array.isArray(ids) ? ids : null; } catch (_) { return null; }
+}
+export function saveAppsCache(ids) { safeSet(APPS_CACHE_KEY, JSON.stringify(ids)); }

@@ -47,6 +47,9 @@ CHALLENGE_CSV = OFFICE / "myself" / "39challenge" / "2026-2027.csv"
 SCHEDULE_PY = OFFICE / "myself" / ".claude" / "skills" / "morning-weather" / "auto" / "schedule.py"
 CHALLENGE_DAYS = 7
 # workファイルの置き場所（共通のwork-fileスキルの表）。部署の呼び名・フォルダ・探す形
+D02_FILE = OFFICE / "app" / "data" / "app_data" / "reading" / "02_dream" / "d02_お金の目標と実績.md"
+SCORE_CSV = OFFICE / "app" / "data" / "app_data" / "stock" / "score_history.csv"
+RESEARCH_DIR = OFFICE / "research" / "調査"
 WORK_DIRS = [("設計部", OFFICE / "lab" / "works", "*.md"),
              ("システム部", OFFICE / "app" / "data" / "app_data" / "docs", "*/*.md"),
              ("情報部", OFFICE / "research" / "調査", "*.md"),
@@ -127,11 +130,31 @@ def remote_sha(token, path=PATH):
         raise
 
 
+def build_cleanup():
+    """[OF-PORTAL] 秘書の片付けの確認待ち：台帳の状態が「完了」で、`片付け`の欄が空の文字列の案件。
+    欄そのものがない台帳（2026-12-02より前に作ったもの）は片付け済みとみなして数えない（ops/CLAUDE.mdの台帳の形）。"""
+    out = []
+    for f in sorted(LEDGER_DIR.glob("*.json")):
+        try:
+            led = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if led.get("状態") == "完了" and led.get("片付け", None) == "":
+            done = max((r.get("完了") or "" for r in led.get("依頼", [])), default="")
+            out.append({"案件": led.get("案件", f.stem), "件名": led.get("件名", ""), "完了": done})
+    out.sort(key=lambda x: x["完了"])
+    return out
+
+
+def build_status():
+    return {"依頼": build_items(), "片付け待ち": build_cleanup()}
+
+
 def push_if_needed():
     """まとめが変わったか、前回から HEARTBEAT_MIN 分たったら書く。"""
-    items = build_items()
-    digest = hashlib.sha256(json.dumps(items, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-    doc = {"更新": now_str(), "依頼": items}
+    body = build_status()
+    digest = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    doc = {"更新": now_str(), **body}
     text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
     state = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {}
     last = state.get("pushed_at")
@@ -234,7 +257,7 @@ def build_yaritai():
     if res.returncode != 0:
         log(f"schedule.py が失敗しました（{res.stderr.decode('utf-8', 'replace').strip()[-200:]}）")
         return None
-    return res.stdout.decode("utf-8", "replace").strip()
+    return res.stdout.decode("utf-8", "replace").replace(chr(13) + chr(10), chr(10)).strip()  # Windowsの改行をそろえる
 
 
 def work_waiting():
@@ -272,9 +295,60 @@ def ledger_on_hold():
     return out
 
 
+def strip_tags(html):
+    t = re.sub(r"<[^>]+>", "", html)
+    return t.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").strip()
+
+
+def build_money():
+    """お金の実績（2026-12-02、brain #-265）。dreamのd02「現在地」の最初の判定の表を行ごとそのまま（行は決め打ちしない）と、
+    stockのscore_history.csvの最新の行の配当総額・達成率。d02は共有の作業ツリーの写しを読むだけ（pullはしない）。"""
+    out = {}
+    text = read_text(D02_FILE)
+    if text:
+        try:
+            meta = json.loads(re.split(r"^---\s*$", text, maxsplit=2, flags=re.M)[1])  # 先頭の---と次の行頭の---のあいだのJSON
+            page = next(p for p in meta.get("pageData", []) if p.get("表示ページ") == "現在地")
+            body = page.get("本文", "")
+            head = re.search(r"^##\s+(.*判定.*)$", body, re.M)
+            table = re.search(r"<table.*?</table>", body[head.start() if head else 0:], re.S)
+            if table:
+                rows = [[strip_tags(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, re.S)]
+                        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", table.group(0), re.S)]
+                out["判定"] = {"見出し": head.group(1).strip() if head else "", "表": [r for r in rows if r]}
+        except Exception as e:
+            log(f"d02の判定の表が読めません（{type(e).__name__}: {e}）")
+    text = read_text(SCORE_CSV)
+    if text:
+        rows = [r for r in csv.DictReader(text.splitlines()) if r.get("recorded_at")]
+        if rows:
+            r = rows[-1]
+            try:
+                out["配当"] = {"日付": r["recorded_at"][:10], "配当総額": int(float(r["total_dividend"])),
+                              "達成率": float(r["achievement_rate"]), "条件": r.get("note", "")}
+            except (KeyError, ValueError) as e:
+                log(f"score_history.csvの最新の行が読めません（{e}）")
+    return out or None
+
+
+def build_shelf():
+    """本棚の調べ物（2026-12-02、brain #-265）：情報部の調査ファイルのうち、ご本人がまだ見ていないもの。
+    札の確かめ方（chousaスキルの「状態の札」に合わせてそろえた）：現在地の「- 状態：」が「仮登録」か「完了」で始まり、
+    「確認済み」を含まないもの。進行中・待ちは調べ途中なので出さない。状態の行のない古いファイルも出さない。"""
+    out = []
+    for f in sorted(RESEARCH_DIR.glob("*.md")):
+        lines = (read_text(f, 20) or "").splitlines()
+        state = next((l.split("：", 1)[1] for l in lines if l.startswith("- 状態：")), "").split("｜")[0].strip()
+        if not state or "確認済み" in state or not (state.startswith("仮登録") or state.startswith("完了")):
+            continue
+        title = next((l[2:].strip() for l in lines if l.startswith("# ")), f.stem)
+        out.append({"件名": title, "日付": f.name[:10], "状態": state, "ファイル": f.relative_to(OFFICE).as_posix()})
+    return {"調べ物": out[::-1]}
+
+
 def build_portal():
     return {"天気": build_weather(), "チャレンジ": build_challenge(), "やりたいこと": build_yaritai(),
-            "判断待ち": ledger_on_hold() + work_waiting()}
+            "判断待ち": ledger_on_hold() + work_waiting(), "お金": build_money(), "本棚": build_shelf()}
 
 
 def push_portal_if_needed():
@@ -326,7 +400,7 @@ def watch():
 def main():
     if "--dry-run" in sys.argv:
         sys.stdout.reconfigure(encoding="utf-8")
-        print(json.dumps({"更新": now_str(), "依頼": build_items()}, ensure_ascii=False, indent=1))
+        print(json.dumps({"更新": now_str(), **build_status()}, ensure_ascii=False, indent=1))
         print(json.dumps(build_portal(), ensure_ascii=False, indent=1))
     elif "--watch" in sys.argv:
         watch()
