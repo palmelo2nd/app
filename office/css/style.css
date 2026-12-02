@@ -129,6 +129,8 @@ details.sec > summary { cursor:pointer; font-size:13px; font-weight:600; color:v
 .ask-msg { background:#e2f0d9; color:#385723; border-radius:8px; padding:8px 12px; font-size:13px; margin-bottom:8px; }
 .ask-list { border:1px solid var(--border); border-radius:8px; padding:6px 10px; margin-bottom:8px; }
 .ask-row { font-size:13px; padding:3px 0; }
+.ask-open { margin:8px 0 2px; }
+.ask-open .abtn { display:block; text-align:center; text-decoration:none; }
 .app-btns { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0; }
 .app-btn { display:inline-block; padding:8px 14px; font-size:14px; font-weight:600; color:var(--accent); background:var(--soft); border:1px solid var(--accent); border-radius:8px; text-decoration:none; margin-bottom:8px; }
 .shelf-note { margin:4px 0 8px; }

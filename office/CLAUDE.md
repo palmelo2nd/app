@@ -13,7 +13,7 @@
 | `[OF-STATUS]` | 状態のまとめの定期処理（OfficeStatusPush） | `README.md` | `tools/office_status.py`・`tools/register_task.ps1` |
 | `[OF-PORTAL]` | 作業のポータル：社長と秘書の席・掲示板（天気・チャレンジ・お金の実績）・書類ケース・未決ボックス・本棚・片付けの確認待ち（portal.json・status.json） | `README.md`の「作業のポータル」 | `js/app.js`・`tools/office_status.py`の`build_portal`・`build_cleanup` |
 | `[OF-APPS]` | オフィスの物から各アプリを開く（物との対応・案内板） | `README.md`の「アプリを開く物」 | `js/app.js`の`APP_PLACE`・`appProp` |
-| `[OF-ASK]` | 書類ケースのやりたいことから秘書へ依頼（依頼.json） | `README.md`の「秘書への依頼」 | `js/app.js`の`sendAsk`・`js/modules/github.js`の`putFile` |
+| `[OF-ASK]` | 書類ケースのやりたいことから秘書へ依頼（依頼.json） | `README.md`の「秘書への依頼」 | `js/app.js`の`sendAsk`・`renderOpenSecretary`・`tools/office_status.py`の`build_secretary`・`js/modules/github.js`の`putFile` |
 
 ---
 
