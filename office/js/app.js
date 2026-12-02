@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=7';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=7';
+import { fetchFile, putFile } from './modules/github.js?v=8';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=8';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -26,20 +26,18 @@ const MAX_PEOPLE = 3;       // 1つの席に描く人数（4人目からは「+n
 const ASK_KEEP_DAYS = 14;
 const ASK_WORD = 'アプリの依頼';   // 「すぐ」のあと秘書の会話に送る一言（秘書はこれで依頼.jsonの未処理を立ち上げる。brain #-267）   // 依頼.jsonの「済み」をこの日数で消す（ファイルが育ちすぎないように）
 
-// 部署の色（人物の服の色）。秘書は上の段（社長の隣）、管理部は入口の受付、ほかの6部署は6人がけの島
+// 部署の色（人物の服の色）。秘書は上の段（社長の隣）、管理部は入口の受付、ほかの6部署は個別の机（2列×3段、みな手前向き。brain #-274）
 const SECRETARY = { name: '秘書', color: '#c2185b' };
 const MANAGER = { name: '管理部', color: '#5d4037' };
-const BACK_ROW = [   // 島の奥の列（こちらを向いて座る）
+const DESK_DEPTS = [   // 左上から右へ、上の段から順に並べる
     { name: 'システム部', color: '#2f6fed' },
     { name: '設計部',     color: '#00897b' },
     { name: '編集部',     color: '#ef6c00' },
+    { name: '情報部',     color: '#6a1b9a' },
+    { name: '企画部',     color: '#f9a825' },
+    { name: '研究室',     color: '#2e7d32' },
 ];
-const FRONT_ROW = [  // 島の手前の列（背中を向けて座る）
-    { name: '情報部', color: '#6a1b9a' },
-    { name: '企画部', color: '#f9a825' },
-    { name: '研究室', color: '#2e7d32' },
-];
-const DEPTS = [MANAGER, ...BACK_ROW, ...FRONT_ROW];
+const DEPTS = [MANAGER, ...DESK_DEPTS];
 const ALL_DEPTS = [SECRETARY, ...DEPTS];
 const BOSS_COLOR = '#37474f';
 const STATE_LABEL = { '送信済み': '作業中', '待ち': '順番待ち', '保留': '保留（ご本人への質問など）', '取りまとめ': '取りまとめ中' };
@@ -175,16 +173,14 @@ async function loadAsks(token) {
 }
 
 // ===== 絵（SVG） =====
-// 縦長のスマホを先に考えた1枚の絵：壁 → 社長と秘書の段 → 6人がけの島（少し斜めから見下ろす） → 棚の段 → 受付・給湯室・休憩コーナー
+// 縦長のスマホを先に考えた1枚の絵：壁 → 社長と秘書の段 → 6部署の個別の机（2列×3段） → 棚の段 → 受付・給湯室・休憩コーナー
 
 const W = 360, TOP = 74;
-const ISLAND_TOP = 200;             // 島の区画の始まり
-const TABLE_TOP = 300, TABLE_BOTTOM = 350;   // 島の机（奥の辺は狭く、手前の辺は広い台形）
-const BACK_X = [70, 180, 290];      // 奥の列の席の中心
-const FRONT_X = [62, 180, 298];     // 手前の列の席の中心（手前ほど広がって見える）
-const SHELF_TOP = 440;              // 本棚・キャビネット・金庫・研究室の棚の段
-const LOBBY_TOP = 562;              // 受付・給湯室・休憩コーナーの段
-const H = 700;
+const CELL_W = 180, CELL_H = 120;   // 1部署の机の区画（上の段の社長・秘書と同じ大きさ）
+const DESKS_TOP = 200;              // 6部署の机の区画の始まり
+const SHELF_TOP = DESKS_TOP + CELL_H * 3;   // 本棚・キャビネット・金庫・研究室の棚の段
+const LOBBY_TOP = SHELF_TOP + 122;  // 受付・給湯室・休憩コーナーの段
+const H = LOBBY_TOP + 138;
 const SEAT_DX = [0, -24, 24];       // 同じ席に複数いるときの並び
 const STAND_DX = [44, -44];         // 立って待つ人の位置（席の中心から）
 
@@ -202,18 +198,6 @@ function seatedBody(px, deskTop, color, working) {
       <circle class="${working ? 'hand-r' : ''}" cx="${px + 8}" cy="${deskTop + 4}" r="3" fill="#f5d0b0"/>`;
 }
 
-// 背中を向けて座る人（島の手前の列）。頭は髪だけ、椅子の背が手前に来る。作業中は頭が小さく揺れ、机のPCのランプが点く
-function backBody(px, y, color, working) {
-    return `<rect x="${px - 18}" y="${y - 14}" width="36" height="62" fill="transparent"/>
-      <g class="${working ? 'nod' : ''}">
-        <rect x="${px - 13}" y="${y + 6}" width="26" height="26" rx="9" fill="${color}"/>
-        <circle cx="${px}" cy="${y}" r="10" fill="#3e2c23"/>
-        <circle class="${working ? 'hand-l' : ''}" cx="${px - 14}" cy="${y + 10}" r="3" fill="#f5d0b0"/>
-        <circle class="${working ? 'hand-r' : ''}" cx="${px + 14}" cy="${y + 10}" r="3" fill="#f5d0b0"/>
-      </g>
-      <rect x="${px - 17}" y="${y + 30}" width="34" height="16" rx="6" fill="#59606e"/>`;
-}
-
 function personAttrs(item, key) {
     return `class="person" data-key="${key}" data-dept="${escapeHtml(item.部署)}" tabindex="0" role="button" aria-label="${escapeHtml(item.部署)} ${escapeHtml(item.案件)}"`;
 }
@@ -223,13 +207,6 @@ function seatedPerson(px, deskTop, color, item, key) {
     return `<g ${personAttrs(item, key)}>
       ${seatedBody(px, deskTop, color, isWorking(item))}
       ${item.状態 === '保留' ? bubble(px + 10, deskTop - 52) : ''}
-    </g>`;
-}
-
-function backPerson(px, y, color, item, key) {
-    return `<g ${personAttrs(item, key)}>
-      ${backBody(px, y, color, isWorking(item))}
-      ${item.状態 === '保留' ? bubble(px + 10, y - 16) : ''}
     </g>`;
 }
 
@@ -453,74 +430,44 @@ function secretaryCell(items) {
     </g>`;
 }
 
-// ---- 6人がけの島（向かい合わせ。少し斜めから見下ろすので、奥の辺が狭い台形） ----
+// ---- 6部署の個別の机（v3までの形に戻した。brain #-274） ----
 
-function islandBack(dept, cx, items) {
+// 1部署の机：作業中・保留の人は座り、順番待ちの人は机の横に立つ。誰もいないときは空の椅子だけ（名札を薄く）
+function deskCell(dept, x0, y0, items, extra = '') {
+    const deskTop = y0 + 62, px = x0 + 82;
     const shown = items.slice(0, MAX_PEOPLE);
     const seated = shown.filter(it => it.item.状態 !== '待ち');
     const standing = shown.filter(it => it.item.状態 === '待ち');
     const empty = items.length === 0;
     const chairs = (seated.length ? seated : [null]).map((_, n) =>
-        `<rect x="${cx + SEAT_DX[n] - 15}" y="${TABLE_TOP - 40}" width="30" height="32" rx="8" fill="${empty ? '#d5dae3' : '#59606e'}"/>`).join('');
-    return {
-        behind: `${chairs}
-          ${standing.map((it, n) => standingPerson(cx + STAND_DX[n] * .9, TABLE_TOP + 8, dept.color, it.item, it.key)).join('')}
-          ${seated.map((it, n) => seatedPerson(cx + SEAT_DX[n], TABLE_TOP, dept.color, it.item, it.key)).join('')}`,
-        label: `<text x="${cx}" y="${ISLAND_TOP + 30}" text-anchor="middle" font-size="12" font-weight="600" fill="${empty ? '#9aa3b2' : '#1a2744'}">${escapeHtml(dept.name)}${items.length ? `（${items.length}）` : ''}</text>
-          ${moreBadge(cx + 20, ISLAND_TOP + 38, dept.name, items.length - shown.length)}`,
-        seat: `<rect class="desk" data-dept="${escapeHtml(dept.name)}" x="${cx - 52}" y="${ISLAND_TOP + 16}" width="104" height="${TABLE_TOP - ISLAND_TOP - 4}" fill="transparent"/>`,
-    };
+        `<rect x="${px + SEAT_DX[n] * 1.2 - 17}" y="${deskTop - 40}" width="34" height="34" rx="8" fill="${empty ? '#d5dae3' : '#59606e'}"/>`).join('');
+    return `<g class="cell">
+      <rect class="desk" data-dept="${escapeHtml(dept.name)}" x="${x0 + 4}" y="${y0 + 4}" width="${CELL_W - 8}" height="${CELL_H - 8}" fill="transparent"/>
+      ${chairs}
+      <g class="desk" data-dept="${escapeHtml(dept.name)}">
+        <rect x="${x0 + 26}" y="${deskTop}" width="112" height="10" rx="3" fill="#b08154"/>
+        <rect x="${x0 + 30}" y="${deskTop + 10}" width="104" height="22" fill="#9a6d43"/>
+      </g>
+      ${extra}
+      ${seated.map((it, n) => seatedPerson(px + SEAT_DX[n] * 1.2, deskTop, dept.color, it.item, it.key)).join('')}
+      ${standing.map((it, n) => standingPerson(px + STAND_DX[n], deskTop + 32, dept.color, it.item, it.key)).join('')}
+      ${moreBadge(x0 + 140, deskTop - 50, dept.name, items.length - shown.length)}
+      <text x="${px}" y="${deskTop + 48}" text-anchor="middle" font-size="12" font-weight="600" fill="${empty ? '#9aa3b2' : '#1a2744'}">${escapeHtml(dept.name)}${items.length ? `（${items.length}）` : ''}</text>
+    </g>`;
 }
 
-function islandFront(dept, cx, items) {
-    const shown = items.slice(0, MAX_PEOPLE);
-    const seated = shown.filter(it => it.item.状態 !== '待ち');
-    const standing = shown.filter(it => it.item.状態 === '待ち');
-    const empty = items.length === 0;
-    const y = TABLE_BOTTOM + 2;
-    const people = seated.length
-        ? seated.map((it, n) => backPerson(cx + SEAT_DX[n] * 1.1, y, dept.color, it.item, it.key)).join('')
-        : `<rect x="${cx - 17}" y="${y + 20}" width="34" height="26" rx="7" fill="${empty ? '#d5dae3' : '#59606e'}"/>`;
-    return `<rect class="desk" data-dept="${escapeHtml(dept.name)}" x="${cx - 56}" y="${TABLE_TOP + 4}" width="112" height="${SHELF_TOP - TABLE_TOP - 6}" fill="transparent"/>
-      ${people}
-      ${standing.map((it, n) => standingPerson(cx + STAND_DX[n], y + 70, dept.color, it.item, it.key)).join('')}
-      <text x="${cx}" y="${y + 62}" text-anchor="middle" font-size="12" font-weight="600" fill="${empty ? '#9aa3b2' : '#1a2744'}">${escapeHtml(dept.name)}${items.length ? `（${items.length}）` : ''}</text>
-      ${moreBadge(cx + 22, y + 66, dept.name, items.length - shown.length)}`;
-}
-
-// 手前の列の人が机に置いているPC（背面が見える）
-function frontLaptops(groups) {
-    return FRONT_ROW.map((d, i) => {
-        const seated = (groups.get(d.name) || []).slice(0, MAX_PEOPLE).filter(it => it.item.状態 !== '待ち');
-        return seated.map((it, n) => {
-            const px = FRONT_X[i] + SEAT_DX[n] * 1.1, working = isWorking(it.item);
-            return `<rect x="${px - 11}" y="${TABLE_TOP + 22}" width="22" height="14" rx="2" fill="#cfd6e0" stroke="#8a94a6"/>
-              <circle class="led${working ? ' blink' : ''}" cx="${px}" cy="${TABLE_TOP + 29}" r="1.6" fill="${working ? '#7CFC9A' : '#9aa3b2'}"/>`;
-        }).join('');
-    }).join('');
-}
-
-function island(groups) {
-    const back = BACK_ROW.map((d, i) => islandBack(d, BACK_X[i], groups.get(d.name) || []));
-    // システム部の机のモニター（ふりっくふろっく）：奥の列のシステム部の左
-    const monitor = appProp('flickflock', `<rect x="${BACK_X[0] - 54}" y="${TABLE_TOP - 26}" width="24" height="26" fill="transparent"/>
-        <rect x="${BACK_X[0] - 52}" y="${TABLE_TOP - 22}" width="20" height="14" rx="1.5" fill="#263238"/>
-        <rect x="${BACK_X[0] - 50}" y="${TABLE_TOP - 20}" width="16" height="10" fill="#4fc3f7"/>
-        <rect x="${BACK_X[0] - 43}" y="${TABLE_TOP - 8}" width="2" height="5" fill="#263238"/>
-        <rect x="${BACK_X[0] - 47}" y="${TABLE_TOP - 3}" width="10" height="3" fill="#263238"/>`, 'ふりっくふろっく（システム部の机のモニター）');
-    return `<g class="island">
-      <rect x="0" y="${ISLAND_TOP}" width="${W}" height="${SHELF_TOP - ISLAND_TOP}" fill="#f6efe4"/>
-      ${back.map(b => b.seat).join('')}
-      ${back.map(b => b.label).join('')}
-      ${back.map(b => b.behind).join('')}
-      <path d="M30 ${TABLE_TOP} H330 L348 ${TABLE_BOTTOM} H12 Z" fill="#c9a27a" stroke="#9a6d43" stroke-width="2"/>
-      <path d="M12 ${TABLE_BOTTOM} H348 V${TABLE_BOTTOM + 8} H12 Z" fill="#9a6d43"/>
-      <line x1="125" y1="${TABLE_TOP}" x2="120" y2="${TABLE_BOTTOM}" stroke="#b08154" stroke-width="1.5"/>
-      <line x1="235" y1="${TABLE_TOP}" x2="240" y2="${TABLE_BOTTOM}" stroke="#b08154" stroke-width="1.5"/>
-      <line x1="21" y1="${TABLE_TOP + 25}" x2="339" y2="${TABLE_TOP + 25}" stroke="#b08154" stroke-width="1.2" stroke-dasharray="4 3"/>
-      ${monitor}
-      ${frontLaptops(groups)}
-      ${FRONT_ROW.map((d, i) => islandFront(d, FRONT_X[i], groups.get(d.name) || [])).join('')}
+function deskArea(groups) {
+    // システム部の机のモニター（ふりっくふろっく）：机の右端
+    const x0 = 0, deskTop = DESKS_TOP + 62;
+    const monitor = appProp('flickflock', `<rect x="${x0 + 136}" y="${deskTop - 26}" width="24" height="26" fill="transparent"/>
+        <rect x="${x0 + 138}" y="${deskTop - 22}" width="20" height="14" rx="1.5" fill="#263238"/>
+        <rect x="${x0 + 140}" y="${deskTop - 20}" width="16" height="10" fill="#4fc3f7"/>
+        <rect x="${x0 + 147}" y="${deskTop - 8}" width="2" height="5" fill="#263238"/>
+        <rect x="${x0 + 143}" y="${deskTop - 3}" width="10" height="3" fill="#263238"/>`, 'ふりっくふろっく（システム部の机のモニター）');
+    return `<g class="desks">
+      <rect x="0" y="${DESKS_TOP}" width="${W}" height="${SHELF_TOP - DESKS_TOP}" fill="#f6efe4"/>
+      ${DESK_DEPTS.map((d, i) => deskCell(d, (i % 2) * CELL_W, DESKS_TOP + Math.floor(i / 2) * CELL_H,
+          groups.get(d.name) || [], d.name === 'システム部' ? monitor : '')).join('')}
     </g>`;
 }
 
@@ -624,11 +571,11 @@ function grouped() {
 function officeSvg(groups) {
     return `<svg class="office" viewBox="0 0 ${W} ${H}" role="img" aria-label="オフィスの作業風景">
       <rect x="0" y="0" width="${W}" height="${H}" fill="#f6efe4"/>
-      <rect x="0" y="${TOP - 10}" width="${W}" height="${ISLAND_TOP - TOP + 10}" fill="#efe2cf"/>
+      <rect x="0" y="${TOP - 10}" width="${W}" height="${DESKS_TOP - TOP + 10}" fill="#efe2cf"/>
       ${wall()}
       ${bossCell()}
       ${secretaryCell(groups.get(SECRETARY.name))}
-      ${island(groups)}
+      ${deskArea(groups)}
       ${shelfRow()}
       ${lobby(groups.get(MANAGER.name))}</svg>`;
 }

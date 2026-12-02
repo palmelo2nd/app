@@ -21,7 +21,7 @@
 - 定期処理は共有の作業ツリー（`data/app_data`）を使わず、GitHub APIでこの2ファイルだけを書く（他部署のgit操作とぶつからないため）
 - status.jsonにsession_idは載せない
 - 絵はSVGの簡単な図形で自作する（外部の素材は使わない）。スマホの縦長を先に考える
-- 席（部署）の並びと色は`js/app.js`の`BACK_ROW`・`FRONT_ROW`（6人がけの島）・`SECRETARY`（上の段）・`MANAGER`（入口の受付）。部署が増えたらここと、`office/CLAUDE.md`の呼び名の表を合わせる
+- 席（部署）の並びと色は`js/app.js`の`DESK_DEPTS`（個別の机、2列×3段）・`SECRETARY`（上の段）・`MANAGER`（入口の受付）。部署が増えたらここと、`office/CLAUDE.md`の呼び名の表を合わせる
 - アプリが増えたら、`js/app.js`の`APP_NAMES`（名前。index_commonの`APPS`と同じ）に足す。物を決めたら`APP_PLACE`と絵に足す（決めないうちは受付の案内板に出る）
 - localStorageのキーは`office_`で始める
 - チャレンジの表示用ID・表示名（朝・昼・夜・定期）は`js/app.js`の`CHALLENGE_IDS`に持つ。元は`myself/life.md`の習慣チャレンジ。life.mdで項目が増えたり動いたりしたら合わせる（2026-12-02、brain #-272）
