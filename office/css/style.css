@@ -143,3 +143,8 @@ details.sec > summary { cursor:pointer; font-size:13px; font-weight:600; color:v
 .app-btns { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0; }
 .app-btn { display:inline-block; padding:8px 14px; font-size:14px; font-weight:600; color:var(--accent); background:var(--soft); border:1px solid var(--accent); border-radius:8px; text-decoration:none; margin-bottom:8px; }
 .shelf-note { margin:4px 0 8px; }
+/* [OF-NOTICE] 今日の通知（2026-12-03、brain #-292） */
+.notice { list-style:none; margin:4px 0; padding:0; }
+.notice li { padding:4px 0; border-bottom:1px solid var(--border); font-size:14px; line-height:1.5; }
+.notice li:last-child { border-bottom:none; }
+.notice-kind { display:inline-block; min-width:3.5em; margin-right:6px; padding:0 4px; border-radius:4px; background:#fdecea; color:#c0392b; font-size:11px; text-align:center; }

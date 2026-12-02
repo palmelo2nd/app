@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=9';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=9';
+import { fetchFile, putFile } from './modules/github.js?v=10';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=10';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -62,7 +62,7 @@ const APP_GROUPS = {   // 1つの物から複数のアプリを開くもの
 };
 
 let status = null;      // { 更新, 依頼: [...], 片付け待ち: [...] }
-let portal = null;      // { 更新, 天気, チャレンジ, やりたいこと, 判断待ち, お金, 本棚 }（まだ届いていなければ null）
+let portal = null;      // { 更新, 天気, チャレンジ, 今日の通知, やりたいこと, 判断待ち, お金, 本棚 }（まだ届いていなければ null）
 let apps = loadAppsCache();   // 表示するアプリのID（null＝まだ分からない：全部出す）
 let asks = null;        // 依頼.json の中身 { 依頼: [...] }（書類ケースを開いたときに読む）
 let asksSha = null;
@@ -333,6 +333,7 @@ function wall() {
     const fresh = portal?.天気?.日付 === todayYmd();
     const pt = portal?.チャレンジ?.累計pt;
     const money = moneyShort();
+    const notices = todayNotices().length;
     return `<rect x="0" y="0" width="${W}" height="62" fill="#e8ecf3"/>
       <rect x="0" y="60" width="${W}" height="4" fill="#c9d1de"/>
       ${windowScene(8, 10, 60, 42)}
@@ -340,7 +341,7 @@ function wall() {
         <rect x="76" y="8" width="30" height="10" rx="2" fill="#c0392b"/>
         <text x="91" y="16" text-anchor="middle" font-size="7" fill="#fff">${d.getMonth() + 1}月</text>
         <text x="91" y="38" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2744">${d.getDate()}</text>`, 'Brain（壁のカレンダー）')}
-      <g class="prop" tabindex="0" role="button" aria-label="掲示板（天気・チャレンジ・お金の実績）" data-view="board">
+      <g class="prop" tabindex="0" role="button" aria-label="掲示板（今日の通知・天気・チャレンジ・お金の実績）${notices ? `、通知${notices}件` : ''}" data-view="board">
         <rect x="113" y="8" width="118" height="46" rx="4" fill="#c49a6c" stroke="#7b4f2c" stroke-width="3"/>
         <rect x="120" y="14" width="30" height="24" fill="#fff8c4" transform="rotate(-4 135 26)"/>
         <circle cx="135" cy="24" r="5" fill="#f9a825"/>
@@ -352,6 +353,7 @@ function wall() {
         <text x="206" y="27" text-anchor="middle" font-size="10" font-weight="700" fill="#2e7d32">${escapeHtml(pt || '')}${pt ? 'pt' : ''}</text>
         <text x="206" y="40" text-anchor="middle" font-size="7.5" fill="#5d4037">${escapeHtml(money)}</text>
         ${fresh ? '' : '<circle cx="228" cy="12" r="4" fill="#9aa3b2"/>'}
+        ${notices ? `<circle cx="117" cy="12" r="7" fill="#c0392b"/><text x="117" y="15" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">${notices}</text>` : ''}
       </g>
       ${appProp('world', `<rect x="238" y="12" width="30" height="22" fill="#d6ecf7" stroke="#7b8796"/>
         <path d="M239.3 16.2 L240.1 15.5 L242.6 15.6 L245.1 15.4 L246.3 15.2 L247.6 16.6 L248.4 17.8 L247.4 18.6 L246.8 19.4 L246.3 20.3 L246.3 21 L246.2 20.5 L245.5 20.4 L244.9 20.9 L244.9 21.6 L245.8 21.5 L246.1 22.8 L246.5 23 L245.9 22.6 L245.3 22.2 L244.3 21.6 L243.7 20.4 L243.3 20.2 L242.7 19.2 L242.7 18.2 L241.8 17 L240.5 16.8 L239.3 17.4 L239.7 16.8z M248.4 16.8 L249.3 16.8 L251.3 15.6 L251.3 14.4 L248 14.2 L247.2 14.8 L248.4 15.8z M246.5 23 L248 22.8 L248.8 24 L250.1 24.7 L249.7 26.6 L249 27.4 L248.2 28.6 L247.6 29 L247.3 30.6 L246.8 30 L247 27.6 L247.2 26.2 L246.3 24.6 L246.3 23.9z M252.2 19.7 L252.3 18.8 L252.8 18.7 L252.6 18.2 L253.4 17.6 L253.7 17.2 L253.4 16.6 L254.3 15.7 L255.3 15.5 L256.3 16 L258 15.6 L259.7 15.2 L261.8 14.6 L264.7 15.4 L267.2 15.6 L268 16 L267.2 16.8 L266.3 17.4 L264.8 18.4 L264.3 18.8 L263.7 19.4 L263.2 19.2 L263.1 20.3 L262.8 21.1 L262 21.5 L261.8 22.8 L261.3 22.4 L261.6 23.9 L261.2 23 L260.8 21.6 L260.3 21.4 L259.7 22.2 L259.4 23 L259 21.6 L258.6 21 L257.8 21 L257.7 20.8 L257.2 20.4 L257 20.4 L257.8 21.4 L257.3 22.1 L256.7 22.6 L256.2 21.6 L255.9 20.6 L255.8 20.2 L256 19.7 L255.3 19.6 L255.2 19.1 L254.9 19.6 L254.7 19.2 L254.1 18.6 L254.5 19.2 L254.3 19.4 L254 18.7 L253.7 18.7 L253.3 18.8 L252.9 19.6 L252.5 19.7z M251.6 21.5 L252.2 20.4 L252.6 19.7 L253.8 19.6 L253.9 20 L254.7 20.3 L255.7 20.3 L255.9 20.6 L256.6 22.6 L257.3 22.6 L256.3 24.2 L256.3 25.8 L255.9 27 L254.7 28.2 L254.5 27.6 L254 26 L254.1 24.6 L253.8 23.5 L252.3 23.5 L251.6 22.4z M262.5 26.6 L263.2 26.2 L263.8 25.4 L264.4 25.4 L264.8 25.3 L265.2 26.2 L265.8 27.4 L265.5 28.4 L264.7 28.6 L263.9 27.7 L262.6 28.1z M252.6 18 L253.1 17.9 L252.8 17.2 L252.6 17 L252.7 17.5z M256.7 27 L257.2 25.8 L257.1 25.4 L256.7 26z M263.8 20.3 L264.3 19.9 L264.7 19.8 L264.8 19.2 L264.8 18.6 L264.6 19.4 L264.1 19.8z M260.9 23.4 L261.8 24.7 L262.6 25 L262.8 24.2 L262.2 23.8 L261.3 23.8z" fill="#81c784" stroke="#5a9e5e" stroke-width=".3" stroke-linejoin="round"/>`, 'World（壁の世界地図）')}
@@ -641,7 +643,25 @@ function weatherSection() {
 
 function renderBoard() {
     if (!portal) return notYet;
-    return weatherSection() + renderChallenge(portal.チャレンジ) + renderMoney(portal.お金);
+    return renderNotice() + weatherSection() + renderChallenge(portal.チャレンジ) + renderMoney(portal.お金);
+}
+
+// [OF-NOTICE] 今日の通知（2026-12-03、brain #-292）：秘書のおはようの「今日の通知」のうちPCで分かるもの。
+// 定期の要実施・2時のgitの点検・曜日の定例・d02の入力待ち・月曜の情報収集。残った会話などは会話のおはようで出す
+function todayNotices() {
+    const n = portal?.今日の通知;
+    return n && n.日付 === todayYmd() ? (n.一覧 || []) : [];
+}
+
+function renderNotice() {
+    const n = portal?.今日の通知;
+    if (!n) return '';
+    if (n.日付 !== todayYmd()) return '<p class="sub">今日の通知はまだ作られていません（PCの定期処理が動くと出ます）。</p>';
+    const list = n.一覧 || [];
+    const body = list.length
+        ? `<ul class="notice">${list.map(x => `<li><span class="notice-kind">${escapeHtml(x.種類)}</span>${escapeHtml(x.本文)}</li>`).join('')}</ul>`
+        : '<p class="sub">今日の通知はございません。</p>';
+    return `<details class="sec" data-keep="notice" open><summary>今日の通知<span class="sub">　${list.length}件</span></summary>${body}</details>`;
 }
 
 // 窓を押すと今日の天気（掲示板と同じ中身）だけを出す（brain #-270）
@@ -708,7 +728,7 @@ function renderChallenge(c) {
           ${r.メモ ? `<p class="sub">${escapeHtml(r.メモ)}</p>` : ''}</details>`;
     }).join('');
     const money = moneyShort();
-    return `<details class="sec" data-keep="challenge" open><summary>チャレンジ<span class="sub">　累計${escapeHtml(c.累計pt || '-')}pt（${escapeHtml(shortDate(c.累計の日付))}まで）${money ? `／${escapeHtml(money)}` : ''}</span></summary>
+    return `<details class="sec" data-keep="challenge" open><summary>チャレンジ<span class="sub">　${c.設定数 ? `${escapeHtml(c.設定数)}個設定済み／` : ''}累計${escapeHtml(c.累計pt || '-')}pt（${escapeHtml(shortDate(c.累計の日付))}まで）${money ? `／${escapeHtml(money)}` : ''}</span></summary>
       <p class="sub legend-chips"><span class="chip chip-done">できた</span><span class="chip chip-miss">できなかった</span><span class="chip chip-blank">未記入</span>（対象外は出さない）</p>
       <div class="days">${days}</div></details>`;
 }

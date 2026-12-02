@@ -15,6 +15,8 @@
 - 中身：天気（myself/temp/morning_prep/<yymmdd>_天気.md の本文）・チャレンジ（myself/39challenge/2026-2027.csv の直近7日と累計pt）・
   やりたいこと（schedule.py --yaritai の出力）・判断待ち（台帳で「保留」の依頼と、各部署のworkファイルで現在地の状態がご本人待ちのもの）
 - 1分ごとに作り直し、中身が変わったときだけ書く（status.json のような生存の書き込みはしない）
+2026-12-03 追加（brain #-292）：今日の通知（[OF-NOTICE]。定期の要実施・2時のgitの点検・曜日の定例・d02の入力待ち・月曜の情報収集）と、
+  チャレンジの設定数（d03の目標一覧の項目数）も載せる
 使い方：python -I office_status.py [--watch | --dry-run]
   （--watch は常駐して見張る。なしは1回だけ。--dry-run はまとめを表示するだけで書かない）
 """
@@ -45,6 +47,10 @@ PORTAL_STATE_FILE = STATE_DIR / "last_portal.json"
 WEATHER_DIR = OFFICE / "myself" / "temp" / "morning_prep"
 CHALLENGE_CSV = OFFICE / "myself" / "39challenge" / "2026-2027.csv"
 SCHEDULE_PY = OFFICE / "myself" / ".claude" / "skills" / "morning-weather" / "auto" / "schedule.py"
+PERIODIC_PY = OFFICE / "myself" / "39challenge" / "periodic_status.py"
+THEMES_MD = OFFICE / "research" / ".claude" / "skills" / "info-collect" / "themes.md"
+INVENTORY_L04 = OFFICE / "app" / "data" / "book_data" / "l04_スキルと記憶の棚卸し.enc"
+D03_FILE = OFFICE / "app" / "data" / "app_data" / "reading" / "02_dream" / "d03_習慣チャレンジ.md"
 CHALLENGE_DAYS = 7
 # workファイルの置き場所（共通のwork-fileスキルの表）。部署の呼び名・フォルダ・探す形
 D02_FILE = OFFICE / "app" / "data" / "app_data" / "reading" / "02_dream" / "d02_お金の目標と実績.md"
@@ -364,8 +370,180 @@ def build_shelf():
     return {"調べ物": out[::-1]}
 
 
+def challenge_count():
+    """チャレンジの設定数：dreamのd03「目標一覧」の進捗ログで、行頭が丸数字の項目の数（2026-12-03、brain #-292）。"""
+    text = read_text(D03_FILE)
+    if not text:
+        return None
+    try:
+        meta = json.loads(re.split(r"^---\s*$", text, maxsplit=2, flags=re.M)[1])
+        body = next(p for p in meta.get("pageData", []) if p.get("表示ページ") == "目標一覧").get("本文", "")
+    except Exception as e:
+        log(f"d03の目標一覧が読めません（{type(e).__name__}: {e}）")
+        return None
+    return len(re.findall(r"^- [①-⑳㉑-㉟㊱-㊿]", body, re.M))
+
+
+# ===== [OF-NOTICE] 今日の通知（2026-12-03、brain #-292。仕様：lab/works/261203_おはようをオフィスで見る.md の論点3） =====
+# 秘書のおはようの「今日の通知」（morning-weatherスキルの手順8）のうち、PCで分かるものを載せる。
+# 残った会話・アプリからの依頼・やりたいことの昇格検討は載せない（了承が要るので会話のおはようで出す）。
+# 1件＝{"種類": 定期・git・定例・d02・情報収集, "本文": 一行}。
+
+def prep_file(name):
+    """今日の2時の下書き（temp/morning_prep/<yymmdd>_<name>.md）。無ければ None（前の日のものは使わない）。"""
+    return read_text(WEATHER_DIR / f"{dt.date.today():%y%m%d}_{name}.md")
+
+
+def md_section(text, heading_start):
+    """「## <heading_start>…」の下の箇条書きの行（次の##まで）。"""
+    out, on = [], False
+    for l in text.splitlines():
+        if l.startswith("## "):
+            on = l[3:].startswith(heading_start)
+        elif on and l.startswith("- "):
+            out.append(l[2:].strip())
+    return out
+
+
+def notice_periodic():
+    """定期の項目で「要実施」のもの。CSVから今計算する（報告後すぐ消えるように）。動かなければ2時の下書きを読む。"""
+    text = None
+    try:
+        res = subprocess.run([sys.executable, "-I", "-X", "utf8", str(PERIODIC_PY)], capture_output=True, timeout=30,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if res.returncode == 0:
+            text = res.stdout.decode("utf-8", "replace")
+        else:
+            log(f"periodic_status.py が失敗しました（{res.stderr.decode('utf-8', 'replace').strip()[-200:]}）")
+    except Exception as e:
+        log(f"periodic_status.py が動きません（{e}）")
+    text = text or prep_file("periodic") or ""
+    return [{"種類": "定期", "本文": l[2:].strip()} for l in text.splitlines() if l.startswith("- ") and "：要実施" in l]
+
+
+def notice_git():
+    """2時のpushし忘れの点検で「問題なし」以外の行。brain同期は最新の1行だけ見て、解消していれば出さない。"""
+    text = prep_file("git")
+    if not text:
+        return []
+    out, sync_seen = [], False
+    for l in text.splitlines():
+        if not l.startswith("- ") or l.strip() == "- 問題なし":
+            continue
+        body = l[2:].strip()
+        if body.startswith("brain同期："):
+            if sync_seen:
+                continue
+            sync_seen = True  # 新しい順に並んでいるので最初の行が最新
+            if "解消" in body:
+                continue
+        out.append({"種類": "git", "本文": body})
+    return out
+
+
+def csv_done_today(col_prefix):
+    text = read_text(CHALLENGE_CSV) or ""
+    rows = list(csv.reader(text.splitlines()))
+    if not rows:
+        return False
+    i = next((j for j, h in enumerate(rows[0]) if h.startswith(col_prefix)), None)
+    today = dt.date.today().isoformat()
+    return i is not None and any(r and r[0] == today and len(r) > i and r[i] == "1" for r in rows[1:])
+
+
+_inventory_cache = {}
+
+
+def inventory_done_today():
+    """月曜の棚卸しの済み：bookのl04（暗号化）の最新ページの日付が今日か。inventory_prep.pyの調べ方を使う。
+    l04の更新日時が変わらないうちは調べ直さない（復号を毎分しないため）。"""
+    try:
+        key = (dt.date.today(), INVENTORY_L04.stat().st_mtime)
+    except OSError:
+        return None
+    if key not in _inventory_cache:
+        try:
+            if str(SCHEDULE_PY.parent) not in sys.path:
+                sys.path.insert(0, str(SCHEDULE_PY.parent))
+            import inventory_prep
+            _inventory_cache.clear()
+            _inventory_cache[key] = inventory_prep.last_used("skill-inventory")[0] == dt.date.today().isoformat()
+        except Exception as e:
+            log(f"棚卸しの済みを調べられません（{type(e).__name__}: {e}）")
+            return None
+    return _inventory_cache[key]
+
+
+def notice_routine():
+    """曜日の定例：月曜の棚卸し・情報収集、土曜の振返（済みでも出す）、金曜の企画の日。"""
+    wd = dt.date.today().weekday()
+    mark = lambda b: "不明" if b is None else ("済み" if b else "未実施")
+    if wd == 0:
+        dates = re.findall(r"\| (\d{4}-\d{2}-\d{2}) \| [^|]*\|\s*$", read_text(THEMES_MD) or "", re.M)
+        info = (max(dates) == dt.date.today().isoformat()) if dates else None
+        inv = inventory_done_today()
+        out = [{"種類": "定例", "本文": f"月曜の定例：棚卸し{mark(inv)}／情報収集{mark(info)}"}]
+        if inv is False or info is False:
+            out.append({"種類": "定例", "本文": "棚卸しは秘書で、情報収集は情報部で「今週の情報収集更新」とお声がけください（棚卸し→情報収集の順）"})
+        return out
+    if wd == 5:
+        return [{"種類": "定例", "本文": f"土曜の定例：振返{mark(csv_done_today('⑳'))}"}]
+    if wd == 4:
+        return [{"種類": "定例", "本文": "今日は企画の日です。企画部で構想の見直しと、週の枠の残りでバッファの作業をどうぞ（リセットは日曜7時）"}]
+    return []
+
+
+def notice_d02():
+    """毎月1日のd02の下準備：入力の状況の表で「未」のもの。そろっていれば作り直せると出す。"""
+    text = prep_file("d02")
+    if not text:
+        return []
+    m = re.search(r"# (\d{4})-(\d{2})分", text)
+    month = f"{int(m.group(2))}月分の" if m else ""
+    missing = [c[0].split("（")[0] for c in (
+        [x.strip() for x in l.strip().strip("|").split("|")] for l in text.splitlines() if l.startswith("|"))
+        if len(c) >= 2 and c[1] == "未"]
+    body = f"{month}d02は{'・'.join(missing)}の入力待ちでございます" if missing else f"{month}d02を作り直せます（入力がそろっています）"
+    return [{"種類": "d02", "本文": body}]
+
+
+def notice_info():
+    """月曜のYouTube・ブログの情報収集の結果（weekly_auto.pyの下書き）。"""
+    text = prep_file("情報収集")
+    if not text:
+        return []
+    out = []
+    videos = [v for v in md_section(text, "載せた動画") if v != "なし"]
+    for v in videos:
+        out.append({"種類": "情報収集", "本文": f"載せた動画・記事：{v}"})
+    if videos:
+        out.append({"種類": "情報収集", "本文": "お読みになって確かめたら、情報部で【仮】を外してテーマの最終要約に反映できます"})
+    for h in ("追う人の表の見直し候補", "追うブログの表の見直し候補"):
+        for v in md_section(text, h):
+            out.append({"種類": "情報収集", "本文": f"{h}：{v}（了承いただければ情報部がfollow.mdを直します）"})
+    for v in md_section(text, "失敗・メモ"):
+        out.append({"種類": "情報収集", "本文": f"失敗・メモ：{v}"})
+    for v in md_section(text, "同期"):
+        if "失敗" in v:
+            out.append({"種類": "情報収集", "本文": f"同期：{v}"})
+    return out
+
+
+def build_notice():
+    out = []
+    for f in (notice_routine, notice_periodic, notice_git, notice_d02, notice_info):
+        try:
+            out += f()
+        except Exception as e:
+            log(f"今日の通知の{f.__name__}が失敗しました（{type(e).__name__}: {e}）")
+    return {"日付": dt.date.today().isoformat(), "一覧": out}
+
+
 def build_portal():
-    return {"天気": build_weather(), "チャレンジ": build_challenge(), "やりたいこと": build_yaritai(),
+    ch = build_challenge()
+    if ch is not None:
+        ch["設定数"] = challenge_count()
+    return {"天気": build_weather(), "チャレンジ": ch, "今日の通知": build_notice(), "やりたいこと": build_yaritai(),
             "判断待ち": ledger_on_hold() + work_waiting(), "お金": build_money(), "本棚": build_shelf()}
 
 
