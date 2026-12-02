@@ -1,13 +1,13 @@
 // shogi（将棋検討）の画面。2026-12-01、brain #-229。資料：shogi/CLAUDE.md の機能の索引
 // キャッシュバスティング：JS・CSSを直したら、下のimportの「?v=N」と index.html の <link>・<script> を同じ新しい値にそろえる
-// 現在のバージョン: 1
-import * as S from './modules/shogi.js?v=1';
-import * as T from './modules/tree.js?v=1';
-import { parseKif, toKif } from './modules/kif.js?v=1';
-import { createEngine } from './modules/engine.js?v=1';
-import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=1';
-import * as store from './modules/storage.js?v=1';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=1';
+// 現在のバージョン: 2
+import * as S from './modules/shogi.js?v=2';
+import * as T from './modules/tree.js?v=2';
+import { parseKif, toKif } from './modules/kif.js?v=2';
+import { createEngine } from './modules/engine.js?v=2';
+import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=2';
+import * as store from './modules/storage.js?v=2';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
 
 const VERSION = new URL(import.meta.url).searchParams.get('v');
 const OWNER = 'palmelo2nd';
@@ -32,6 +32,7 @@ const state = {
     sel: null,                  // 選んだ駒 { file, rank } か { drop: 'P' }
     pendingMoves: null,         // 成り・不成を選ぶ途中の手
     busy: false,
+    wantId: null,               // 最後に選んだノート（取り込み中に別のノートを選んだときの見分け）
 };
 const engineState = { engine: null, loading: false, running: false };
 
@@ -48,6 +49,7 @@ function currentPos() { return state.positions[state.positions.length - 1]; }
 function openNote(note, sha, nodeId = null) {
     state.note = note;
     state.noteSha = sha;
+    state.wantId = note.id;
     const target = nodeId && note.nodes[nodeId] ? nodeId : note.root;
     setPath(T.pathTo(note, target));
 }
@@ -119,8 +121,40 @@ function render() {
     renderBoard();
     renderMoveInfo();
     renderCandidates();
+    renderExplain();
     const memo = $('memo');
     if (document.activeElement !== memo) memo.value = currentNode().comment || '';
+}
+
+// [SG-NOTE] 解説：【図】はたどってきた手順で一番近いものを出し続け、【注】と目印のない文はその手だけ出す（brain #-233）
+function renderExplain() {
+    const { figure, back, notes } = T.explanationAt(state.note, state.path);
+    const notesEl = $('explain-notes');
+    notesEl.innerHTML = '';
+    for (const n of notes) {
+        const d = document.createElement('div');
+        d.className = 'one';
+        d.textContent = n;
+        notesEl.appendChild(d);
+    }
+    const figEl = $('explain-figure');
+    figEl.innerHTML = '';
+    if (!figure) {
+        if (!notes.length) figEl.innerHTML = '<div class="explain-empty">この局面の解説はありません</div>';
+        return;
+    }
+    const [head, ...rest] = figure.split('\n');
+    const h = document.createElement('div');
+    h.className = 'fig-head';
+    h.textContent = head;
+    figEl.appendChild(h);
+    if (back) {
+        const f = document.createElement('div');
+        f.className = 'fig-from';
+        f.textContent = `（${back}手前の図の解説）`;
+        figEl.appendChild(f);
+    }
+    if (rest.length) figEl.appendChild(document.createTextNode(rest.join('\n')));
 }
 
 function renderNoteSelect() {
@@ -140,7 +174,7 @@ function renderNoteSelect() {
         o.textContent = e.name + (store.loadNote(e.id)?.dirty ? '（未送信）' : '');
         sel.appendChild(o);
     }
-    sel.value = state.note ? state.note.id : '';
+    sel.value = state.note ? state.note.id : (state.wantId || '');
 }
 
 function renderBoard() {
@@ -413,26 +447,44 @@ function clearBoardArea() {
     $('candidates').innerHTML = '<div class="empty">「新規」でノートを作るか、KIFを取り込んでください</div>';
     $('move-info').textContent = '';
     $('memo').value = '';
+    $('explain-notes').innerHTML = '';
+    $('explain-figure').innerHTML = '';
 }
 
+// 選んだノートを開く。端末に無いノートはGitHubから取ってから開く（それまでは前のノートを出さず「読み込み中」と出す。brain #-233）
+// 取り終える前に別のノートを選んだら、後から選んだほうだけを開く（state.wantId）
 async function selectNote(id, nodeId = null) {
+    state.wantId = id;
+    const name = state.index.list.find((e) => e.id === id)?.name || '';
     const cached = store.loadNote(id);
-    if (cached) openNote(cached.note, cached.sha, nodeId);
+    if (cached) { openNote(cached.note, cached.sha, nodeId); setStatus(`「${name}」を開きました（${T.moveCount(cached.note)}手）`); }
     const token = getToken();
     if (cached?.dirty || !token || !navigator.onLine) {
-        if (!cached) setStatus('このノートは端末にありません。電波のある所で読込を押してください', true);
+        if (!cached) { showNoNote('このノートは端末にありません。電波のある所で読込を押してください'); setStatus('このノートは端末にありません。電波のある所で読込を押してください', true); }
         return;
     }
+    if (!cached) { showNoNote(`「${name}」を読み込み中…`); setStatus(`「${name}」を読み込み中…`); }
     try {
         const remote = await fetchFile(token, OWNER, REPO, notePath(id));
-        if (!remote) return;
+        if (state.wantId !== id) return;
+        if (!remote) { if (!cached) setStatus('このノートはGitHubにありません', true); return; }
         const note = JSON.parse(remote.content);
         store.saveNote(id, { note, sha: remote.sha, dirty: false });
         if (state.note?.id === id) reopenAtSameMoves(note, remote.sha);  // 他の端末の版ではノードidが違いうる
-        else if (!state.note) openNote(note, remote.sha, nodeId);
+        else openNote(note, remote.sha, nodeId);
+        if (!cached) setStatus(`「${note.name}」を開きました（${T.moveCount(note)}手）`);
     } catch (error) {
-        if (!cached) setStatus(`ノートを読み込めませんでした：${error.message}`, true);
+        if (!cached && state.wantId === id) setStatus(`ノートを読み込めませんでした：${error.message}`, true);
     }
+}
+
+// 選んだノートがまだ開けないとき、前のノートを残さず盤を空ける
+function showNoNote(message) {
+    state.note = null;
+    clearBoardArea();
+    $('candidates').innerHTML = '<div class="empty"></div>';
+    $('candidates').firstChild.textContent = message;
+    $('note-select').value = state.wantId || '';
 }
 
 // ===== GitHubとのやり取り =====
@@ -490,7 +542,7 @@ async function onLoad(silent = false) {
         state.index.sha = remote ? remote.sha : null;
         store.saveIndex(state.index);
         const view = store.loadView();
-        const id = state.note?.id || view.noteId;
+        const id = state.note?.id || state.wantId || view.noteId;
         const target = state.index.list.find((e) => e.id === id) || state.index.list[0];
         if (target) {
             await selectNote(target.id, state.note?.id === target.id ? state.path[state.path.length - 1] : view.nodeId);
@@ -725,6 +777,7 @@ function bind() {
         if (!state.note) return;
         currentNode().comment = e.target.value;
         touchNote();
+        renderExplain();
     });
     $('memo').addEventListener('blur', () => state.note && renderCandidates());
     $('analyze-btn').addEventListener('click', toggleAnalyze);

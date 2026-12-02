@@ -1,7 +1,7 @@
 // [SG-KIF] 機能の記号（資料はshogi/docs/kif.md）
 // (1) インポート
-import * as S from './shogi.js?v=1';
-import * as T from './tree.js?v=1';
+import * as S from './shogi.js?v=2';
+import * as T from './tree.js?v=2';
 // KIF（柿木形式）の読み書き。手順・変化（分岐）・コメント・開始局面（平手・駒落ち・局面図）を扱う。DOMは触らない。
 // 2026-12-01、brain #-229
 

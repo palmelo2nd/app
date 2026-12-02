@@ -121,3 +121,37 @@ export function mergeNotes(remote, local) {
     walk(local.root, merged.root);
     return merged;
 }
+
+// [SG-NOTE] メモの目印（2026-12-02、brain #-233）。編集部が本の手順をKIFにするときの決まり（book-readingスキルの将棋の本の節）
+//   行頭「【図】」＝まとまりの解説（次の【図】までの局面で出し続ける）／行頭「【注】」＝その手だけの一言
+//   目印の行から次の目印の行の手前までを1つのまとまりとし、目印より前の文は、その手だけの一言として扱う
+export function splitComment(text) {
+    const out = { figure: null, notes: [] };
+    if (!text) return out;
+    let cur = null;
+    const flush = () => {
+        if (!cur) return;
+        const body = cur.lines.join('\n').trim();
+        if (body) { if (cur.kind === 'figure') out.figure = body; else out.notes.push(body); }
+    };
+    for (const line of text.split('\n')) {
+        if (line.startsWith('【図】')) { flush(); cur = { kind: 'figure', lines: [line.slice(3)] }; }
+        else if (line.startsWith('【注】')) { flush(); cur = { kind: 'note', lines: [line.slice(3)] }; }
+        else if (cur) cur.lines.push(line);
+        else cur = { kind: 'note', lines: [line] };
+    }
+    flush();
+    return out;
+}
+
+// 道（根から今の局面までのノードid）で、今の局面に出す解説。figure：たどってきた手順で一番近い【図】、back：それが何手前か
+export function explanationAt(note, path) {
+    const last = path.length - 1;
+    const { figure, notes } = splitComment(note.nodes[path[last]].comment);
+    if (figure) return { figure, back: 0, notes };
+    for (let i = last - 1; i >= 0; i--) {
+        const f = splitComment(note.nodes[path[i]].comment).figure;
+        if (f) return { figure: f, back: last - i, notes };
+    }
+    return { figure: null, back: 0, notes };
+}

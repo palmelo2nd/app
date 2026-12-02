@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>将棋検討</title>
 <!-- 「?v=N」はキャッシュバスティング用。JS・CSSを直したら、js/app.js冒頭の手順に従い、ここも含めて同じ新しい値にそろえる -->
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 <div class="app-shell">
 
   <div class="top-bar">
     <div class="top-bar-group">
-      <button id="load-btn" class="js-load-btn">読込</button>
+      <button id="load-btn" class="js-load-btn" title="GitHubから最新の一覧と、開いているノートを読み込みます">読込</button>
       <button id="save-btn" class="js-save-btn">保存</button>
     </div>
     <div class="top-bar-group">
@@ -27,6 +27,7 @@
 
   <!-- ノートの選択 -->
   <div class="panel note-bar">
+    <label for="note-select" class="note-label">ノート</label>
     <select id="note-select" aria-label="研究ノート"></select>
     <button id="new-note-btn" class="btn-sub btn-small">新規</button>
     <details class="note-manage">
@@ -60,16 +61,21 @@
     <div id="move-info" class="move-info"></div>
   </div>
 
+  <!-- 解説（メモの【図】はまとまりの間出し続け、【注】と目印のない文はその手だけ出す。brain #-233） -->
+  <div class="panel">
+    <div class="panel-title">解説</div>
+    <div id="explain-notes" class="explain-notes"></div>
+    <div id="explain-figure" class="explain-figure"></div>
+    <details id="memo-box" class="memo-box">
+      <summary>この局面のメモを書く・直す</summary>
+      <textarea id="memo" rows="5" placeholder="なぜこの手か、狙い、注意点など（行頭に【図】を付けると、次の【図】まで出し続けます）"></textarea>
+    </details>
+  </div>
+
   <!-- 次の手の候補（分岐） -->
   <div class="panel">
     <div class="panel-title">次の手</div>
     <div id="candidates" class="candidates"></div>
-  </div>
-
-  <!-- メモ -->
-  <div class="panel">
-    <div class="panel-title">メモ（この局面）</div>
-    <textarea id="memo" rows="4" placeholder="なぜこの手か、狙い、注意点など"></textarea>
   </div>
 
   <!-- 評価値 -->
@@ -107,6 +113,6 @@
   </div>
 </div>
 
-<script type="module" src="js/app.js?v=1"></script>
+<script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>
