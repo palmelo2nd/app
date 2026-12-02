@@ -67,3 +67,40 @@ details.panel summary { cursor:pointer; font-size:13px; color:var(--navy); font-
 .row { display:flex; align-items:center; gap:8px; width:100%; padding:8px 2px; border:none; border-bottom:1px solid var(--border); background:none; font:inherit; font-size:13px; text-align:left; cursor:pointer; color:#333; }
 .row-dept { width:72px; flex:none; color:var(--navy); font-weight:600; }
 .row-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ===== 作業のポータル（2026-12-02、brain #-254）：社長の席・掲示板・書類ケース・未決ボックス ===== */
+.boss, .prop { cursor:pointer; }
+.boss:focus, .prop:focus { outline:none; }
+.prop:hover { opacity:.85; }
+.portal-btns { display:flex; gap:6px; margin:8px 0 0; }
+.pbtn { flex:1; padding:6px 8px; font:inherit; font-size:13px; font-weight:600; color:var(--navy); background:#fff; border:1px solid var(--border); border-radius:8px; cursor:pointer; }
+.pbtn.active { background:var(--soft); border-color:var(--accent); color:var(--accent); }
+.pbtn .count { display:inline-block; margin-left:4px; font-size:11px; padding:0 6px; border-radius:999px; background:#c0392b; color:#fff; }
+.panel-title { font-size:15px; color:var(--navy); margin-bottom:8px; }
+details.sec { margin-bottom:10px; }
+details.sec > summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--navy); padding:4px 0; }
+.md { font-size:13px; line-height:1.6; }
+.md-scroll { max-height:480px; overflow-y:auto; }
+.md-h { font-size:13px; color:var(--navy); margin:6px 0 2px; }
+.md-p { margin:2px 0; }
+.md-li { position:relative; margin:1px 0; }
+.md-li::before { content:'・'; position:absolute; margin-left:-12px; color:var(--muted); }
+.md-gap { height:6px; }
+.md a { color:var(--accent); word-break:break-all; font-size:12px; }
+.md-table { max-height:260px; overflow:auto; margin:4px 0; border:1px solid var(--border); border-radius:6px; }
+.md-table table { border-collapse:collapse; width:100%; font-size:12px; }
+.md-table th, .md-table td { padding:3px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+.md-table th { background:var(--soft); color:var(--navy); position:sticky; top:0; }
+.legend-chips { margin:2px 0 6px; }
+.days details.day { border-bottom:1px solid var(--border); padding:4px 0; }
+.days summary { cursor:pointer; display:flex; align-items:center; gap:8px; font-size:13px; }
+.day-date { width:44px; color:var(--navy); font-weight:600; }
+.day-score { font-weight:600; }
+.day-pt { margin-left:auto; font-size:12px; color:var(--muted); }
+.chips { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0 2px; }
+.chip { display:inline-block; font-size:11px; padding:1px 8px; border-radius:999px; }
+.chip-done { background:#e2f0d9; color:#385723; }
+.chip-miss { background:#fce4d6; color:#9c4221; }
+.chip-blank { background:#eceff3; color:var(--muted); }
+.inbox { max-height:480px; overflow-y:auto; }
+.path { font-size:11px; color:var(--muted); word-break:break-all; }
