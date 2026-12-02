@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=5';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=5';
+import { fetchFile, putFile } from './modules/github.js?v=6';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=6';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -43,7 +43,7 @@ const DEPTS = [MANAGER, ...BACK_ROW, ...FRONT_ROW];
 const ALL_DEPTS = [SECRETARY, ...DEPTS];
 const BOSS_COLOR = '#37474f';
 const STATE_LABEL = { '送信済み': '作業中', '待ち': '順番待ち', '保留': '保留（ご本人への質問など）', '取りまとめ': '取りまとめ中' };
-const VIEW_TITLE = { board: '掲示板', case: '書類ケース（やりたいこと）', inbox: '未決ボックス（判断待ち）', shelf: '本棚', ask: '秘書への依頼' };
+const VIEW_TITLE = { weather: '窓（今日の天気）', board: '掲示板', case: '書類ケース（やりたいこと）', inbox: '未決ボックス（判断待ち）', shelf: '本棚', ask: '秘書への依頼' };
 
 // [OF-APPS] アプリと物の対応（workの論点15）。表示するアプリは app_data/index/apps.json に従う。
 // 名前はindex_commonのAPPSと同じ。物の決まっていないアプリは受付の案内板に並ぶ（論点16）
@@ -280,22 +280,67 @@ function groupProp(group, inner) {
 // 窓の外は見ている端末の時計で変える：朝5〜9時・昼9〜17時・夕方17〜19時・夜19〜5時（データは要らない）
 function timeOfDay(h) { return h >= 5 && h < 9 ? 'morning' : h >= 9 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'evening' : 'night'; }
 
+// [OF-VIEW] 窓の天気（2026-12-02、brain #-270）：portal.jsonの天気の本文の「1時間ごとの天気」の表から、今の時刻にいちばん近い行の天気。
+// 表がなければ本文1行目の「〜は○○でございます」の語。天気のファイルが今日のものでなければ null（時間帯だけを出す）
+function weatherKind(word) {
+    const hit = [['snow', /雪|みぞれ/], ['rain', /雨|雷/], ['cloudy', /曇|くもり/], ['clear', /晴/]]
+        .map(([k, re]) => [k, word.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]);
+    return hit.length ? hit[0][0] : null;   // 「晴れ時々曇り」「曇りのち雨」は先に出る語
+}
+function currentWeather() {
+    const w = portal?.天気;
+    if (!w || w.日付 !== todayYmd() || !w.本文) return null;
+    const now = new Date(), t = now.getHours() + now.getMinutes() / 60;
+    const rows = [...w.本文.matchAll(/^\|\s*(\d{1,2})時\s*\|\s*([^|]+?)\s*\|/gm)].map(m => [Number(m[1]), m[2]]);
+    if (rows.length) {
+        const [, word] = rows.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
+        return weatherKind(word);
+    }
+    const first = w.本文.split('\n').find(l => l.trim() && !l.startsWith('<!--')) || '';
+    const m = first.match(/は、?([^。は]+?)でございます/);
+    return m ? weatherKind(m[1]) : null;
+}
+const WEATHER_NAME = { clear: '晴れ', cloudy: '曇り', rain: '雨', snow: '雪' };
+
+function cloud(cx, cy, s, color) {
+    return `<g opacity=".95" fill="${color}"><ellipse cx="${cx}" cy="${cy + 2 * s}" rx="${11 * s}" ry="${4.5 * s}"/>
+        <circle cx="${cx - 4 * s}" cy="${cy}" r="${4.5 * s}"/><circle cx="${cx + 3 * s}" cy="${cy - 1.5 * s}" r="${5.5 * s}"/></g>`;
+}
+
 function windowScene(x, y, w, h) {
     const tod = timeOfDay(new Date().getHours());
+    const kind = currentWeather();
+    const wet = kind === 'rain' || kind === 'snow';
     const sky = { morning: ['#bfe6ff', '#fff4d6'], day: ['#7cc4f5', '#bfe0f7'], evening: ['#ff9a5a', '#ffd38a'], night: ['#0f1d3d', '#263b6b'] }[tod];
     const id = `sky-${tod}`;
     let deco = '';
-    if (tod === 'morning') deco = `<g class="birds"><path d="M${x + 14} ${y + 14} q3 -3 6 0 q3 -3 6 0" stroke="#37474f" stroke-width="1.4" fill="none"/>
+    if (tod === 'morning' && !wet) deco = `<g class="birds"><path d="M${x + 14} ${y + 14} q3 -3 6 0 q3 -3 6 0" stroke="#37474f" stroke-width="1.4" fill="none"/>
         <path d="M${x + 30} ${y + 22} q2.5 -2.5 5 0 q2.5 -2.5 5 0" stroke="#37474f" stroke-width="1.2" fill="none"/></g>`;
     if (tod === 'day') deco = `<circle cx="${x + w - 15}" cy="${y + 12}" r="7" fill="#ffd54f"/><ellipse cx="${x + 18}" cy="${y + 28}" rx="10" ry="4" fill="#fff" opacity=".9"/>`;
     if (tod === 'evening') deco = `<circle cx="${x + w / 2}" cy="${y + h - 4}" r="9" fill="#ff7043"/>`;
     if (tod === 'night') deco = `<path d="M${x + w - 12} ${y + 7} a7 7 0 1 0 5 11 a6 6 0 1 1 -5 -11z" fill="#fff6c8"/>
-        ${[[8, 9], [20, 22], [34, 8], [44, 28], [14, 32]].map(([dx, dy]) => `<circle class="twinkle" cx="${x + dx}" cy="${y + dy}" r="1" fill="#fff"/>`).join('')}`;
-    return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>
+        ${(wet ? [] : [[8, 9], [20, 22], [34, 8], [44, 28], [14, 32]]).map(([dx, dy]) => `<circle class="twinkle" cx="${x + dx}" cy="${y + dy}" r="1" fill="#fff"/>`).join('')}`;
+    // 天気：曇りは雲で太陽・月を半分隠す、雨は斜めの線、雪は白い点（雨・雪も雲を出し、空を少し暗くする）
+    let wx = '';
+    if (kind && kind !== 'clear') {
+        const cc = tod === 'night' ? '#9aa5bd' : '#eceff1';
+        const body = { morning: [x + w - 14, y + 11], day: [x + w - 13, y + 14], evening: [x + w / 2 + 2, y + h - 6], night: [x + w - 11, y + 16] }[tod];
+        wx += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#607d8b" opacity="${wet ? .35 : .18}"/>`;
+        wx += cloud(body[0], body[1], 1, cc);
+        if (wet) wx += cloud(x + 16, y + 9, .9, cc);
+    }
+    if (kind === 'rain') wx += `<g class="rain">${[[6, 14], [16, 22], [26, 12], [36, 24], [46, 16], [12, 32], [32, 34], [52, 30]]
+        .map(([dx, dy]) => `<line x1="${x + dx}" y1="${y + dy}" x2="${x + dx - 3}" y2="${y + dy + 7}" stroke="#d6e6f5" stroke-width="1.2" stroke-linecap="round"/>`).join('')}</g>`;
+    if (kind === 'snow') wx += `<g class="snow">${[[6, 16], [16, 26], [26, 14], [36, 28], [46, 18], [12, 36], [32, 38], [52, 32], [22, 20], [42, 8]]
+        .map(([dx, dy]) => `<circle cx="${x + dx}" cy="${y + dy}" r="1.4" fill="#fff"/>`).join('')}</g>`;
+    const label = `窓（今日の天気${kind ? `：${WEATHER_NAME[kind]}` : ''}）`;
+    return `<g class="prop" tabindex="0" role="button" aria-label="${label}" data-view="weather">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
+        <clipPath id="window-clip"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath></defs>
       <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/>
-      ${deco}
+      <g clip-path="url(#window-clip)">${deco}${wx}</g>
       <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#fff" stroke-width="3"/>
-      <line x1="${x + w / 2}" y1="${y}" x2="${x + w / 2}" y2="${y + h}" stroke="#fff" stroke-width="3"/>`;
+      <line x1="${x + w / 2}" y1="${y}" x2="${x + w / 2}" y2="${y + h}" stroke="#fff" stroke-width="3"/></g>`;
 }
 
 function moneyShort() {
@@ -641,13 +686,19 @@ function mdToHtml(text, ask = false) {
 
 const notYet = '<p class="sub">PCからまだ届いていません（PCの定期処理が新しくなると、1分ほどで出ます）。</p>';
 
+function weatherSection() {
+    const w = portal.天気;
+    return w ? `<details class="sec" data-keep="weather" open><summary>今日の天気${w.日付 !== todayYmd() ? `<span class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</span>` : ''}</summary>
+        <div class="md">${mdToHtml(w.本文)}</div></details>` : '<p class="sub">天気のファイルがまだありません。</p>';
+}
+
 function renderBoard() {
     if (!portal) return notYet;
-    const w = portal.天気;
-    const weather = w ? `<details class="sec" data-keep="weather" open><summary>今日の天気${w.日付 !== todayYmd() ? `<span class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</span>` : ''}</summary>
-        <div class="md">${mdToHtml(w.本文)}</div></details>` : '<p class="sub">天気のファイルがまだありません。</p>';
-    return weather + renderChallenge(portal.チャレンジ) + renderMoney(portal.お金);
+    return weatherSection() + renderChallenge(portal.チャレンジ) + renderMoney(portal.お金);
 }
+
+// 窓を押すと今日の天気（掲示板と同じ中身）だけを出す（brain #-270）
+function renderWeather() { return portal ? weatherSection() : notYet; }
 
 // お金の実績（論点13）：配当と達成率を小さく、開くとd02の判定の表を行ごとそのまま
 function renderMoney(money) {
@@ -810,7 +861,7 @@ function renderDetail(groups) {
     if (!selected) return '<p class="sub">人物か席を押すと案件の情報が、掲示板・書類ケース・未決ボックス・本棚を押すとその中身が出ます。カレンダー・金庫などの物を押すと、そのアプリが開きます。</p>';
     if (selected.view === 'apps') return renderApps();
     if (selected.view) {
-        const body = { board: renderBoard, case: renderCase, inbox: renderInbox, shelf: renderShelf, ask: renderAsk }[selected.view]();
+        const body = { weather: renderWeather, board: renderBoard, case: renderCase, inbox: renderInbox, shelf: renderShelf, ask: renderAsk }[selected.view]();
         return `<h3 class="panel-title">${VIEW_TITLE[selected.view]}</h3>${body}`;
     }
     const list = groups.get(selected.dept) || [];
