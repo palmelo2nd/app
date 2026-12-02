@@ -20,3 +20,8 @@ export function saveToken(token) { safeSet(TOKEN_KEY, token); }
 // 前回の status.json（電波が無いときに見るため）
 export function loadCache() { return safeGet(CACHE_KEY); }
 export function saveCache(content) { safeSet(CACHE_KEY, content); }
+
+// 前回の portal.json（2026-12-02、brain #-254）
+const PORTAL_CACHE_KEY = 'office_cache_portal';
+export function loadPortalCache() { return safeGet(PORTAL_CACHE_KEY); }
+export function savePortalCache(content) { safeSet(PORTAL_CACHE_KEY, content); }

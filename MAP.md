@@ -20,7 +20,7 @@
 | skillmap・opnote | 両親との取り組み（save向け） | `save_data/skillmap/`・`save_data/opnote/` | SM・ON |
 | world・japan | 地図（読み取り専用） | コード側`data/`（`tools/build_data.py`で作る） | WD・JP |
 | hobby | 趣味ハブ（読み取り専用） | `app_data/hobby/`（情報部が書く） | HB |
-| office | オフィスの作業風景（読み取り専用） | `app_data/office/status.json`（PCの定期処理が書く） | OF |
+| office | オフィスの作業風景・作業のポータル（読み取り専用） | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く） | OF |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル） | SG |
 | diary・typing・flickflock・chat | CLAUDE.mdなし（READMEを見る） | `app_data_repo`に従う（chatは未整理） | — |
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
@@ -32,7 +32,7 @@
 
 - brain：AI（各部署）が`data.md`を直接書いてcommitし、PCの定期処理BrainSync（`brain/tools/brain_sync.py`、5分おき）がpull・push・タスク単位の3者マージを行う。**`brain/js/modules/dataModel.js`・`merge.js`の規則を変えたら`brain_sync.py`も合わせる**（`[BR-PCSYNC]`）
 - reading：bookの本文は編集部などが`~/.claude/scripts/book/book_data.py`で暗号化版へ書く。rules・log・b19は毎朝の`reading_copy.py`が写しを作る（手で直さない）
-- office：PCの定期処理OfficeStatusPush（`office/tools/office_status.py`、1分ごと）が案件の台帳から`status.json`をGitHub APIで書く
+- office：PCの定期処理OfficeStatusPush（`office/tools/office_status.py`、常駐）が案件の台帳から`status.json`を、天気・チャレンジ・やりたいこと（`schedule.py --yaritai`）・判断待ち（台帳とworkファイル）から`portal.json`をGitHub APIで書く（2026-12-02、brain #-254）
 - opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
 - stock：GitHub Actions（`.github/workflows/`）が株価を取得し`stock_data`へ書く。ローカル専用のnotebookもある（`[ST-PRICE]`・`[ST-IRBANK]`）

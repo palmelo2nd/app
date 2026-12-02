@@ -11,14 +11,21 @@
 - session_id は載せない
 - トークンは office/ops/.env の OFFICE_STATUS_TOKEN（ご本人が手で入れる。app_dataに書けるもの。gitには入らない）
 - 状態の控えとエラーの記録は %LOCALAPPDATA%/office_status/ に置く
+2026-12-02 追加（brain #-254、仕様：同じworkの「決定事項（第2段）」）：作業のポータル用に app_data/office/portal.json も書く。
+- 中身：天気（myself/temp/morning_prep/<yymmdd>_天気.md の本文）・チャレンジ（myself/39challenge/2026-2027.csv の直近7日と累計pt）・
+  やりたいこと（schedule.py --yaritai の出力）・判断待ち（台帳で「保留」の依頼と、各部署のworkファイルで現在地の状態がご本人待ちのもの）
+- 1分ごとに作り直し、中身が変わったときだけ書く（status.json のような生存の書き込みはしない）
 使い方：python -I office_status.py [--watch | --dry-run]
   （--watch は常駐して見張る。なしは1回だけ。--dry-run はまとめを表示するだけで書かない）
 """
 import base64
+import csv
 import datetime as dt
 import hashlib
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -33,8 +40,19 @@ STATE_FILE = STATE_DIR / "last.json"
 LOG_FILE = STATE_DIR / "error.log"
 
 OWNER, REPO, PATH = "palmelo2nd", "app_data", "office/status.json"
-API = f"https://api.github.com/repos/{OWNER}/{REPO}/contents/{PATH}"
+PORTAL_PATH = "office/portal.json"
+PORTAL_STATE_FILE = STATE_DIR / "last_portal.json"
+WEATHER_DIR = OFFICE / "myself" / "temp" / "morning_prep"
+CHALLENGE_CSV = OFFICE / "myself" / "39challenge" / "2026-2027.csv"
+SCHEDULE_PY = OFFICE / "myself" / ".claude" / "skills" / "morning-weather" / "auto" / "schedule.py"
+CHALLENGE_DAYS = 7
+# workファイルの置き場所（共通のwork-fileスキルの表）。部署の呼び名・フォルダ・探す形
+WORK_DIRS = [("設計部", OFFICE / "lab" / "works", "*.md"),
+             ("システム部", OFFICE / "app" / "data" / "app_data" / "docs", "*/*.md"),
+             ("情報部", OFFICE / "research" / "調査", "*.md"),
+             ("秘書", OFFICE / "myself" / "works", "*.md")]
 HEARTBEAT_MIN = 15
+PORTAL_SEC = 60  # ポータルを作り直す間隔（秒）
 WATCH_SEC = 2  # 台帳を見る間隔（ファイルの日時を見るだけなので軽い）
 SHOW = {"送信済み", "待ち", "保留"}  # 区切り・完了は出さない（席は空き）
 
@@ -91,17 +109,18 @@ def build_items():
     return items
 
 
-def api(method, token, body=None):
-    req = urllib.request.Request(API, method=method, data=json.dumps(body).encode() if body else None, headers={
+def api(method, token, body=None, path=PATH):
+    url = f"https://api.github.com/repos/{OWNER}/{REPO}/contents/{path}"
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None, headers={
         "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
         "User-Agent": "office-status", "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as res:
         return json.loads(res.read().decode())
 
 
-def remote_sha(token):
+def remote_sha(token, path=PATH):
     try:
-        return api("GET", token)["sha"]
+        return api("GET", token, path=path)["sha"]
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
@@ -110,7 +129,6 @@ def remote_sha(token):
 
 def push_if_needed():
     """まとめが変わったか、前回から HEARTBEAT_MIN 分たったら書く。"""
-    global _last_log
     items = build_items()
     digest = hashlib.sha256(json.dumps(items, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     doc = {"更新": now_str(), "依頼": items}
@@ -122,34 +140,157 @@ def push_if_needed():
         if age < dt.timedelta(minutes=HEARTBEAT_MIN):
             return
 
+    res = put_file(PATH, text, state.get("sha"), f"office: 状態のまとめ {doc['更新']}")
+    if res is None:
+        return
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps({"digest": digest, "pushed_at": dt.datetime.now().isoformat(timespec="seconds"),
+                                      "sha": res["content"]["sha"]}), encoding="utf-8")
+
+
+def put_file(path, text, sha, message):
+    """GitHub Contents APIで1ファイルを書く。成功したら応答を、だめなら None を返す（理由は error.log へ）。"""
+    global _last_log
     token = read_token()
     if not token:
         log(f"トークンがありません（{ENV_FILE} に OFFICE_STATUS_TOKEN=...）")
-        return
-    body = {"message": f"office: 状態のまとめ {doc['更新']}",
-            "content": base64.b64encode(text.encode("utf-8")).decode()}
-    sha = state.get("sha")
+        return None
+    body = {"message": message, "content": base64.b64encode(text.encode("utf-8")).decode()}
     for attempt in range(2):
         if sha:
             body["sha"] = sha
         else:
             body.pop("sha", None)
         try:
-            res = api("PUT", token, body)
+            res = api("PUT", token, body, path=path)
             break
         except urllib.error.HTTPError as e:
             if attempt == 0 and e.code in (409, 422):  # 控えのshaが古い：取り直して1回だけやり直す
-                sha = remote_sha(token)
+                sha = remote_sha(token, path)
                 continue
-            log(f"書き込みに失敗しました（HTTP {e.code}）")
-            return
+            log(f"{path} の書き込みに失敗しました（HTTP {e.code}）")
+            return None
         except Exception as e:
-            log(f"書き込みに失敗しました（{e}）")
-            return
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps({"digest": digest, "pushed_at": dt.datetime.now().isoformat(timespec="seconds"),
-                                      "sha": res["content"]["sha"]}), encoding="utf-8")
+            log(f"{path} の書き込みに失敗しました（{e}）")
+            return None
     _last_log = None  # 書けたら、次に同じエラーが出たときもまた記録する
+    return res
+
+
+# ===== [OF-PORTAL] 作業のポータル（portal.json。2026-12-02、brain #-254） =====
+
+def read_text(path, limit=None):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return f.read() if limit is None else "".join(f.readline() for _ in range(limit))
+    except OSError:
+        return None
+
+
+def build_weather():
+    """その日の天気のファイル（無ければいちばん新しいもの）の本文。先頭の<!-- auto ... -->は外す。"""
+    files = sorted(WEATHER_DIR.glob("*_天気.md"))
+    if not files:
+        return None
+    f = files[-1]
+    lines = [l for l in (read_text(f) or "").splitlines() if not (l.startswith("<!--") and l.rstrip().endswith("-->"))]
+    ymd = f.name[:6]
+    return {"日付": f"20{ymd[:2]}-{ymd[2:4]}-{ymd[4:6]}", "本文": "\n".join(lines).strip()}
+
+
+def build_challenge():
+    """チャレンジの直近の記録（新しい順）。値は 1＝できた／0＝できなかった／-＝対象外／空＝未記入（CSVのまま）。"""
+    text = read_text(CHALLENGE_CSV)
+    if not text:
+        return None
+    rows = list(csv.reader(text.splitlines()))
+    if len(rows) < 2:
+        return None
+    head = rows[0]
+    try:
+        i_total, i_add, i_memo = head.index("累計pt"), head.index("追加pt"), head.index("メモ")
+    except ValueError:
+        log("チャレンジのCSVに累計pt・追加pt・メモの列がありません")
+        return None
+    recs = []
+    for r in rows[1:]:
+        if not r or not r[0]:
+            continue
+        r = r + [""] * (len(head) - len(r))
+        recs.append({"日付": r[0], "値": r[1:i_total], "累計pt": r[i_total], "追加pt": r[i_add], "メモ": r[i_memo]})
+    total = next(((x["累計pt"], x["日付"]) for x in reversed(recs) if x["累計pt"]), ("", ""))
+    return {"項目": head[1:i_total], "記録": recs[-CHALLENGE_DAYS:][::-1], "累計pt": total[0], "累計の日付": total[1]}
+
+
+def build_yaritai():
+    """schedule.py --yaritai の出力（「やりたいこと」の答えの形のMarkdown）。"""
+    try:
+        res = subprocess.run([sys.executable, "-I", "-X", "utf8", str(SCHEDULE_PY), "--yaritai"],
+                             capture_output=True, timeout=60, cwd=str(SCHEDULE_PY.parent),
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as e:
+        log(f"schedule.py が動きません（{e}）")
+        return None
+    if res.returncode != 0:
+        log(f"schedule.py が失敗しました（{res.stderr.decode('utf-8', 'replace').strip()[-200:]}）")
+        return None
+    return res.stdout.decode("utf-8", "replace").strip()
+
+
+def work_waiting():
+    """workファイルで、現在地の状態がご本人待ち（「待ち」と「本人」を含み、完了でない）のもの。"""
+    out = []
+    for dept, base, pattern in WORK_DIRS:
+        for f in sorted(base.glob(pattern)):
+            lines = (read_text(f, 20) or "").splitlines()
+            state = next((l.split("：", 1)[1] for l in lines if l.startswith("- 状態：")), "").split("｜")[0].strip()
+            if not state or state.startswith("完了") or "待ち" not in state or "本人" not in state:
+                continue
+            title = next((l[2:].strip() for l in lines if l.startswith("# ")), f.stem)
+            m = re.search(r"#-?\d+", next((l for l in lines if l.startswith("- brain：")), ""))
+            upd = re.search(r"更新：(\d{4}-\d{2}-\d{2})", "\n".join(lines))
+            out.append({"種類": "work", "部署": dept, "案件": m.group(0) if m else "", "件名": title,
+                        "待ち": state, "ファイル": f.relative_to(OFFICE).as_posix(), "更新": upd.group(1) if upd else ""})
+    return out
+
+
+def ledger_on_hold():
+    """台帳で「保留」の依頼（その部署の会話がご本人の答えを待っている）。"""
+    out = []
+    for f in sorted(LEDGER_DIR.glob("*.json")):
+        try:
+            led = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if led.get("状態") in ("完了", "中断"):
+            continue
+        for r in led.get("依頼", []):
+            if r.get("状態") == "保留":
+                out.append({"種類": "保留", "部署": r.get("送り先", ""), "案件": led.get("案件", f.stem),
+                            "件名": led.get("件名", ""), "待ち": f"{r.get('送り先', '')}の会話で保留（ご本人への質問など）",
+                            "brain": r.get("brain", ""), "更新": (r.get("受付") or "")[:10]})
+    return out
+
+
+def build_portal():
+    return {"天気": build_weather(), "チャレンジ": build_challenge(), "やりたいこと": build_yaritai(),
+            "判断待ち": ledger_on_hold() + work_waiting()}
+
+
+def push_portal_if_needed():
+    """ポータルの中身が変わったときだけ書く。"""
+    body = build_portal()
+    digest = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    state = json.loads(PORTAL_STATE_FILE.read_text(encoding="utf-8")) if PORTAL_STATE_FILE.exists() else {}
+    if state.get("digest") == digest:
+        return
+    doc = {"更新": now_str(), **body}
+    text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
+    res = put_file(PORTAL_PATH, text, state.get("sha"), f"office: ポータル {doc['更新']}")
+    if res is None:
+        return
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    PORTAL_STATE_FILE.write_text(json.dumps({"digest": digest, "sha": res["content"]["sha"]}), encoding="utf-8")
 
 
 def ledger_stamp():
@@ -162,7 +303,7 @@ def ledger_stamp():
 
 def watch():
     """常駐して台帳を見張る。変化を見たら、次の回（書きかけを避けるため WATCH_SEC 秒後）にまとめて書く。"""
-    stamp, pending, last_check = ledger_stamp(), True, 0.0
+    stamp, pending, last_check, last_portal = ledger_stamp(), True, 0.0, -PORTAL_SEC
     while True:
         cur = ledger_stamp()
         if cur != stamp:
@@ -173,6 +314,12 @@ def watch():
                 push_if_needed()
             except Exception as e:
                 log(f"書き込みに失敗しました（{type(e).__name__}: {e}）")
+        if time.monotonic() - last_portal >= PORTAL_SEC:  # ポータルは1分ごとに作り直す（変わったときだけ書く）
+            last_portal = time.monotonic()
+            try:
+                push_portal_if_needed()
+            except Exception as e:
+                log(f"ポータルの書き込みに失敗しました（{type(e).__name__}: {e}）")
         time.sleep(WATCH_SEC)
 
 
@@ -180,10 +327,12 @@ def main():
     if "--dry-run" in sys.argv:
         sys.stdout.reconfigure(encoding="utf-8")
         print(json.dumps({"更新": now_str(), "依頼": build_items()}, ensure_ascii=False, indent=1))
+        print(json.dumps(build_portal(), ensure_ascii=False, indent=1))
     elif "--watch" in sys.argv:
         watch()
     else:
         push_if_needed()
+        push_portal_if_needed()
 
 
 if __name__ == "__main__":
