@@ -4,16 +4,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=9';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=9';
-import * as offline from '../modules/offline.js?v=9';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=9';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=9';
+} from '../modules/storage.js?v=10';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=10';
+import * as offline from '../modules/offline.js?v=10';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=10';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=10';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=9';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=9';
+} from '../modules/dataModel.js?v=10';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=10';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -719,7 +719,7 @@ async function syncAllBooks() {
             staleBookIds.delete(bookId);
         } catch (error) {
             console.error(error);
-            failed.push(findBook(bookId)['書名'] || bookId);
+            failed.push(findBook(bookId)?.['書名'] || bookId);
             if (error instanceof TypeError || !navigator.onLine) break; // 圏外：残りも送れないので止める
         }
     }
@@ -1803,7 +1803,65 @@ const SHELL_CACHE = 'reading-shell';
 
 // js/app.js（入口）が、画面の準備ができてから呼ぶ
 // Service Workerの登録はjs/app.js（modules/shell.js）が全機能で行う
-export function start() {
+// [RD-BOOK] 書籍IDの付け替え（2026-12-02、brain #-225。bは本だけ、本でないものはl）。
+// 端末に残った古いIDの「未送信」と本棚の進捗を新しいIDへ移し、古いIDで端末に保存した本は消す
+// （暗号化はファイル名ごとなので、古い保存は使えない。必要な本は保存し直す）。1回だけ動く
+const RENAMED_IDS = [
+    ['b03_日経新聞', 'l01_日経新聞'],
+    ['b04_妊娠出産事典', 'b03_妊娠出産事典'],
+    ['b05_複素関数', 'b04_複素関数'],
+    ['b06_世界史', 'l02_世界史'],
+    ['b07_常微分方程式', 'b05_常微分方程式'],
+    ['b08_微分積分', 'b06_微分積分'],
+    ['b09_統計学', 'b07_統計学'],
+    ['b10_線形代数', 'b08_線形代数'],
+    ['b11_入門線形代数', 'b09_入門線形代数'],
+    ['b12_情報収集_Claudeの有効な使い方', 'l03_情報収集_Claudeの有効な使い方'],
+    ['b13_スキルと記憶の棚卸し', 'l04_スキルと記憶の棚卸し'],
+    ['b14_情報収集_Claude_Codeの活用事例', 'l05_情報収集_Claude_Codeの活用事例'],
+    ['b15_情報収集_個人のアプリ開発とGoogle_Play公開', 'l06_情報収集_個人のアプリ開発とGoogle_Play公開'],
+    ['b16_調査_頭痛対策_首肩由来', 'l15_調査_頭痛対策_首肩由来'],
+    ['b17_調査', 'l07_調査'],
+    ['b18_雑学と学びの記録', 'l08_雑学と学びの記録'],
+    ['b19_学びの途中経過', 'l09_学びの途中経過'],
+    ['b20_新聞の切り抜き', 'l10_新聞の切り抜き'],
+    ['b21_単語調査', 'l11_単語調査'],
+    ['b22_アプリ調査', 'l12_アプリ調査'],
+    ['b23_旅行調査', 'l13_旅行調査'],
+    ['b24_入門微分積分', 'b10_入門微分積分'],
+    ['b25_解析学概論', 'b11_解析学概論'],
+    ['b26_Pythonの入門講座と機械学習', 'b12_Pythonの入門講座と機械学習'],
+    ['b27_英単語ターゲット1400', 'b13_英単語ターゲット1400'],
+    ['b28_速読英単語上級', 'b14_速読英単語上級'],
+    ['b29_情報収集_Chromeの活用法', 'l14_情報収集_Chromeの活用法'],
+    ['b30_機械学習入門', 'b15_機械学習入門'],
+    ['b31_Python1年生', 'b16_Python1年生'],
+    ['b32_たのしいプログラミング', 'b17_たのしいプログラミング'],
+];
+const RENAMED_DONE_KEY = 'book_renamed_225';
+
+async function migrateRenamedIds() {
+    if (localStorage.getItem(RENAMED_DONE_KEY)) return;
+    for (const [oldId, newId] of RENAMED_IDS) {
+        const oldPending = localStorage.getItem(pendingKey(oldId));
+        if (oldPending) {
+            if (!localStorage.getItem(pendingKey(newId))) localStorage.setItem(pendingKey(newId), oldPending);
+            localStorage.removeItem(pendingKey(oldId));
+        }
+        const progress = loadProgress(oldId);
+        if (progress && !loadProgress(newId)) saveProgress(newId, progress);
+        localStorage.removeItem(`book_progress_${oldId}`);
+        try {
+            await removeBookOffline(oldId);
+        } catch (error) {
+            console.warn('古いIDの保存を消せませんでした', oldId, error);
+        }
+    }
+    localStorage.setItem(RENAMED_DONE_KEY, '1');
+}
+
+export async function start() {
+    await migrateRenamedIds();
     refreshPassphraseInput();
     const saved = loadToken();
     if (saved) {
