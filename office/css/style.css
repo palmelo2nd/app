@@ -98,6 +98,10 @@ details.sec > summary { cursor:pointer; font-size:13px; font-weight:600; color:v
 .day-score { font-weight:600; }
 .day-pt { margin-left:auto; font-size:12px; color:var(--muted); }
 .chips { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0 2px; }
+.ch-cols { display:grid; grid-template-columns:repeat(var(--ch-n,4), minmax(0,1fr)); gap:6px; margin:6px 0 2px; }
+.ch-col { display:flex; flex-direction:column; align-items:flex-start; gap:3px; min-width:0; }
+.ch-head { font-size:11px; font-weight:600; color:var(--navy); border-bottom:1px solid var(--border); align-self:stretch; padding-bottom:1px; }
+.ch-col .chip { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .chip { display:inline-block; font-size:11px; padding:1px 8px; border-radius:999px; }
 .chip-done { background:#e2f0d9; color:#385723; }
 .chip-miss { background:#fce4d6; color:#9c4221; }

@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=6';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=6';
+import { fetchFile, putFile } from './modules/github.js?v=7';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=7';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -714,19 +714,42 @@ function renderMoney(money) {
       ${div?.条件 ? `<p class="sub">配当の集計の条件：${escapeHtml(div.条件)}（stockのスコアの記録の最新）</p>` : ''}</details>`;
 }
 
+// チャレンジの表示用ID（時間帯-番号）と表示名。元は myself/life.md の「表示用ID」「表示名」。
+// CSVの列名の先頭の丸数字（管理ID）で引く。life.md で項目が増えたり動いたりしたら、ここも合わせる（brain #-272）
+const CHALLENGE_GROUPS = ['朝', '昼', '夜', '定期'];
+const CHALLENGE_IDS = {
+    '⑩': ['朝', 1, '朝'], '①': ['朝', 2, '天気'], '⑫': ['朝', 3, '洗顔'], '④': ['朝', 4, 'SUP'], '⑰': ['朝', 5, '日経登録'],
+    '⑦': ['昼', 1, '首'], '②': ['昼', 2, '日経'], '㉒': ['昼', 3, '肩甲'],
+    '⑥': ['夜', 1, '日記'], '⑤': ['夜', 2, 'スキン'], '③': ['夜', 3, '股関節'], '⑧': ['夜', 4, '首肩'], '⑯': ['夜', 5, '屈伸'],
+    '⑮': ['夜', 6, '読書'], '㉓': ['夜', 7, '壁'], '㉔': ['夜', 8, 'sup乾'], '㉕': ['夜', 9, '腕立て'], '㉖': ['夜', 10, 'ヒップ'],
+    '㉗': ['夜', 11, '背中'], '㉘': ['夜', 12, 'プランク'], '㉑': ['夜', 13, '昇降'], '⑨': ['夜', 14, 'pt'], '⑪': ['夜', 15, '夜'],
+    '⑬': ['定期', 1, '爪'], '⑭': ['定期', 2, '眉'], '⑱': ['定期', 3, '収支'], '⑲': ['定期', 4, '耳'], '⑳': ['定期', 5, '振返'],
+};
+// 列名から [区分, 番号, 表示名, 元の名前]。表に無い項目は「定期」の後ろに元の名前のまま出す
+function challengeItem(name) {
+    const hit = CHALLENGE_IDS[[...name][0]];
+    return hit ? [...hit, name] : ['他', 99, name, name];
+}
+
 function renderChallenge(c) {
     if (!c) return '<p class="sub">チャレンジの記録が読めませんでした。</p>';
     const mark = { '1': ['done', 'できた'], '0': ['miss', 'できなかった'], '': ['blank', '未記入'] };
+    const items = (c.項目 || []).map((name, k) => ({ k, info: challengeItem(name) }));
+    const groups = [...CHALLENGE_GROUPS, ...(items.some(x => x.info[0] === '他') ? ['他'] : [])];
     const days = (c.記録 || []).map((r, n) => {
         const vals = r.値 || [];
         const target = vals.filter(v => v !== '-');
         const done = target.filter(v => v === '1').length;
         const blank = target.filter(v => v === '').length;
-        const chips = (c.項目 || []).map((name, k) => {
-            const v = vals[k] ?? '';
-            if (v === '-') return '';
-            const [cls, label] = mark[v] || ['blank', v];
-            return `<span class="chip chip-${cls}" title="${escapeHtml(label)}">${escapeHtml(name)}</span>`;
+        const cols = groups.map(g => {
+            const chips = items.filter(x => x.info[0] === g).sort((a, b) => a.info[1] - b.info[1]).map(({ k, info }) => {
+                const v = vals[k] ?? '';
+                if (v === '-') return '';
+                const [cls, label] = mark[v] || ['blank', v];
+                const id = g === '他' ? '' : `${g}-${info[1]}`;
+                return `<span class="chip chip-${cls}" title="${escapeHtml(`${id} ${info[3]}：${label}`)}">${escapeHtml(info[2])}</span>`;
+            }).join('');
+            return `<div class="ch-col"><div class="ch-head">${escapeHtml(g === '他' ? 'その他' : g)}</div>${chips || '<span class="sub">-</span>'}</div>`;
         }).join('');
         const add = r.追加pt ? `${Number(r.追加pt) > 0 ? '+' : ''}${escapeHtml(r.追加pt)}pt` : '';
         return `<details class="day" data-keep="day-${escapeHtml(r.日付)}"${n === 0 ? ' open' : ''}>
@@ -734,7 +757,7 @@ function renderChallenge(c) {
             <span class="day-score">${done}/${target.length}</span>
             ${blank ? `<span class="sub">未記入${blank}</span>` : ''}
             <span class="day-pt">${add}${r.累計pt ? `（累計${escapeHtml(r.累計pt)}）` : ''}</span></summary>
-          <div class="chips">${chips}</div>
+          <div class="ch-cols" style="--ch-n:${groups.length}">${cols}</div>
           ${r.メモ ? `<p class="sub">${escapeHtml(r.メモ)}</p>` : ''}</details>`;
     }).join('');
     const money = moneyShort();

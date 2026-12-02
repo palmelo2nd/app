@@ -24,3 +24,4 @@
 - 席（部署）の並びと色は`js/app.js`の`BACK_ROW`・`FRONT_ROW`（6人がけの島）・`SECRETARY`（上の段）・`MANAGER`（入口の受付）。部署が増えたらここと、`office/CLAUDE.md`の呼び名の表を合わせる
 - アプリが増えたら、`js/app.js`の`APP_NAMES`（名前。index_commonの`APPS`と同じ）に足す。物を決めたら`APP_PLACE`と絵に足す（決めないうちは受付の案内板に出る）
 - localStorageのキーは`office_`で始める
+- チャレンジの表示用ID・表示名（朝・昼・夜・定期）は`js/app.js`の`CHALLENGE_IDS`に持つ。元は`myself/life.md`の習慣チャレンジ。life.mdで項目が増えたり動いたりしたら合わせる（2026-12-02、brain #-272）
