@@ -146,8 +146,26 @@ def build_cleanup():
     return out
 
 
+def build_secretary():
+    """[OF-ASK] 秘書の今の会話のid：台帳の`秘書`欄のうち、受付（依頼の受付のいちばん新しいもの）がいちばん新しい台帳のもの。
+    アプリの「秘書の会話を開く」が https://claude.ai/code/<id> を開くのに使う（無ければ空。論点17の案B、brain #-267）。"""
+    best = ("", "")
+    for f in LEDGER_DIR.glob("*.json"):
+        try:
+            led = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        sid = led.get("秘書") or ""
+        if not sid:
+            continue
+        got = max((r.get("受付") or "" for r in led.get("依頼", [])), default="")
+        if got > best[0]:
+            best = (got, sid)
+    return best[1]
+
+
 def build_status():
-    return {"依頼": build_items(), "片付け待ち": build_cleanup()}
+    return {"依頼": build_items(), "片付け待ち": build_cleanup(), "秘書": build_secretary()}
 
 
 def push_if_needed():

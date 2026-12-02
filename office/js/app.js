@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=4';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=4';
+import { fetchFile, putFile } from './modules/github.js?v=5';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=5';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -23,7 +23,8 @@ const APPS_PATH = 'index/apps.json';
 const RELOAD_SEC = 10;      // 読み直しの間隔（見えているあいだ1時間360回まで。トークン付きの上限5000回/時に収まる。2026-12-02、brain #-241）
 const STALE_MIN = 30;       // 更新時刻がこれより古ければ「PCの更新が止まっています」
 const MAX_PEOPLE = 3;       // 1つの席に描く人数（4人目からは「+n」）
-const ASK_KEEP_DAYS = 14;   // 依頼.jsonの「済み」をこの日数で消す（ファイルが育ちすぎないように）
+const ASK_KEEP_DAYS = 14;
+const ASK_WORD = 'アプリの依頼';   // 「すぐ」のあと秘書の会話に送る一言（秘書はこれで依頼.jsonの未処理を立ち上げる。brain #-267）   // 依頼.jsonの「済み」をこの日数で消す（ファイルが育ちすぎないように）
 
 // 部署の色（人物の服の色）。秘書は上の段（社長の隣）、管理部は入口の受付、ほかの6部署は6人がけの島
 const SECRETARY = { name: '秘書', color: '#c2185b' };
@@ -697,7 +698,20 @@ function renderAskList() {
     const open = asks.依頼.filter(a => a.状態 !== '済み');
     if (!open.length) return '';
     return `<div class="ask-list"><p class="sub">秘書への依頼（まだ立ち上げていないもの ${open.length}件）</p>
-      ${open.map(a => `<div class="ask-row"><span class="badge">${escapeHtml(a.時機)}</span> ${escapeHtml(a.brain)} ${escapeHtml(a.タイトル)}<span class="sub">　${escapeHtml(shortTime(a.受付))}</span></div>`).join('')}</div>`;
+      ${open.map(a => `<div class="ask-row"><span class="badge">${escapeHtml(a.時機)}</span> ${escapeHtml(a.brain)} ${escapeHtml(a.タイトル)}<span class="sub">　${escapeHtml(shortTime(a.受付))}</span></div>`).join('')}
+      ${open.some(a => a.時機 === 'すぐ') ? renderOpenSecretary() : ''}</div>`;
+}
+
+// [OF-ASK] 「すぐ」の依頼のあと、秘書の今の会話を開く（論点17の案B、brain #-267）。
+// 開く前に「アプリの依頼」を写しておき、ご本人は貼って送るだけ。開く先は status.json の「秘書」（PCが台帳から書く。無ければ一覧）
+function secretaryUrl() {
+    const id = status?.秘書 || '';
+    return id ? `https://claude.ai/code/${encodeURIComponent(id)}` : 'https://claude.ai/code';
+}
+
+function renderOpenSecretary() {
+    return `<div class="ask-open"><a class="abtn primary" href="${escapeHtml(secretaryUrl())}" target="_blank" rel="noopener" data-open-secretary>秘書の会話を開く</a>
+      <p class="sub">押すと「${ASK_WORD}」を写してから開きます。秘書の会話に貼って送ると、秘書が立ち上げます${status?.秘書 ? '' : '（秘書の会話が分からないので、会話の一覧を開きます）'}。</p></div>`;
 }
 
 function renderCase() {
@@ -717,7 +731,7 @@ function renderAsk() {
         <button class="abtn" data-ask-go="あとで">あとで</button>
         <button class="abtn ghost" data-ask-go="">やめる</button>
       </div>
-      <p class="sub">すぐ：秘書が案件として立ち上げます／あとで：秘書が次に動くとき（朝の案内・会話の始め）にまとめて拾います。</p>`;
+      <p class="sub">すぐ：このあと秘書の会話を開き「${ASK_WORD}」と送ると、秘書が立ち上げます／あとで：秘書が次に動くとき（朝の案内・会話の始め）にまとめて拾います。</p>`;
 }
 
 function renderInbox() {
@@ -918,7 +932,7 @@ async function sendAsk(brain, title, timing) {
             asksSha = await putFile(token, OWNER, REPO, ASK_PATH, JSON.stringify(doc, null, 1) + '\n', asksSha, `office: 秘書への依頼 ${brain}（${timing}）`);
             asks = doc;
             askMsg = timing === 'すぐ'
-                ? `${brain}を秘書に依頼しました（すぐ）。秘書が立ち上げると、オフィスの席に人が出ます。`
+                ? `${brain}を秘書に依頼しました（すぐ）。下の「秘書の会話を開く」から「${ASK_WORD}」と送ってください。秘書が立ち上げると、オフィスの席に人が出ます。`
                 : `${brain}を秘書に依頼しました（あとで）。秘書が次に動くとき（朝の案内・会話の始め）に拾います。`;
             return true;
         } catch (error) {
@@ -933,6 +947,11 @@ async function sendAsk(brain, title, timing) {
 
 // 書類ケースの「#番号」と、確認の「すぐ／あとで／やめる」は、描き直しても効くように view で受ける
 view.addEventListener('click', async (e) => {
+    const open = e.target.closest('[data-open-secretary]');
+    if (open) {   // 開くのはリンクのまま（ポップアップを止められないように）。写すのだけここで行う
+        navigator.clipboard?.writeText(ASK_WORD).catch(() => {});
+        return;
+    }
     const item = e.target.closest('[data-ask]');
     if (item) {
         selected = { view: 'ask', brain: item.dataset.ask, title: item.dataset.title };
