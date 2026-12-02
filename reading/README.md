@@ -7,7 +7,7 @@
 | book（読む） | 書籍・新聞・調査・講義ノート、雑学と学びの記録、学びの途中経過 | `app_data/reading/01_book` |
 | dream（目指す） | 教養マップ・お金の目標と実績・習慣チャレンジ（月ごとの記録つき）・人生の目標・やりたいこと | `app_data/reading/02_dream` |
 | rules（決まり） | 各スレッドのルール（CLAUDE.md）・スキル・作業役、myselfの案内、くらしの決まり | `app_data/reading/03_rules` |
-| log（記録） | 作業ログ、取り組みの現在地（HUB・引き継ぎ・labの検討メモ）、出張と宿泊 | `app_data/reading/04_log` |
+| log（記録） | 作業ログ、取り組みの現在地（HUB・引き継ぎ・labの検討メモ）、出張と宿泊、本の台帳 | `app_data/reading/04_log` |
 
 rules・log・学びの途中経過・習慣チャレンジの月ごとの記録は、毎朝の自動処理が元のファイルから作る写し（手では直さない）。
 

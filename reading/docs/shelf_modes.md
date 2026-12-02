@@ -7,7 +7,7 @@ readingのCLAUDE.mdから切り出した機能別の資料（2026-12-01、brain 
 - 棚（一覧）→目次付きページの読み取り専用ビューア（`js/modes/shelf.js`）。書き込みはClaude（スクリプト）だけで、ユーザーは閲覧
 - dream（目指す）：`reading/02_dream/`。一覧`dreams.md`（`dreamData`）、本体`<ID>.md`（`chapterData`＋`pageData`。bookの本と同じ形式）。ページ追記は`~/.claude/scripts/book/book_data.py`の`add-page`/`add-chapter`にファイルパスを明示して行う（`add-book`はbook専用のため使わず、`dreams.md`は直接編集）。d02の自動ページは`myself/financial-plan/money_book.py`、d03の振り返り（p0003）は`myself/39challenge/challenge_review.py`、d03の月ごとの記録（c…）は`reading_copy.py`が書く
 - rules（決まり）：`reading/03_rules/`。一覧`shelf.md`（`shelfData`）。r01_ルールとスキル（CLAUDE.md群・スキルと付属資料・作業役）／r02_秘書ノートの案内（myself/README.md）／r03_くらしの決まり（life.mdの家事の曜日表・39チャレンジの運用ルール）。すべて毎朝の写し
-- log（記録）：`reading/04_log/`。一覧`shelf.md`。l01_作業ログ（worklog）／l02_取り組みの現在地（HUB・各スレッドの引き継ぎ・labのworks）／l03_出張と宿泊（life.md）。すべて毎朝の写し
+- log（記録）：`reading/04_log/`。一覧`shelf.md`。l01_作業ログ（worklog）／l02_取り組みの現在地（HUB・各スレッドの引き継ぎ・labのworks）／l03_出張と宿泊（life.md）／l04_本の台帳（office/book/台帳.md。見出しごとに1ページ、2026-12-02、brain #-262）。すべて毎朝の写し
 - 載せないもの：life.mdのプロフィール・目標ビジョン（目標ビジョンはdreamのd04にある）、capture_today.md、temp、スクリプト類
 - **まとめて端末に保存**（2026-11-27、v6、brain #-107。決定は設計部のwork`office/lab/works/261127_readingのdream等の端末保存.md`）：一覧の上の欄の「まとめて端末に保存」で、その機能の一覧ファイルと全項目の本体をCache Storage`reading-offline`（bookの本と同じ。キー`./__offline/app_data/<パス>`）へ入れる（`js/modules/shelfOffline.js`）。目録は`reading_offline_index`の`shelf:<機能>`（`kind: 'shelf'`、ファイルごとのsha・大きさ）
   - 読む順番：GitHub → 端末に保存した分 → LocalStorageの一時キャッシュ。保存した機能は、LocalStorageに本文を入れない（約5MBを全アプリで共有しているため）
