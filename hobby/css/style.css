@@ -94,9 +94,12 @@ body {
 .page-title { font-size: 22px; color: var(--navy); margin-bottom: 12px; }
 .panel { background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:12px; }
 .sub { font-size:12px; color:var(--muted); }
-.tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
-.tab { padding:8px 16px; font-size:14px; font-weight:600; border-radius:8px; border:1px solid var(--border); background:#fff; color:var(--navy); cursor:pointer; font-family:inherit; }
-.tab.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+/* 趣味のフィルター（2026-12-02、brain #-284）。--cは趣味の色（hobbies.jsonの「色」） */
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c, var(--accent)); flex:none; }
+.filter { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.chip { display:inline-flex; align-items:center; gap:6px; padding:6px 14px; font-size:14px; font-weight:600; border-radius:999px; border:1px solid var(--border); background:#fff; color:var(--muted); cursor:pointer; font-family:inherit; opacity:.6; }
+.chip.on { opacity:1; color:var(--navy); border-color:var(--c); background:color-mix(in srgb, var(--c) 12%, #fff); }
+.chip-all { padding:6px 12px; font-size:12px; border:none; background:none; color:var(--accent); cursor:pointer; font-family:inherit; }
 .notice { background:#fce4d6; color:#9c4221; border-radius:8px; padding:8px 12px; font-size:13px; margin-bottom:12px; }
 .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; margin-bottom:12px; }
 .card { background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
@@ -115,15 +118,46 @@ body {
 .event-date { width:84px; flex:none; color:var(--navy); font-weight:600; }
 .badge { display:inline-block; font-size:11px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--accent); margin-right:6px; }
 .event-sub { font-size:12px; color:var(--muted); margin-top:2px; word-break:break-all; }
-.cal-nav { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
-.cal-nav button { padding:6px 12px; font-size:13px; border:1px solid var(--border); border-radius:8px; background:#fff; color:var(--navy); cursor:pointer; font-family:inherit; }
-.cal { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; font-size:11px; }
-.cal-h { text-align:center; color:var(--muted); padding:2px 0; }
-.cal-d { min-height:44px; border:1px solid var(--border); border-radius:6px; padding:2px 3px; overflow:hidden; }
-.cal-d.today { border-color:var(--accent); }
-.cal-e { background:var(--soft); color:var(--accent); border-radius:4px; margin-top:2px; padding:0 3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.cal-undated { font-size:12px; color:var(--muted); margin-top:8px; }
-details.panel summary { cursor:pointer; font-size:13px; color:var(--navy); font-weight:600; }
-details.panel ul { margin:8px 0 0 18px; font-size:12px; color:var(--muted); }
-details.panel a { color:var(--accent); }
+.event { border-left:3px solid var(--c, var(--border)); padding-left:8px; }
+.event-body { min-width:0; }
+.hobby-tag { font-size:11px; font-weight:600; color:var(--c); margin-right:6px; }
+/* 月カレンダー（brainのカレンダーにならう） */
+.cal-nav { display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+.cal-nav strong { min-width:100px; text-align:center; color:var(--navy); font-size:15px; }
+.cal-nav button { padding:4px 12px; font-size:13px; border:1px solid var(--border); border-radius:6px; background:#f0f2f5; color:var(--navy); cursor:pointer; font-family:inherit; }
+.cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.cal-h { text-align:center; font-size:12px; font-weight:600; color:var(--muted); padding:4px 0; }
+.cal-d { display:flex; flex-direction:column; align-items:stretch; min-height:84px; border:1px solid var(--border); border-radius:6px; padding:4px 5px; background:#fff; cursor:pointer; font-family:inherit; text-align:left; overflow:hidden; }
+.cal-d:hover { background:#eef5ff; }
+.cal-d.has { background:color-mix(in srgb, var(--c) 10%, #fff); }
+.cal-d.today { border-color:var(--accent); border-width:2px; }
+.cal-d.selected { outline:2px solid var(--accent); outline-offset:-2px; }
+.cal-n { font-size:12.5px; font-weight:600; color:#444; }
+.cal-es { display:flex; flex-direction:column; gap:2px; margin-top:2px; min-width:0; }
+.cal-e { display:flex; align-items:center; gap:3px; font-size:11px; color:#fff; background:var(--c); border-radius:4px; padding:1px 4px; min-width:0; }
+.cal-e .dot { display:none; }
+.cal-t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.day-detail, .cal-undated { margin-top:12px; border-top:1px solid var(--border); padding-top:10px; }
+.day-detail h3 { font-size:14px; color:var(--navy); margin-bottom:4px; }
+/* スマホ：日のマスは色の点だけ */
+@media (max-width: 600px) {
+    .app-shell { padding:10px; }
+    .cal { gap:2px; }
+    .cal-d { min-height:48px; padding:3px; align-items:center; }
+    .cal-es { flex-direction:row; flex-wrap:wrap; justify-content:center; gap:3px; }
+    .cal-e { background:none; padding:0; }
+    .cal-e .dot { display:inline-block; }
+    .cal-t { display:none; }
+}
+/* 趣味ごとの欄（カレンダーの下） */
+.hobby-sec h2 { display:flex; align-items:center; gap:8px; font-size:15px; color:var(--navy); margin-bottom:2px; }
+.hobby-sec h2 .dot { width:10px; height:10px; }
+.hobby-sec .cards { margin:10px 0; }
+details.sources summary { cursor:pointer; font-size:13px; color:var(--navy); font-weight:600; }
+details.sources ul { margin:8px 0 0 18px; font-size:12px; color:var(--muted); }
+details.sources a { color:var(--accent); }
 .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1e2a38; color:#fff; padding:8px 16px; border-radius:8px; font-size:13px; }
+/* オンライン／オフラインの表示（DESIGN.md） */
+.online-badge  { background:#e2f0d9; color:#385723; }
+.offline-badge { background:#fff2cc; color:#7f6000; }
+.error-badge   { background:#fce4d6; color:#9c4221; }

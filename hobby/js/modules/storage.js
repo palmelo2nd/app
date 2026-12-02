@@ -3,7 +3,7 @@
 // 趣味ハブの端末内の保存（localStorage）。キーはすべて hobby_ で始める。
 
 const TOKEN_KEY = 'hobby_pat_token';
-const HOBBY_KEY = 'hobby_last_hobby';
+const FILTER_KEY = 'hobby_filter';
 const CACHE_PREFIX = 'hobby_cache_';
 
 function safeGet(key) {
@@ -22,9 +22,11 @@ export function saveToken(token) {
     safeSet(TOKEN_KEY, token);
 }
 
-// 最後に見た趣味（タブ）を覚える
-export function loadLastHobby() { return safeGet(HOBBY_KEY) || ''; }
-export function saveLastHobby(id) { safeSet(HOBBY_KEY, id); }
+// フィルターで外した趣味のid（2026-12-02、brain #-284。外したものを覚えるので、新しい趣味は最初から表示される）
+export function loadHidden() {
+    try { const a = JSON.parse(safeGet(FILTER_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+}
+export function saveHidden(ids) { safeSet(FILTER_KEY, JSON.stringify(ids)); }
 
 // ファイルごとの前回の内容（電波が無いときに見るため）。pathは hobby/shogi.json など
 export function loadCache(path) {
