@@ -1,11 +1,14 @@
 // [OF-VIEW] 機能の記号（資料はoffice/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
-// [OF-PORTAL] 社長と秘書の席・掲示板・書類ケース・未決ボックス（2026-12-02、brain #-254）
-// オフィス（2026-11-30、brain #-186）。各部署の会話の状態を、オフィスの絵の人物の動きで見る読み取り専用のアプリ。
+// [OF-PORTAL] 社長と秘書の席・掲示板・書類ケース・未決ボックス・本棚・お金の実績（2026-12-02、brain #-254・#-265）
+// [OF-APPS] オフィスの物から各アプリを開く（2026-12-02、brain #-265）
+// [OF-ASK] 書類ケースのやりたいことから秘書へ依頼する（office/依頼.json。2026-12-02、brain #-265）
+// オフィス（2026-11-30、brain #-186）。各部署の会話の状態を、オフィスの絵の人物の動きで見るアプリ。
 // データは app_data/office/status.json と portal.json（どちらもPCの定期処理 tools/office_status.py が書く）。
+// アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile } from './modules/github.js?v=3';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache } from './modules/storage.js?v=3';
+import { fetchFile, putFile } from './modules/github.js?v=4';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=4';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -15,30 +18,58 @@ const OWNER = 'palmelo2nd';
 const REPO = (() => { try { return localStorage.getItem('app_data_repo') || 'app_data'; } catch { return 'app_data'; } })();
 const STATUS_PATH = 'office/status.json';
 const PORTAL_PATH = 'office/portal.json';
+const ASK_PATH = 'office/依頼.json';
+const APPS_PATH = 'index/apps.json';
 const RELOAD_SEC = 10;      // 読み直しの間隔（見えているあいだ1時間360回まで。トークン付きの上限5000回/時に収まる。2026-12-02、brain #-241）
 const STALE_MIN = 30;       // 更新時刻がこれより古ければ「PCの更新が止まっています」
 const MAX_PEOPLE = 3;       // 1つの席に描く人数（4人目からは「+n」）
+const ASK_KEEP_DAYS = 14;   // 依頼.jsonの「済み」をこの日数で消す（ファイルが育ちすぎないように）
 
-// 部署の色（人物の服の色）。秘書は上の段（社長の隣）、ほかは下の2列×4行の席（8つ目は本棚）
+// 部署の色（人物の服の色）。秘書は上の段（社長の隣）、管理部は入口の受付、ほかの6部署は6人がけの島
 const SECRETARY = { name: '秘書', color: '#c2185b' };
-const DEPTS = [
-    { name: '管理部',     color: '#5d4037' },
+const MANAGER = { name: '管理部', color: '#5d4037' };
+const BACK_ROW = [   // 島の奥の列（こちらを向いて座る）
     { name: 'システム部', color: '#2f6fed' },
     { name: '設計部',     color: '#00897b' },
     { name: '編集部',     color: '#ef6c00' },
-    { name: '情報部',     color: '#6a1b9a' },
-    { name: '研究室',     color: '#2e7d32' },
-    { name: '企画部',     color: '#f9a825' },
 ];
+const FRONT_ROW = [  // 島の手前の列（背中を向けて座る）
+    { name: '情報部', color: '#6a1b9a' },
+    { name: '企画部', color: '#f9a825' },
+    { name: '研究室', color: '#2e7d32' },
+];
+const DEPTS = [MANAGER, ...BACK_ROW, ...FRONT_ROW];
 const ALL_DEPTS = [SECRETARY, ...DEPTS];
 const BOSS_COLOR = '#37474f';
 const STATE_LABEL = { '送信済み': '作業中', '待ち': '順番待ち', '保留': '保留（ご本人への質問など）', '取りまとめ': '取りまとめ中' };
-const VIEW_TITLE = { board: '掲示板', case: '書類ケース（やりたいこと）', inbox: '未決ボックス（判断待ち）' };
+const VIEW_TITLE = { board: '掲示板', case: '書類ケース（やりたいこと）', inbox: '未決ボックス（判断待ち）', shelf: '本棚', ask: '秘書への依頼' };
 
-let status = null;      // { 更新, 依頼: [...] }
-let portal = null;      // { 更新, 天気, チャレンジ, やりたいこと, 判断待ち }（まだ届いていなければ null）
+// [OF-APPS] アプリと物の対応（workの論点15）。表示するアプリは app_data/index/apps.json に従う。
+// 名前はindex_commonのAPPSと同じ。物の決まっていないアプリは受付の案内板に並ぶ（論点16）
+const APP_NAMES = {
+    brain: 'Brain', stock: 'Stock', cook: 'Cook', reading: 'Reading', memory: 'Memory', kanzi: 'Kanzi', diary: 'Diary',
+    note: 'Note', typing: '文字入力', flickflock: 'ふりっくふろっく', skillmap: 'スキルマップ', opnote: '操作ノート',
+    chat: 'Chat', world: 'World', japan: 'Japan', hobby: '趣味ハブ', office: 'オフィス', shogi: '将棋検討',
+};
+const APP_PLACE = {
+    brain: '壁のカレンダー', reading: '本棚', stock: '金庫', note: 'ファイルキャビネット', diary: '社長の机の手帳',
+    memory: '研究室の棚', kanzi: '研究室の棚', typing: '研究室の棚', chat: '秘書の机の電話', world: '壁の世界地図',
+    japan: '壁の日本地図', cook: '給湯室', hobby: '休憩コーナーの将棋盤', shogi: '休憩コーナーの将棋盤',
+    flickflock: 'システム部の机のモニター', office: '（このアプリ）',
+};
+const APP_GROUPS = {   // 1つの物から複数のアプリを開くもの
+    lab: { title: '研究室の棚', ids: ['memory', 'kanzi', 'typing'] },
+    rest: { title: '休憩コーナーの将棋盤', ids: ['hobby', 'shogi'] },
+};
+
+let status = null;      // { 更新, 依頼: [...], 片付け待ち: [...] }
+let portal = null;      // { 更新, 天気, チャレンジ, やりたいこと, 判断待ち, お金, 本棚 }（まだ届いていなければ null）
+let apps = loadAppsCache();   // 表示するアプリのID（null＝まだ分からない：全部出す）
+let asks = null;        // 依頼.json の中身 { 依頼: [...] }（書類ケースを開いたときに読む）
+let asksSha = null;
+let askMsg = '';        // 依頼のあとの知らせ
 let offline = false;
-let selected = null;    // { dept, key } 押した人物（key=null は席の全員）／{ view: 'board'|'case'|'inbox' }
+let selected = null;    // { dept, key } 押した人物（key=null は席の全員）／{ view: 'board'|'case'|'inbox'|'shelf'|'apps'|'ask', ... }
 let lastRaw = '';       // 前回描いたデータ（変わらなければ描き直さない）
 let lastMinute = '';
 
@@ -57,15 +88,22 @@ function shortDate(ymd) {
     const m = /^\d{4}-(\d{2})-(\d{2})/.exec(ymd || '');
     return m ? `${m[1]}/${m[2]}` : (ymd || '');
 }
+function pad2(n) { return String(n).padStart(2, '0'); }
 function todayYmd() {
     const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function nowIso() {
+    const d = new Date();
+    return `${todayYmd()}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 function minutesSince(iso) {
     const t = Date.parse(iso);   // 「2026-11-30T16:45」はその端末の時刻として読む（PCと同じ日本時間の前提）
     return Number.isNaN(t) ? null : Math.floor((Date.now() - t) / 60000);
 }
 function deptColor(name) { return (ALL_DEPTS.find(d => d.name === name) || {}).color || '#999'; }
+function appShown(id) { return !apps || apps.includes(id); }
+function appUrl(id) { return `../${id}/`; }
 
 // ===== 読み込み =====
 
@@ -91,6 +129,7 @@ async function load(token, silent = false) {
         }
     }
     await loadPortal(token);
+    if (!offline && (!apps || !silent)) await loadApps(token);
     render();
 }
 
@@ -109,48 +148,106 @@ async function loadPortal(token) {
     }
 }
 
+// [OF-APPS] 表示するアプリ（index_myと同じapps.json）。最初と「読込」のときだけ読む
+async function loadApps(token) {
+    try {
+        const { content } = await fetchFile(token, OWNER, REPO, APPS_PATH);
+        const ids = JSON.parse(content).apps;
+        if (Array.isArray(ids)) { apps = ids; saveAppsCache(ids); }
+    } catch (error) {
+        console.warn('apps.json を読めませんでした', error);
+    }
+}
+
+// [OF-ASK] 依頼.json（無ければ空）
+async function loadAsks(token) {
+    try {
+        const { content, sha } = await fetchFile(token, OWNER, REPO, ASK_PATH);
+        asks = JSON.parse(content);
+        asksSha = sha;
+    } catch (error) {
+        if (error.status !== 404) throw error;
+        asks = { 依頼: [] };
+        asksSha = null;
+    }
+    if (!Array.isArray(asks.依頼)) asks.依頼 = [];
+}
+
 // ===== 絵（SVG） =====
+// 縦長のスマホを先に考えた1枚の絵：壁 → 社長と秘書の段 → 6人がけの島（少し斜めから見下ろす） → 棚の段 → 受付・給湯室・休憩コーナー
 
-const W = 360, CELL_W = 180, CELL_H = 120, TOP = 74;
-const GRID_TOP = TOP + CELL_H;    // 下の席の始まり（上の段は社長と秘書）
-const SEAT_X = [82, 54, 110];     // 座る人の位置（席の左端から）
-const STAND_X = [160, 18];        // 立って待つ人の位置
+const W = 360, TOP = 74;
+const ISLAND_TOP = 200;             // 島の区画の始まり
+const TABLE_TOP = 300, TABLE_BOTTOM = 350;   // 島の机（奥の辺は狭く、手前の辺は広い台形）
+const BACK_X = [70, 180, 290];      // 奥の列の席の中心
+const FRONT_X = [62, 180, 298];     // 手前の列の席の中心（手前ほど広がって見える）
+const SHELF_TOP = 440;              // 本棚・キャビネット・金庫・研究室の棚の段
+const LOBBY_TOP = 562;              // 受付・給湯室・休憩コーナーの段
+const H = 700;
+const SEAT_DX = [0, -24, 24];       // 同じ席に複数いるときの並び
+const STAND_DX = [44, -44];         // 立って待つ人の位置（席の中心から）
 
+const hairPath = (px, y) => `<path d="M${px - 9} ${y - 2} a9 9 0 0 1 18 0 q-9 -5 -18 0z" fill="#3e2c23"/>`;
+
+// こちらを向いて座る人（机の天板の高さ deskTop の奥）
 function seatedBody(px, deskTop, color, working) {
     return `<rect x="${px - 16}" y="${deskTop - 46}" width="32" height="60" fill="transparent"/>
       <rect x="${px - 12}" y="${deskTop - 22}" width="24" height="24" rx="8" fill="${color}"/>
       <circle cx="${px}" cy="${deskTop - 30}" r="9" fill="#f5d0b0"/>
-      <path d="M${px - 9} ${deskTop - 32} a9 9 0 0 1 18 0 q-9 -5 -18 0z" fill="#3e2c23"/>
+      ${hairPath(px, deskTop - 30)}
       <rect x="${px - 10}" y="${deskTop - 12}" width="20" height="13" rx="2" fill="#8a94a6"/>
       <circle class="led${working ? ' blink' : ''}" cx="${px}" cy="${deskTop - 6}" r="1.6" fill="${working ? '#7CFC9A' : '#cfd6e0'}"/>
       <circle class="${working ? 'hand-l' : ''}" cx="${px - 8}" cy="${deskTop + 4}" r="3" fill="#f5d0b0"/>
       <circle class="${working ? 'hand-r' : ''}" cx="${px + 8}" cy="${deskTop + 4}" r="3" fill="#f5d0b0"/>`;
 }
 
+// 背中を向けて座る人（島の手前の列）。頭は髪だけ、椅子の背が手前に来る。作業中は頭が小さく揺れ、机のPCのランプが点く
+function backBody(px, y, color, working) {
+    return `<rect x="${px - 18}" y="${y - 14}" width="36" height="62" fill="transparent"/>
+      <g class="${working ? 'nod' : ''}">
+        <rect x="${px - 13}" y="${y + 6}" width="26" height="26" rx="9" fill="${color}"/>
+        <circle cx="${px}" cy="${y}" r="10" fill="#3e2c23"/>
+        <circle class="${working ? 'hand-l' : ''}" cx="${px - 14}" cy="${y + 10}" r="3" fill="#f5d0b0"/>
+        <circle class="${working ? 'hand-r' : ''}" cx="${px + 14}" cy="${y + 10}" r="3" fill="#f5d0b0"/>
+      </g>
+      <rect x="${px - 17}" y="${y + 30}" width="34" height="16" rx="6" fill="#59606e"/>`;
+}
+
+function personAttrs(item, key) {
+    return `class="person" data-key="${key}" data-dept="${escapeHtml(item.部署)}" tabindex="0" role="button" aria-label="${escapeHtml(item.部署)} ${escapeHtml(item.案件)}"`;
+}
+function isWorking(item) { return item.状態 === '送信済み' || item.状態 === '取りまとめ'; }
+
 function seatedPerson(px, deskTop, color, item, key) {
-    const working = item.状態 === '送信済み' || item.状態 === '取りまとめ';
-    return `<g class="person" data-key="${key}" data-dept="${escapeHtml(item.部署)}" tabindex="0" role="button" aria-label="${escapeHtml(item.部署)} ${escapeHtml(item.案件)}">
-      ${seatedBody(px, deskTop, color, working)}
+    return `<g ${personAttrs(item, key)}>
+      ${seatedBody(px, deskTop, color, isWorking(item))}
       ${item.状態 === '保留' ? bubble(px + 10, deskTop - 52) : ''}
     </g>`;
 }
 
-// 依頼のないときも席にいる人（秘書）。押すとその部署の情報（空き）を出す
-function idlePerson(px, deskTop, color, dept) {
+function backPerson(px, y, color, item, key) {
+    return `<g ${personAttrs(item, key)}>
+      ${backBody(px, y, color, isWorking(item))}
+      ${item.状態 === '保留' ? bubble(px + 10, y - 16) : ''}
+    </g>`;
+}
+
+// 依頼のないときも席にいる人（秘書・管理部）。押すとその部署の情報を出す
+function idlePerson(px, deskTop, color, dept, extra = '') {
     return `<g class="person" data-dept="${escapeHtml(dept)}" tabindex="0" role="button" aria-label="${escapeHtml(dept)}（待機中）">
-      ${seatedBody(px, deskTop, color, false)}
+      ${seatedBody(px, deskTop, color, false)}${extra}
     </g>`;
 }
 
 function standingPerson(px, floorY, color, item, key) {
-    return `<g class="person" data-key="${key}" data-dept="${escapeHtml(item.部署)}" tabindex="0" role="button" aria-label="${escapeHtml(item.部署)} ${escapeHtml(item.案件)}">
+    return `<g ${personAttrs(item, key)}>
       <rect x="${px - 14}" y="${floorY - 66}" width="28" height="68" fill="transparent"/>
       <g class="sway">
         <rect x="${px - 7}" y="${floorY - 18}" width="5" height="18" rx="2" fill="#3b4252"/>
         <rect x="${px + 2}" y="${floorY - 18}" width="5" height="18" rx="2" fill="#3b4252"/>
         <rect x="${px - 10}" y="${floorY - 44}" width="20" height="28" rx="7" fill="${color}"/>
         <circle cx="${px}" cy="${floorY - 52}" r="9" fill="#f5d0b0"/>
-        <path d="M${px - 9} ${floorY - 54} a9 9 0 0 1 18 0 q-9 -5 -18 0z" fill="#3e2c23"/>
+        ${hairPath(px, floorY - 52)}
       </g>
       ${item.状態 === '保留' ? bubble(px + 10, floorY - 74) : ''}
     </g>`;
@@ -161,35 +258,91 @@ function bubble(x, y) {
       <text x="${x + 7}" y="${y}" text-anchor="middle" font-size="13" font-weight="700" fill="#c0392b">?</text></g>`;
 }
 
-function deskCell(dept, x0, y0, items, alwaysThere = false) {
-    const deskTop = y0 + 62;
-    const shown = items.slice(0, MAX_PEOPLE);
-    const more = items.length - shown.length;
-    const seated = shown.filter(it => it.item.状態 !== '待ち');
-    const standing = shown.filter(it => it.item.状態 === '待ち');
-    const empty = items.length === 0 && !alwaysThere;
-    const idle = alwaysThere && seated.length === 0;
-
-    // 奥から順に：椅子の背 → 座る人（上半身） → 机 → ノートPC・手 → 立つ人 → 名札
-    const chairs = (seated.length ? seated : [null]).map((_, n) =>
-        `<rect x="${x0 + SEAT_X[n] - 17}" y="${deskTop - 40}" width="34" height="34" rx="8" fill="${empty ? '#d5dae3' : '#59606e'}"/>`).join('');
-    const people = idle ? idlePerson(x0 + SEAT_X[0], deskTop, dept.color, dept.name)
-        : seated.map((it, n) => seatedPerson(x0 + SEAT_X[n], deskTop, dept.color, it.item, it.key)).join('');
-    const stand = standing.map((it, n) => standingPerson(x0 + STAND_X[n], deskTop + 32, dept.color, it.item, it.key)).join('');
-    return `<g class="cell">
-      ${chairs}
-      <g class="desk" data-dept="${escapeHtml(dept.name)}">
-        <rect x="${x0 + 26}" y="${deskTop}" width="112" height="10" rx="3" fill="#b08154"/>
-        <rect x="${x0 + 30}" y="${deskTop + 10}" width="104" height="22" fill="#9a6d43"/>
-      </g>
-      ${people}
-      ${stand}
-      <text x="${x0 + 82}" y="${deskTop + 48}" text-anchor="middle" font-size="12" font-weight="600" fill="${empty ? '#9aa3b2' : '#1a2744'}">${escapeHtml(dept.name)}${items.length ? `（${items.length}）` : ''}</text>
-      ${more > 0 ? `<g class="desk" data-dept="${escapeHtml(dept.name)}"><rect x="${x0 + 140}" y="${deskTop - 50}" width="30" height="18" rx="9" fill="#1a2744"/><text x="${x0 + 155}" y="${deskTop - 37}" text-anchor="middle" font-size="11" fill="#fff">+${more}</text></g>` : ''}
-    </g>`;
+function moreBadge(x, y, dept, more) {
+    return more > 0 ? `<g class="desk" data-dept="${escapeHtml(dept)}"><rect x="${x}" y="${y}" width="30" height="18" rx="9" fill="#1a2744"/><text x="${x + 15}" y="${y + 13}" text-anchor="middle" font-size="11" fill="#fff">+${more}</text></g>` : '';
 }
 
-// 社長の席：机の左に書類ケース（やりたいこと）、右に未決ボックス（判断待ち）
+// [OF-APPS] アプリを開く物。表示しないアプリなら薄く描いて押せないようにする
+function appProp(id, inner, label = '') {
+    if (!appShown(id)) return `<g opacity=".35">${inner}</g>`;
+    return `<g class="prop app-prop" data-app="${id}" tabindex="0" role="button" aria-label="${escapeHtml(label || APP_NAMES[id] || id)}を開く">${inner}</g>`;
+}
+// 複数のアプリを開く物（押すと下に一覧）
+function groupProp(group, inner) {
+    const shown = APP_GROUPS[group].ids.filter(appShown);
+    if (!shown.length) return `<g opacity=".35">${inner}</g>`;
+    return `<g class="prop" data-view="apps" data-group="${group}" tabindex="0" role="button" aria-label="${escapeHtml(APP_GROUPS[group].title)}">${inner}</g>`;
+}
+
+// ---- 壁：窓・カレンダー（Brain）・掲示板・地図2枚（World・Japan）・時計 ----
+
+// 窓の外は見ている端末の時計で変える：朝5〜9時・昼9〜17時・夕方17〜19時・夜19〜5時（データは要らない）
+function timeOfDay(h) { return h >= 5 && h < 9 ? 'morning' : h >= 9 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'evening' : 'night'; }
+
+function windowScene(x, y, w, h) {
+    const tod = timeOfDay(new Date().getHours());
+    const sky = { morning: ['#bfe6ff', '#fff4d6'], day: ['#7cc4f5', '#bfe0f7'], evening: ['#ff9a5a', '#ffd38a'], night: ['#0f1d3d', '#263b6b'] }[tod];
+    const id = `sky-${tod}`;
+    let deco = '';
+    if (tod === 'morning') deco = `<g class="birds"><path d="M${x + 14} ${y + 14} q3 -3 6 0 q3 -3 6 0" stroke="#37474f" stroke-width="1.4" fill="none"/>
+        <path d="M${x + 30} ${y + 22} q2.5 -2.5 5 0 q2.5 -2.5 5 0" stroke="#37474f" stroke-width="1.2" fill="none"/></g>`;
+    if (tod === 'day') deco = `<circle cx="${x + w - 15}" cy="${y + 12}" r="7" fill="#ffd54f"/><ellipse cx="${x + 18}" cy="${y + 28}" rx="10" ry="4" fill="#fff" opacity=".9"/>`;
+    if (tod === 'evening') deco = `<circle cx="${x + w / 2}" cy="${y + h - 4}" r="9" fill="#ff7043"/>`;
+    if (tod === 'night') deco = `<path d="M${x + w - 12} ${y + 7} a7 7 0 1 0 5 11 a6 6 0 1 1 -5 -11z" fill="#fff6c8"/>
+        ${[[8, 9], [20, 22], [34, 8], [44, 28], [14, 32]].map(([dx, dy]) => `<circle class="twinkle" cx="${x + dx}" cy="${y + dy}" r="1" fill="#fff"/>`).join('')}`;
+    return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/>
+      ${deco}
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#fff" stroke-width="3"/>
+      <line x1="${x + w / 2}" y1="${y}" x2="${x + w / 2}" y2="${y + h}" stroke="#fff" stroke-width="3"/>`;
+}
+
+function moneyShort() {
+    const r = portal?.お金?.配当?.達成率;
+    return typeof r === 'number' ? `配当${Math.round(r * 100)}%` : '';
+}
+
+function wall() {
+    const d = new Date();
+    const cx = 328, cy = 31;
+    const h = (d.getHours() % 12 + d.getMinutes() / 60) * 30, m = d.getMinutes() * 6;
+    const hand = (deg, len) => `<line x1="${cx}" y1="${cy}" x2="${cx + len * Math.sin(deg * Math.PI / 180)}" y2="${cy - len * Math.cos(deg * Math.PI / 180)}" stroke="#1a2744" stroke-width="2" stroke-linecap="round"/>`;
+    const fresh = portal?.天気?.日付 === todayYmd();
+    const pt = portal?.チャレンジ?.累計pt;
+    const money = moneyShort();
+    return `<rect x="0" y="0" width="${W}" height="62" fill="#e8ecf3"/>
+      <rect x="0" y="60" width="${W}" height="4" fill="#c9d1de"/>
+      ${windowScene(8, 10, 60, 42)}
+      ${appProp('brain', `<rect x="76" y="8" width="30" height="40" rx="2" fill="#fff" stroke="#9aa3b2"/>
+        <rect x="76" y="8" width="30" height="10" rx="2" fill="#c0392b"/>
+        <text x="91" y="16" text-anchor="middle" font-size="7" fill="#fff">${d.getMonth() + 1}月</text>
+        <text x="91" y="38" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2744">${d.getDate()}</text>`, 'Brain（壁のカレンダー）')}
+      <g class="prop" tabindex="0" role="button" aria-label="掲示板（天気・チャレンジ・お金の実績）" data-view="board">
+        <rect x="113" y="8" width="118" height="46" rx="4" fill="#c49a6c" stroke="#7b4f2c" stroke-width="3"/>
+        <rect x="120" y="14" width="30" height="24" fill="#fff8c4" transform="rotate(-4 135 26)"/>
+        <circle cx="135" cy="24" r="5" fill="#f9a825"/>
+        <rect x="155" y="15" width="26" height="30" fill="#fff"/>
+        <line x1="159" y1="22" x2="177" y2="22" stroke="#9aa3b2" stroke-width="2"/>
+        <line x1="159" y1="29" x2="175" y2="29" stroke="#9aa3b2" stroke-width="2"/>
+        <line x1="159" y1="36" x2="176" y2="36" stroke="#9aa3b2" stroke-width="2"/>
+        <rect x="186" y="13" width="40" height="34" fill="#d9f0dc" transform="rotate(3 206 30)"/>
+        <text x="206" y="27" text-anchor="middle" font-size="10" font-weight="700" fill="#2e7d32">${escapeHtml(pt || '')}${pt ? 'pt' : ''}</text>
+        <text x="206" y="40" text-anchor="middle" font-size="7.5" fill="#5d4037">${escapeHtml(money)}</text>
+        ${fresh ? '' : '<circle cx="228" cy="12" r="4" fill="#9aa3b2"/>'}
+      </g>
+      ${appProp('world', `<rect x="238" y="12" width="30" height="22" fill="#d6ecf7" stroke="#7b8796"/>
+        <path d="M242 20 q4 -4 8 0 q2 4 -3 5z M253 18 q5 -2 9 2 q-1 6 -6 5 q-3 -3 -3 -7z M246 28 q3 -1 5 2 q-3 2 -5 -2z" fill="#81c784"/>`, 'World（壁の世界地図）')}
+      ${appProp('japan', `<rect x="272" y="12" width="30" height="22" fill="#d6ecf7" stroke="#7b8796"/>
+        <path d="M296 15 q2 2 -1 4 l-6 6 q-3 3 -6 4 l-5 1 q-2 -1 1 -2 l5 -2 q4 -3 6 -6 l4 -4z" fill="#81c784"/>`, 'Japan（壁の日本地図）')}
+      <text x="253" y="46" text-anchor="middle" font-size="8" fill="#6b7280">世界</text>
+      <text x="287" y="46" text-anchor="middle" font-size="8" fill="#6b7280">日本</text>
+      <circle cx="${cx}" cy="${cy}" r="15" fill="#fff" stroke="#1a2744" stroke-width="2"/>
+      ${hand(h, 8)}${hand(m, 11)}`;
+}
+
+// ---- 上の段：社長と秘書 ----
+
+// 社長の席：机の左に書類ケース（やりたいこと）、右に未決ボックス（判断待ち）、手元に手帳（Diary）
 function bossCell() {
     const x0 = 0, deskTop = TOP + 62;
     const waiting = portal?.判断待ち?.length || 0;
@@ -204,13 +357,16 @@ function bossCell() {
       </g>
       <rect x="${x0 + 10}" y="${deskTop}" width="164" height="10" rx="3" fill="#7b4f2c"/>
       <rect x="${x0 + 14}" y="${deskTop + 10}" width="156" height="22" fill="#6a4426"/>
-      <g class="prop" tabindex="0" role="button" aria-label="書類ケース（やりたいこと）" data-view="case">
+      <g class="prop" tabindex="0" role="button" aria-label="書類ケース（やりたいこと・秘書への依頼）" data-view="case">
         <rect x="${x0 + 10}" y="${deskTop - 34}" width="40" height="36" fill="transparent"/>
         <rect x="${x0 + 16}" y="${deskTop - 26}" width="10" height="26" rx="1" fill="#2f6fed"/>
         <rect x="${x0 + 27}" y="${deskTop - 30}" width="10" height="30" rx="1" fill="#00897b"/>
         <rect x="${x0 + 38}" y="${deskTop - 24}" width="10" height="24" rx="1" fill="#ef6c00"/>
         <rect x="${x0 + 14}" y="${deskTop - 8}" width="36" height="8" rx="1" fill="#455a64"/>
       </g>
+      ${appProp('diary', `<rect x="${x0 + 100}" y="${deskTop - 18}" width="26" height="20" fill="transparent"/>
+        <rect x="${x0 + 103}" y="${deskTop - 9}" width="20" height="9" rx="1" fill="#8e244d" transform="rotate(-8 ${x0 + 113} ${deskTop - 4})"/>
+        <rect x="${x0 + 104}" y="${deskTop - 8}" width="2" height="8" fill="#f9a825" transform="rotate(-8 ${x0 + 113} ${deskTop - 4})"/>`, 'Diary（社長の机の手帳）')}
       <g class="prop" tabindex="0" role="button" aria-label="未決ボックス（判断待ち${waiting}件）" data-view="inbox">
         <rect x="${x0 + 132}" y="${deskTop - 36}" width="44" height="38" fill="transparent"/>
         ${stack}
@@ -221,44 +377,193 @@ function bossCell() {
     </g>`;
 }
 
-// 8つ目の席の場所は本棚（いまは飾り。未読の本棚は#-112の2回目以降）
-function shelfCell(x0, y0) {
-    const books = ['#c0392b', '#2f6fed', '#f9a825', '#00897b', '#6a1b9a', '#ef6c00', '#5d4037'];
-    const row = (y) => books.map((c, n) => `<rect x="${x0 + 48 + n * 12}" y="${y}" width="9" height="20" rx="1" fill="${c}"/>`).join('');
+// 秘書の席：依頼がなくても座っている。頭上に片付けの確認待ちの件数、机に電話（Chat）
+function secretaryCell(items) {
+    const x0 = 180, deskTop = TOP + 62, px = x0 + 82;
+    const cleanup = status?.片付け待ち?.length || 0;
+    const shown = items.slice(0, MAX_PEOPLE);
+    const seated = shown.filter(it => it.item.状態 !== '待ち');
+    const standing = shown.filter(it => it.item.状態 === '待ち');
+    const badge = cleanup ? `<g class="person" data-dept="秘書" tabindex="0" role="button" aria-label="片付けの確認待ち${cleanup}件">
+        <rect x="${px + 6}" y="${deskTop - 72}" width="56" height="18" rx="9" fill="#ef6c00"/>
+        <text x="${px + 34}" y="${deskTop - 59}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">片付け${cleanup > 99 ? '99+' : cleanup}</text></g>` : '';
+    const people = seated.length
+        ? seated.map((it, n) => seatedPerson(px + SEAT_DX[n] * 1.2, deskTop, SECRETARY.color, it.item, it.key)).join('')
+        : idlePerson(px, deskTop, SECRETARY.color, SECRETARY.name);
     return `<g class="cell">
-      <rect x="${x0 + 40}" y="${y0 + 14}" width="100" height="84" rx="3" fill="#8d6e63"/>
-      <rect x="${x0 + 44}" y="${y0 + 18}" width="92" height="76" fill="#efe3d3"/>
-      <rect x="${x0 + 44}" y="${y0 + 54}" width="92" height="4" fill="#8d6e63"/>
-      ${row(y0 + 33)}${row(y0 + 72)}
-      <text x="${x0 + 90}" y="${y0 + 110}" text-anchor="middle" font-size="12" font-weight="600" fill="#9aa3b2">本棚</text>
+      <rect x="${px - 17}" y="${deskTop - 40}" width="34" height="34" rx="8" fill="#59606e"/>
+      ${people}
+      <g class="desk" data-dept="秘書">
+        <rect x="${x0 + 26}" y="${deskTop}" width="128" height="10" rx="3" fill="#b08154"/>
+        <rect x="${x0 + 30}" y="${deskTop + 10}" width="120" height="22" fill="#9a6d43"/>
+      </g>
+      ${appProp('chat', `<rect x="${x0 + 118}" y="${deskTop - 16}" width="30" height="18" fill="transparent"/>
+        <rect x="${x0 + 122}" y="${deskTop - 8}" width="22" height="8" rx="2" fill="#263238"/>
+        <path d="M${x0 + 121} ${deskTop - 9} q12 -9 24 0 l-3 3 q-9 -5 -18 0z" fill="#37474f"/>`, 'Chat（秘書の机の電話）')}
+      ${standing.map((it, n) => standingPerson(px + STAND_DX[n], deskTop + 32, SECRETARY.color, it.item, it.key)).join('')}
+      ${badge}
+      ${moreBadge(x0 + 140, deskTop - 50, '秘書', items.length - shown.length)}
+      <text x="${px}" y="${deskTop + 48}" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2744">秘書${items.length ? `（${items.length}）` : ''}</text>
     </g>`;
 }
 
-function wall() {
-    const d = new Date();
-    const h = (d.getHours() % 12 + d.getMinutes() / 60) * 30, m = d.getMinutes() * 6;
-    const hand = (deg, len) => `<line x1="300" y1="32" x2="${300 + len * Math.sin(deg * Math.PI / 180)}" y2="${32 - len * Math.cos(deg * Math.PI / 180)}" stroke="#1a2744" stroke-width="2" stroke-linecap="round"/>`;
-    const fresh = portal?.天気?.日付 === todayYmd();
-    return `<rect x="0" y="0" width="${W}" height="62" fill="#e8ecf3"/>
-      <rect x="0" y="60" width="${W}" height="4" fill="#c9d1de"/>
-      <rect x="24" y="12" width="70" height="38" rx="3" fill="#bfe0f7" stroke="#fff" stroke-width="3"/>
-      <line x1="59" y1="12" x2="59" y2="50" stroke="#fff" stroke-width="3"/>
-      <g class="prop" tabindex="0" role="button" aria-label="掲示板（天気・チャレンジ）" data-view="board">
-        <rect x="116" y="8" width="128" height="46" rx="4" fill="#c49a6c" stroke="#7b4f2c" stroke-width="3"/>
-        <rect x="124" y="14" width="34" height="26" fill="#fff8c4" transform="rotate(-4 141 27)"/>
-        <circle cx="141" cy="25" r="5" fill="#f9a825"/>
-        <rect x="164" y="15" width="34" height="30" fill="#fff"/>
-        <line x1="168" y1="22" x2="194" y2="22" stroke="#9aa3b2" stroke-width="2"/>
-        <line x1="168" y1="29" x2="190" y2="29" stroke="#9aa3b2" stroke-width="2"/>
-        <line x1="168" y1="36" x2="192" y2="36" stroke="#9aa3b2" stroke-width="2"/>
-        <rect x="204" y="14" width="32" height="24" fill="#d9f0dc" transform="rotate(5 220 26)"/>
-        <text x="220" y="31" text-anchor="middle" font-size="10" font-weight="700" fill="#2e7d32">${escapeHtml(portal?.チャレンジ?.累計pt || '')}${portal?.チャレンジ?.累計pt ? 'pt' : ''}</text>
-        ${fresh ? '' : '<circle cx="240" cy="12" r="4" fill="#9aa3b2"/>'}
+// ---- 6人がけの島（向かい合わせ。少し斜めから見下ろすので、奥の辺が狭い台形） ----
+
+function islandBack(dept, cx, items) {
+    const shown = items.slice(0, MAX_PEOPLE);
+    const seated = shown.filter(it => it.item.状態 !== '待ち');
+    const standing = shown.filter(it => it.item.状態 === '待ち');
+    const empty = items.length === 0;
+    const chairs = (seated.length ? seated : [null]).map((_, n) =>
+        `<rect x="${cx + SEAT_DX[n] - 15}" y="${TABLE_TOP - 40}" width="30" height="32" rx="8" fill="${empty ? '#d5dae3' : '#59606e'}"/>`).join('');
+    return {
+        behind: `${chairs}
+          ${standing.map((it, n) => standingPerson(cx + STAND_DX[n] * .9, TABLE_TOP + 8, dept.color, it.item, it.key)).join('')}
+          ${seated.map((it, n) => seatedPerson(cx + SEAT_DX[n], TABLE_TOP, dept.color, it.item, it.key)).join('')}`,
+        label: `<text x="${cx}" y="${ISLAND_TOP + 30}" text-anchor="middle" font-size="12" font-weight="600" fill="${empty ? '#9aa3b2' : '#1a2744'}">${escapeHtml(dept.name)}${items.length ? `（${items.length}）` : ''}</text>
+          ${moreBadge(cx + 20, ISLAND_TOP + 38, dept.name, items.length - shown.length)}`,
+        seat: `<rect class="desk" data-dept="${escapeHtml(dept.name)}" x="${cx - 52}" y="${ISLAND_TOP + 16}" width="104" height="${TABLE_TOP - ISLAND_TOP - 4}" fill="transparent"/>`,
+    };
+}
+
+function islandFront(dept, cx, items) {
+    const shown = items.slice(0, MAX_PEOPLE);
+    const seated = shown.filter(it => it.item.状態 !== '待ち');
+    const standing = shown.filter(it => it.item.状態 === '待ち');
+    const empty = items.length === 0;
+    const y = TABLE_BOTTOM + 2;
+    const people = seated.length
+        ? seated.map((it, n) => backPerson(cx + SEAT_DX[n] * 1.1, y, dept.color, it.item, it.key)).join('')
+        : `<rect x="${cx - 17}" y="${y + 20}" width="34" height="26" rx="7" fill="${empty ? '#d5dae3' : '#59606e'}"/>`;
+    return `<rect class="desk" data-dept="${escapeHtml(dept.name)}" x="${cx - 56}" y="${TABLE_TOP + 4}" width="112" height="${SHELF_TOP - TABLE_TOP - 6}" fill="transparent"/>
+      ${people}
+      ${standing.map((it, n) => standingPerson(cx + STAND_DX[n], y + 70, dept.color, it.item, it.key)).join('')}
+      <text x="${cx}" y="${y + 62}" text-anchor="middle" font-size="12" font-weight="600" fill="${empty ? '#9aa3b2' : '#1a2744'}">${escapeHtml(dept.name)}${items.length ? `（${items.length}）` : ''}</text>
+      ${moreBadge(cx + 22, y + 66, dept.name, items.length - shown.length)}`;
+}
+
+// 手前の列の人が机に置いているPC（背面が見える）
+function frontLaptops(groups) {
+    return FRONT_ROW.map((d, i) => {
+        const seated = (groups.get(d.name) || []).slice(0, MAX_PEOPLE).filter(it => it.item.状態 !== '待ち');
+        return seated.map((it, n) => {
+            const px = FRONT_X[i] + SEAT_DX[n] * 1.1, working = isWorking(it.item);
+            return `<rect x="${px - 11}" y="${TABLE_TOP + 22}" width="22" height="14" rx="2" fill="#cfd6e0" stroke="#8a94a6"/>
+              <circle class="led${working ? ' blink' : ''}" cx="${px}" cy="${TABLE_TOP + 29}" r="1.6" fill="${working ? '#7CFC9A' : '#9aa3b2'}"/>`;
+        }).join('');
+    }).join('');
+}
+
+function island(groups) {
+    const back = BACK_ROW.map((d, i) => islandBack(d, BACK_X[i], groups.get(d.name) || []));
+    // システム部の机のモニター（ふりっくふろっく）：奥の列のシステム部の左
+    const monitor = appProp('flickflock', `<rect x="${BACK_X[0] - 54}" y="${TABLE_TOP - 26}" width="24" height="26" fill="transparent"/>
+        <rect x="${BACK_X[0] - 52}" y="${TABLE_TOP - 22}" width="20" height="14" rx="1.5" fill="#263238"/>
+        <rect x="${BACK_X[0] - 50}" y="${TABLE_TOP - 20}" width="16" height="10" fill="#4fc3f7"/>
+        <rect x="${BACK_X[0] - 43}" y="${TABLE_TOP - 8}" width="2" height="5" fill="#263238"/>
+        <rect x="${BACK_X[0] - 47}" y="${TABLE_TOP - 3}" width="10" height="3" fill="#263238"/>`, 'ふりっくふろっく（システム部の机のモニター）');
+    return `<g class="island">
+      <rect x="0" y="${ISLAND_TOP}" width="${W}" height="${SHELF_TOP - ISLAND_TOP}" fill="#f6efe4"/>
+      ${back.map(b => b.seat).join('')}
+      ${back.map(b => b.label).join('')}
+      ${back.map(b => b.behind).join('')}
+      <path d="M30 ${TABLE_TOP} H330 L348 ${TABLE_BOTTOM} H12 Z" fill="#c9a27a" stroke="#9a6d43" stroke-width="2"/>
+      <path d="M12 ${TABLE_BOTTOM} H348 V${TABLE_BOTTOM + 8} H12 Z" fill="#9a6d43"/>
+      <line x1="125" y1="${TABLE_TOP}" x2="120" y2="${TABLE_BOTTOM}" stroke="#b08154" stroke-width="1.5"/>
+      <line x1="235" y1="${TABLE_TOP}" x2="240" y2="${TABLE_BOTTOM}" stroke="#b08154" stroke-width="1.5"/>
+      <line x1="21" y1="${TABLE_TOP + 25}" x2="339" y2="${TABLE_TOP + 25}" stroke="#b08154" stroke-width="1.2" stroke-dasharray="4 3"/>
+      ${monitor}
+      ${frontLaptops(groups)}
+      ${FRONT_ROW.map((d, i) => islandFront(d, FRONT_X[i], groups.get(d.name) || [])).join('')}
+    </g>`;
+}
+
+// ---- 棚の段：本棚（Reading・調べ物）・ファイルキャビネット（Note）・金庫（Stock）・研究室の棚 ----
+
+function shelfRow() {
+    const y0 = SHELF_TOP;
+    const unread = portal?.本棚?.調べ物 || [];
+    const colors = ['#c0392b', '#2f6fed', '#f9a825', '#00897b', '#6a1b9a', '#ef6c00', '#5d4037'];
+    const books = (y) => colors.map((c, n) => `<rect x="${12 + n * 11}" y="${y}" width="8" height="20" rx="1" fill="${c}"/>`).join('');
+    // 下の段は調べ物（未読）の背表紙。白い背表紙1本＝1件（多ければ「+n」）
+    const spines = unread.slice(0, 8).map((_, n) => `<rect x="${12 + n * 10}" y="${y0 + 70}" width="8" height="22" rx="1" fill="#fff" stroke="#6a1b9a" stroke-width="1"/>`).join('');
+    const labBooks = [['#2e7d32', 'memory'], ['#c0392b', 'kanzi'], ['#2f6fed', 'typing']]
+        .map(([c, id], n) => `<rect x="${262 + n * 26}" y="${y0 + 46}" width="20" height="30" rx="2" fill="${appShown(id) ? c : '#cfd6e0'}"/>
+          <text x="${272 + n * 26}" y="${y0 + 65}" text-anchor="middle" font-size="8" fill="#fff">${{ memory: 'M', kanzi: '漢', typing: '文' }[id]}</text>`).join('');
+    return `<g class="shelf-row">
+      <rect x="0" y="${y0}" width="${W}" height="${LOBBY_TOP - y0}" fill="#efe2cf"/>
+      <g class="prop" data-view="shelf" tabindex="0" role="button" aria-label="本棚（Readingと、まだ見ていない調べ物${unread.length}件）">
+        <rect x="6" y="${y0 + 8}" width="98" height="92" rx="3" fill="#8d6e63"/>
+        <rect x="10" y="${y0 + 12}" width="90" height="84" fill="#efe3d3"/>
+        <rect x="10" y="${y0 + 52}" width="90" height="4" fill="#8d6e63"/>
+        ${books(y0 + 31)}
+        ${spines}
+        ${unread.length > 8 ? `<text x="96" y="${y0 + 88}" text-anchor="end" font-size="9" fill="#6a1b9a">+${unread.length - 8}</text>` : ''}
+        ${unread.length ? `<circle cx="100" cy="${y0 + 12}" r="8" fill="#6a1b9a"/><text x="100" y="${y0 + 15.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${unread.length > 99 ? '99+' : unread.length}</text>` : ''}
       </g>
-      <circle cx="300" cy="32" r="16" fill="#fff" stroke="#1a2744" stroke-width="2"/>
-      ${hand(h, 8)}${hand(m, 12)}
-      <rect x="334" y="38" width="14" height="14" rx="2" fill="#a1887f"/>
-      <circle cx="341" cy="32" r="9" fill="#66bb6a"/>`;
+      ${appProp('note', `<rect x="114" y="${y0 + 20}" width="44" height="80" rx="2" fill="#90a4ae"/>
+        ${[0, 1, 2].map(n => `<rect x="118" y="${y0 + 25 + n * 25}" width="36" height="21" rx="1" fill="#b0bec5"/><rect x="130" y="${y0 + 33 + n * 25}" width="12" height="3" rx="1" fill="#546e7a"/>`).join('')}`, 'Note（ファイルキャビネット）')}
+      ${appProp('stock', `<rect x="168" y="${y0 + 46}" width="54" height="54" rx="4" fill="#455a64"/>
+        <rect x="173" y="${y0 + 51}" width="44" height="44" rx="3" fill="#546e7a"/>
+        <circle cx="195" cy="${y0 + 73}" r="10" fill="#cfd8dc"/><circle cx="195" cy="${y0 + 73}" r="3" fill="#455a64"/>
+        <rect x="211" y="${y0 + 68}" width="4" height="10" rx="1" fill="#cfd8dc"/>`, 'Stock（金庫）')}
+      ${groupProp('lab', `<rect x="254" y="${y0 + 36}" width="94" height="58" rx="3" fill="#a1887f"/>
+        <rect x="258" y="${y0 + 40}" width="86" height="40" fill="#efe3d3"/>
+        ${labBooks}
+        <rect x="254" y="${y0 + 80}" width="94" height="6" fill="#8d6e63"/>`)}
+      <text x="55" y="${y0 + 114}" text-anchor="middle" font-size="11" font-weight="600" fill="#1a2744">本棚</text>
+      <text x="136" y="${y0 + 114}" text-anchor="middle" font-size="10" fill="#6b7280">ノート</text>
+      <text x="195" y="${y0 + 114}" text-anchor="middle" font-size="10" fill="#6b7280">金庫</text>
+      <text x="301" y="${y0 + 106}" text-anchor="middle" font-size="10" fill="#6b7280">研究室の棚</text>
+    </g>`;
+}
+
+// ---- 入口の段：受付（管理部・案内板）・給湯室（Cook）・休憩コーナー（将棋盤） ----
+
+function lobby(items) {
+    const y0 = LOBBY_TOP, deskTop = y0 + 64, px = 62;
+    const count = items.length;
+    const working = count > 0;
+    const manager = `<g class="person" data-dept="管理部" tabindex="0" role="button" aria-label="管理部（取りまとめ中${count}件）">
+        ${seatedBody(px, deskTop, MANAGER.color, working)}</g>`;
+    const unplaced = (apps || []).filter(id => !APP_PLACE[id]);
+    return `<g class="lobby">
+      <rect x="0" y="${y0}" width="${W}" height="${H - y0}" fill="#e9dcc6"/>
+      <rect x="${px - 17}" y="${deskTop - 40}" width="34" height="34" rx="8" fill="#59606e"/>
+      ${manager}
+      <g class="desk" data-dept="管理部">
+        <rect x="10" y="${deskTop}" width="112" height="12" rx="3" fill="#6d8fa8"/>
+        <rect x="14" y="${deskTop + 12}" width="104" height="30" fill="#557a94"/>
+        <rect x="88" y="${deskTop - 20}" width="30" height="20" rx="3" fill="#fff" stroke="#557a94"/>
+        <text x="103" y="${deskTop - 6}" text-anchor="middle" font-size="12" font-weight="700" fill="${count ? '#c0392b' : '#9aa3b2'}">${count}</text>
+        <text x="66" y="${deskTop + 31}" text-anchor="middle" font-size="10" fill="#fff">受付</text>
+      </g>
+      <g class="prop" data-view="apps" data-group="guide" tabindex="0" role="button" aria-label="案内板（ほかのアプリ）">
+        <rect x="128" y="${y0 + 18}" width="40" height="34" rx="3" fill="#fff" stroke="#1a2744" stroke-width="1.5"/>
+        <text x="148" y="${y0 + 32}" text-anchor="middle" font-size="9" font-weight="700" fill="#1a2744">案内</text>
+        <text x="148" y="${y0 + 45}" text-anchor="middle" font-size="9" fill="#6b7280">${unplaced.length ? `${unplaced.length}件` : '一覧'}</text>
+        <rect x="146" y="${y0 + 52}" width="4" height="40" fill="#1a2744"/>
+        <rect x="136" y="${y0 + 92}" width="24" height="4" rx="2" fill="#1a2744"/>
+      </g>
+      <text x="66" y="${y0 + 120}" text-anchor="middle" font-size="12" font-weight="600" fill="#1a2744">管理部</text>
+      <path d="M0 ${H - 8} h40" stroke="#9aa3b2" stroke-width="4"/>
+      <text x="22" y="${H - 12}" text-anchor="middle" font-size="9" fill="#6b7280">入口</text>
+      ${appProp('cook', `<rect x="180" y="${y0 + 40}" width="76" height="52" rx="2" fill="#cfd8dc"/>
+        <rect x="180" y="${y0 + 36}" width="76" height="6" fill="#90a4ae"/>
+        <path d="M196 ${y0 + 36} q0 -14 12 -14 q12 0 12 14z" fill="#e57373"/>
+        <rect x="205" y="${y0 + 18}" width="6" height="5" rx="2" fill="#37474f"/>
+        <path d="M220 ${y0 + 28} q8 -2 8 -8" stroke="#e57373" stroke-width="3" fill="none"/>
+        <g class="steam"><path d="M232 ${y0 + 18} q-3 -5 0 -9 q3 -4 0 -8" stroke="#b0bec5" stroke-width="1.5" fill="none"/></g>
+        <rect x="236" y="${y0 + 26}" width="10" height="10" rx="2" fill="#fff" stroke="#90a4ae"/>`, 'Cook（給湯室）')}
+      <text x="218" y="${y0 + 108}" text-anchor="middle" font-size="10" fill="#6b7280">給湯室</text>
+      ${groupProp('rest', `<rect x="276" y="${y0 + 54}" width="70" height="10" rx="3" fill="#b08154"/>
+        <rect x="306" y="${y0 + 64}" width="10" height="30" fill="#8d6e63"/>
+        <rect x="286" y="${y0 + 36}" width="50" height="20" fill="#e6c27a" stroke="#8d6e63"/>
+        ${[1, 2, 3].map(n => `<line x1="${286 + n * 12.5}" y1="${y0 + 36}" x2="${286 + n * 12.5}" y2="${y0 + 56}" stroke="#8d6e63" stroke-width=".6"/>`).join('')}
+        <line x1="286" y1="${y0 + 46}" x2="336" y2="${y0 + 46}" stroke="#8d6e63" stroke-width=".6"/>
+        <path d="M298 ${y0 + 44} l3 -6 l3 6z M318 ${y0 + 54} l3 -6 l3 6z" fill="#5d4037"/>`)}
+      <text x="311" y="${y0 + 108}" text-anchor="middle" font-size="10" fill="#6b7280">休憩コーナー</text>
+    </g>`;
 }
 
 function grouped() {
@@ -271,28 +576,39 @@ function grouped() {
 }
 
 function officeSvg(groups) {
-    const H = GRID_TOP + CELL_H * 4;
-    const cells = DEPTS.map((d, i) => deskCell(d, (i % 2) * CELL_W, GRID_TOP + Math.floor(i / 2) * CELL_H, groups.get(d.name))).join('');
     return `<svg class="office" viewBox="0 0 ${W} ${H}" role="img" aria-label="オフィスの作業風景">
       <rect x="0" y="0" width="${W}" height="${H}" fill="#f6efe4"/>
-      <rect x="0" y="${TOP - 10}" width="${W}" height="${CELL_H + 6}" fill="#efe2cf"/>
+      <rect x="0" y="${TOP - 10}" width="${W}" height="${ISLAND_TOP - TOP + 10}" fill="#efe2cf"/>
       ${wall()}
       ${bossCell()}
-      ${deskCell(SECRETARY, CELL_W, TOP, groups.get(SECRETARY.name), true)}
-      ${cells}
-      ${shelfCell(CELL_W, GRID_TOP + CELL_H * 3)}</svg>`;
+      ${secretaryCell(groups.get(SECRETARY.name))}
+      ${island(groups)}
+      ${shelfRow()}
+      ${lobby(groups.get(MANAGER.name))}</svg>`;
 }
 
 // ===== 簡単なMarkdownの表示（天気・やりたいこと用。見出し・太字・箇条書き・表・リンクだけ） =====
 
-function mdInline(s) {
-    return escapeHtml(s)
+// ask=true のとき、「#123 タイトル」を押せる形にする（書類ケースから秘書へ依頼。[OF-ASK]）
+function mdInline(s, ask = false) {
+    const fmt = t => escapeHtml(t)
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/(https?:\/\/[^\s<）)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    if (!ask) return fmt(s);
+    // 「#-123 タイトル」（区切りは「、」か行末）。「（#123）」のように空白の続かない番号は対象外
+    const re = /#(-?\d+)\s+([^、]+)/g;
+    let out = '', last = 0, m;
+    while ((m = re.exec(s))) {
+        out += fmt(s.slice(last, m.index));
+        const title = m[2].trim();
+        out += `<button class="ask-item" data-ask="#${m[1]}" data-title="${escapeHtml(title)}">#${escapeHtml(m[1])} ${fmt(title)}</button>`;
+        last = m.index + m[0].length;
+    }
+    return out + fmt(s.slice(last));
 }
 
-function mdToHtml(text) {
-    const lines = String(text || '').split('\n');
+function mdToHtml(text, ask = false) {
+    const lines = String(text || '').split(/\r?\n/);   // Windowsの改行（\r\n）もそろえる
     const out = [];
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -311,7 +627,7 @@ function mdToHtml(text) {
         if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { out.push(`<h4 class="md-h">${mdInline(m[2])}</h4>`); continue; }
         if ((m = /^(\s*)[-*]\s+(.*)$/.exec(line))) {
             const level = Math.floor(m[1].replace(/\t/g, '  ').length / 2);
-            out.push(`<div class="md-li" style="padding-left:${12 + level * 14}px">${mdInline(m[2])}</div>`);
+            out.push(`<div class="md-li" style="padding-left:${12 + level * 14}px">${mdInline(m[2], ask)}</div>`);
             continue;
         }
         if (!line.trim()) { out.push('<div class="md-gap"></div>'); continue; }
@@ -320,7 +636,7 @@ function mdToHtml(text) {
     return out.join('');
 }
 
-// ===== 掲示板・書類ケース・未決ボックス =====
+// ===== 掲示板・書類ケース・未決ボックス・本棚・アプリの一覧 =====
 
 const notYet = '<p class="sub">PCからまだ届いていません（PCの定期処理が新しくなると、1分ほどで出ます）。</p>';
 
@@ -329,7 +645,21 @@ function renderBoard() {
     const w = portal.天気;
     const weather = w ? `<details class="sec" data-keep="weather" open><summary>今日の天気${w.日付 !== todayYmd() ? `<span class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</span>` : ''}</summary>
         <div class="md">${mdToHtml(w.本文)}</div></details>` : '<p class="sub">天気のファイルがまだありません。</p>';
-    return weather + renderChallenge(portal.チャレンジ);
+    return weather + renderChallenge(portal.チャレンジ) + renderMoney(portal.お金);
+}
+
+// お金の実績（論点13）：配当と達成率を小さく、開くとd02の判定の表を行ごとそのまま
+function renderMoney(money) {
+    if (!money) return '<p class="sub">お金の実績はまだ届いていません。</p>';
+    const div = money.配当;
+    const summary = div ? `配当 ${Number(div.配当総額).toLocaleString('ja-JP')}円（目標の${(div.達成率 * 100).toFixed(1)}%、${escapeHtml(shortDate(div.日付))}）` : '';
+    const t = money.判定;
+    const table = t?.表?.length ? `<p class="sub">${escapeHtml(t.見出し || '判定')}（dreamのd02「現在地」）</p>
+      <div class="md-table"><table><thead><tr>${t.表[0].map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+        <tbody>${t.表.slice(1).map(r => `<tr>${r.map(c => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="sub">d02の判定の表が読めませんでした。</p>';
+    return `<details class="sec" data-keep="money"><summary>お金の実績<span class="sub">　${summary}</span></summary>
+      ${table}
+      ${div?.条件 ? `<p class="sub">配当の集計の条件：${escapeHtml(div.条件)}（stockのスコアの記録の最新）</p>` : ''}</details>`;
 }
 
 function renderChallenge(c) {
@@ -355,15 +685,39 @@ function renderChallenge(c) {
           <div class="chips">${chips}</div>
           ${r.メモ ? `<p class="sub">${escapeHtml(r.メモ)}</p>` : ''}</details>`;
     }).join('');
-    return `<details class="sec" data-keep="challenge" open><summary>チャレンジ<span class="sub">　累計${escapeHtml(c.累計pt || '-')}pt（${escapeHtml(shortDate(c.累計の日付))}まで）</span></summary>
+    const money = moneyShort();
+    return `<details class="sec" data-keep="challenge" open><summary>チャレンジ<span class="sub">　累計${escapeHtml(c.累計pt || '-')}pt（${escapeHtml(shortDate(c.累計の日付))}まで）${money ? `／${escapeHtml(money)}` : ''}</span></summary>
       <p class="sub legend-chips"><span class="chip chip-done">できた</span><span class="chip chip-miss">できなかった</span><span class="chip chip-blank">未記入</span>（対象外は出さない）</p>
       <div class="days">${days}</div></details>`;
+}
+
+// [OF-ASK] 秘書への依頼の一覧（書類ケースの上に出す）
+function renderAskList() {
+    if (!asks) return '';
+    const open = asks.依頼.filter(a => a.状態 !== '済み');
+    if (!open.length) return '';
+    return `<div class="ask-list"><p class="sub">秘書への依頼（まだ立ち上げていないもの ${open.length}件）</p>
+      ${open.map(a => `<div class="ask-row"><span class="badge">${escapeHtml(a.時機)}</span> ${escapeHtml(a.brain)} ${escapeHtml(a.タイトル)}<span class="sub">　${escapeHtml(shortTime(a.受付))}</span></div>`).join('')}</div>`;
 }
 
 function renderCase() {
     if (!portal) return notYet;
     if (!portal.やりたいこと) return '<p class="sub">やりたいことの一覧を作れませんでした（PCのerror.logを確かめてください）。</p>';
-    return `<div class="md md-scroll">${mdToHtml(portal.やりたいこと)}</div>`;
+    return `${askMsg ? `<div class="ask-msg">${escapeHtml(askMsg)}</div>` : ''}
+      ${renderAskList()}
+      <p class="sub">「#番号 件名」を押すと、秘書に依頼できます。</p>
+      <div class="md md-scroll">${mdToHtml(portal.やりたいこと, true)}</div>`;
+}
+
+function renderAsk() {
+    const { brain, title } = selected;
+    return `<p class="ask-q">${escapeHtml(brain)}「${escapeHtml(title)}」を秘書に依頼しますか。</p>
+      <div class="ask-btns">
+        <button class="abtn primary" data-ask-go="すぐ">すぐ</button>
+        <button class="abtn" data-ask-go="あとで">あとで</button>
+        <button class="abtn ghost" data-ask-go="">やめる</button>
+      </div>
+      <p class="sub">すぐ：秘書が案件として立ち上げます／あとで：秘書が次に動くとき（朝の案内・会話の始め）にまとめて拾います。</p>`;
 }
 
 function renderInbox() {
@@ -383,6 +737,37 @@ function renderInbox() {
         </dl></div>`).join('')}</div>`;
 }
 
+// 本棚（論点11）：本はreadingアプリの本棚へのリンク、調べ物は「確認済み」の札がないもの（未読）を並べる
+function renderShelf() {
+    const link = appShown('reading') ? `<a class="app-btn" href="${appUrl('reading')}?m=book">Readingの本棚を開く</a>` : '';
+    if (!portal) return link + notYet;
+    const list = portal.本棚?.調べ物 || [];
+    const rows = list.length ? `<div class="inbox">${list.map(x => `<div class="detail-item">
+        <div class="detail-head"><span class="dot" style="background:${deptColor('情報部')}"></span><strong>${escapeHtml(x.件名)}</strong></div>
+        <dl><dt>状態</dt><dd>${escapeHtml(x.状態)}</dd><dt>ファイル</dt><dd class="path">${escapeHtml(x.ファイル)}</dd></dl></div>`).join('')}</div>`
+        : '<p class="sub">まだ見ていない調べ物はありません。</p>';
+    return `${link}<p class="sub shelf-note">まだ見ていない調べ物（情報部の調査で、「確認済み」の札がないもの ${list.length}件）。中身はReadingの調査の本でも読めます。読んだら情報部に「確認した」と伝えると棚から外れます。</p>${rows}`;
+}
+
+// [OF-APPS] 複数のアプリを開く物・案内板
+function renderApps() {
+    const group = selected.group;
+    let title, ids;
+    if (group === 'guide') {
+        title = '案内板';
+        ids = (apps || []).filter(id => !APP_PLACE[id]);
+    } else {
+        title = APP_GROUPS[group].title;
+        ids = APP_GROUPS[group].ids.filter(appShown);
+    }
+    const btns = ids.map(id => `<a class="app-btn" href="${appUrl(id)}">${escapeHtml(APP_NAMES[id] || id)}</a>`).join('');
+    const note = group === 'guide'
+        ? (ids.length ? '<p class="sub">オフィスに置き場所の決まっていないアプリです。</p>' : '<p class="sub">いまのアプリはどれもオフィスの物から開けます。</p>')
+        : '';
+    return `<h3 class="panel-title">${escapeHtml(title)}</h3>${note}<div class="app-btns">${btns}</div>
+      ${group === 'guide' ? `<p class="sub">アプリの一覧：<a href="../index_my/">index_my</a></p>` : ''}`;
+}
+
 // ===== 表示 =====
 
 function itemDetail(it) {
@@ -397,16 +782,33 @@ function itemDetail(it) {
       </dl></div>`;
 }
 
+// 秘書を押したとき：片付けの確認待ち（論点12）
+function renderCleanup() {
+    const list = status?.片付け待ち || [];
+    if (!list.length) return '';
+    return `<div class="detail-item"><div class="detail-head"><span class="dot" style="background:${SECRETARY.color}"></span>
+        <strong>片付けの確認待ち</strong><span class="badge state-待ち">${list.length}件</span></div>
+      <p class="sub">案件の依頼が全部終わり、会話の片付けをまだご本人に確かめていないもの。秘書に「片付けて」と伝えると進みます。</p>
+      <div class="rows">${list.map(x => `<div class="row static"><span class="row-dept">${escapeHtml(x.案件)}</span><span class="row-title">${escapeHtml(x.件名)}</span><span class="sub">${escapeHtml(shortTime(x.完了))}</span></div>`).join('')}</div></div>`;
+}
+
 function renderDetail(groups) {
-    if (!selected) return '<p class="sub">人物か席を押すと案件の情報が、掲示板・書類ケース・未決ボックスを押すとその中身が出ます。</p>';
+    if (!selected) return '<p class="sub">人物か席を押すと案件の情報が、掲示板・書類ケース・未決ボックス・本棚を押すとその中身が出ます。カレンダー・金庫などの物を押すと、そのアプリが開きます。</p>';
+    if (selected.view === 'apps') return renderApps();
     if (selected.view) {
-        const body = selected.view === 'board' ? renderBoard() : selected.view === 'case' ? renderCase() : renderInbox();
+        const body = { board: renderBoard, case: renderCase, inbox: renderInbox, shelf: renderShelf, ask: renderAsk }[selected.view]();
         return `<h3 class="panel-title">${VIEW_TITLE[selected.view]}</h3>${body}`;
     }
     const list = groups.get(selected.dept) || [];
     const picked = selected.key === null ? list : list.filter(x => x.key === selected.key);
-    if (!picked.length) return `<p class="sub">${escapeHtml(selected.dept)}はいま${selected.dept === '秘書' ? '待機中です（依頼の会話はありません）' : '空いています'}。</p>`;
-    return picked.map(x => itemDetail(x.item)).join('');
+    const cleanup = selected.dept === '秘書' ? renderCleanup() : '';
+    if (!picked.length) {
+        const idle = selected.dept === '秘書' ? '待機中です（依頼の会話はありません）'
+            : selected.dept === '管理部' ? '受付で待機中です（取りまとめ中の案件はありません）' : '空いています';
+        return `${cleanup}<p class="sub">${escapeHtml(selected.dept)}はいま${idle}。</p>`;
+    }
+    const head = selected.dept === '管理部' && selected.key === null ? `<p class="sub">管理部が取りまとめ中の案件（${picked.length}件）</p>` : '';
+    return cleanup + head + picked.map(x => itemDetail(x.item)).join('');
 }
 
 function renderList() {
@@ -422,7 +824,7 @@ function renderList() {
 function render(force = false) {
     if (!status) return;
     // 中身が同じで分も変わっていなければ描き直さない（開いた枠やスクロールが閉じないように）
-    const raw = JSON.stringify([status, portal, offline]);
+    const raw = JSON.stringify([status, portal, offline, apps]);
     const minute = new Date().toISOString().slice(0, 16);
     if (!force && raw === lastRaw && minute === lastMinute) return;
     lastRaw = raw; lastMinute = minute;
@@ -435,13 +837,15 @@ function render(force = false) {
     const age = minutesSince(status.更新);
     const stale = age === null || age > STALE_MIN;
     const waiting = portal?.判断待ち?.length || 0;
+    const unread = portal?.本棚?.調べ物?.length || 0;
     view.innerHTML = `
       ${stale ? `<div class="notice">PCの更新が止まっています（最終：${escapeHtml(shortTime(status.更新))}）。PCが起動しているか確かめてください。</div>` : ''}
       <div class="stage">${officeSvg(groups)}</div>
       <div class="portal-btns">
         <button class="pbtn" data-view="board">掲示板</button>
         <button class="pbtn" data-view="case">書類ケース</button>
-        <button class="pbtn" data-view="inbox">未決ボックス${waiting ? `<span class="count">${waiting}</span>` : ''}</button>
+        <button class="pbtn" data-view="inbox">未決${waiting ? `<span class="count">${waiting}</span>` : ''}</button>
+        <button class="pbtn" data-view="shelf">本棚${unread ? `<span class="count count-shelf">${unread}</span>` : ''}</button>
       </div>
       <p class="sub legend">更新：${escapeHtml(shortTime(status.更新))}${offline ? '（前回の内容）' : ''}　座って手が動く＝作業中／横で立つ＝順番待ち／「?」＝保留</p>
       <div class="panel" id="detail">${renderDetail(groups)}</div>
@@ -456,7 +860,11 @@ function render(force = false) {
         if (scroll) document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
     const pick = (dept, key) => { selected = { dept, key }; showDetail(false); };
-    const open = (v, scroll) => { selected = { view: v }; showDetail(scroll); };
+    const open = (v, scroll, extra = {}) => {
+        selected = { view: v, ...extra };
+        if (v === 'case') { askMsg = ''; refreshAsks(); }
+        showDetail(scroll);
+    };
     view.querySelectorAll('.pbtn').forEach(b => b.classList.toggle('active', selected?.view === b.dataset.view));
 
     const activate = (el, handler) => {
@@ -467,14 +875,81 @@ function render(force = false) {
         e.stopPropagation();
         pick(el.dataset.dept, el.dataset.key === undefined ? null : Number(el.dataset.key));
     }));
-    view.querySelectorAll('.boss, .prop').forEach(el => activate(el, (e) => { e.stopPropagation(); open(el.dataset.view, true); }));
+    view.querySelectorAll('.boss, .prop[data-view]').forEach(el => activate(el, (e) => {
+        e.stopPropagation(); open(el.dataset.view, true, el.dataset.group ? { group: el.dataset.group } : {});
+    }));
+    view.querySelectorAll('.app-prop').forEach(el => activate(el, (e) => { e.stopPropagation(); location.href = appUrl(el.dataset.app); }));
     view.querySelectorAll('.pbtn').forEach(el => el.addEventListener('click', () => open(el.dataset.view, false)));
     view.querySelectorAll('.desk').forEach(el => el.addEventListener('click', () => pick(el.dataset.dept, null)));
-    view.querySelectorAll('.row').forEach(el => el.addEventListener('click', () => {
+    view.querySelectorAll('.row[data-key]').forEach(el => el.addEventListener('click', () => {
         const k = Number(el.dataset.key); pick(status.依頼[k].部署, k);
         document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }));
 }
+
+// ===== [OF-ASK] 秘書への依頼（office/依頼.json に1件書く。PCの処理・秘書が拾う） =====
+
+async function refreshAsks() {
+    const token = getToken();
+    if (!token || offline) return;
+    try {
+        await loadAsks(token);
+        if (selected?.view === 'case') render(true);
+    } catch (error) {
+        console.warn('依頼.json を読めませんでした', error);
+    }
+}
+
+function askId() {
+    return `${nowIso().replace(/[-:]/g, '')}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+async function sendAsk(brain, title, timing) {
+    const token = getToken();
+    if (!token) { alert('トークンを入力してください'); return false; }
+    const keepFrom = Date.now() - ASK_KEEP_DAYS * 86400000;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            await loadAsks(token);   // 書く直前に読み直す（秘書が済みにした分を消さないため）
+            const list = asks.依頼.filter(a => a.状態 !== '済み' || Date.parse(a.済み || a.受付) >= keepFrom);
+            if (list.some(a => a.brain === brain && a.状態 !== '済み')) { askMsg = `${brain}はもう依頼済みです（秘書がまだ立ち上げていません）。`; return true; }
+            const item = { id: askId(), brain, タイトル: title, 時機: timing, 受付: nowIso(), 状態: '未処理', 済み: '' };
+            const doc = { 依頼: [...list, item] };
+            asksSha = await putFile(token, OWNER, REPO, ASK_PATH, JSON.stringify(doc, null, 1) + '\n', asksSha, `office: 秘書への依頼 ${brain}（${timing}）`);
+            asks = doc;
+            askMsg = timing === 'すぐ'
+                ? `${brain}を秘書に依頼しました（すぐ）。秘書が立ち上げると、オフィスの席に人が出ます。`
+                : `${brain}を秘書に依頼しました（あとで）。秘書が次に動くとき（朝の案内・会話の始め）に拾います。`;
+            return true;
+        } catch (error) {
+            if (attempt === 0 && (error.status === 409 || error.status === 422)) continue;   // 同時に書き換わった：読み直して1回だけやり直す
+            console.error(error);
+            alert(`依頼を書けませんでした（${error.message}）。トークンに「${OWNER}/${REPO}」への書き込みの権限があるか確かめてください。`);
+            return false;
+        }
+    }
+    return false;
+}
+
+// 書類ケースの「#番号」と、確認の「すぐ／あとで／やめる」は、描き直しても効くように view で受ける
+view.addEventListener('click', async (e) => {
+    const item = e.target.closest('[data-ask]');
+    if (item) {
+        selected = { view: 'ask', brain: item.dataset.ask, title: item.dataset.title };
+        render(true);
+        document.getElementById('detail')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return;
+    }
+    const go = e.target.closest('[data-ask-go]');
+    if (!go || selected?.view !== 'ask') return;
+    const timing = go.dataset.askGo;
+    if (!timing) { selected = { view: 'case' }; askMsg = ''; render(true); return; }
+    view.querySelectorAll('[data-ask-go]').forEach(b => { b.disabled = true; });
+    const { brain, title } = selected;
+    const ok = await sendAsk(brain, title, timing);
+    selected = ok ? { view: 'case' } : selected;
+    render(true);
+});
 
 // ===== 上のバー =====
 
