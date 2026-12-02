@@ -114,7 +114,12 @@ details.sec > summary { cursor:pointer; font-size:13px; font-weight:600; color:v
 .steam { animation: float 1.8s ease-in-out infinite alternate; opacity:.8; }
 .birds { animation: fly 6s linear infinite alternate; }
 @keyframes fly { from { transform: translateX(0); } to { transform: translateX(14px); } }
-@media (prefers-reduced-motion: reduce) { .nod, .twinkle, .steam, .birds { animation: none; } }
+/* 窓の天気（brain #-270）：雨は斜めに、雪はゆっくり落とす */
+.rain { animation: rainfall .7s linear infinite; }
+@keyframes rainfall { from { transform: translate(0, -6px); } to { transform: translate(-2px, 6px); } }
+.snow { animation: snowfall 3s ease-in-out infinite alternate; }
+@keyframes snowfall { from { transform: translate(0, -3px); } to { transform: translate(2px, 4px); } }
+@media (prefers-reduced-motion: reduce) { .nod, .twinkle, .steam, .birds, .rain, .snow { animation: none; } }
 
 .pbtn .count-shelf { background:#6a1b9a; }
 .row.static { cursor:default; }
