@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>将棋検討</title>
 <!-- 「?v=N」はキャッシュバスティング用。JS・CSSを直したら、js/app.js冒頭の手順に従い、ここも含めて同じ新しい値にそろえる -->
-<link rel="stylesheet" href="css/style.css?v=2">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
 <div class="app-shell">
@@ -17,6 +17,7 @@
     </div>
     <div class="top-bar-group">
       <input type="password" id="token-input" placeholder="GitHub Personal Access Token">
+      <input type="password" id="pass-input" placeholder="パスフレーズ（readingの本と同じ。初回だけ）" title="ノートは暗号化して置いています。端末ごとに初回だけ入れてください">
     </div>
     <span id="network-status" class="js-network-status"></span>
     <div class="top-bar-group">
@@ -113,6 +114,6 @@
   </div>
 </div>
 
-<script type="module" src="js/app.js?v=2"></script>
+<script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

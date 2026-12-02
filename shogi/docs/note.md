@@ -1,8 +1,8 @@
-# [SG-NOTE] 研究ノート／[SG-SYNC] 保存と読込
+# [SG-NOTE] 研究ノート／[SG-SYNC] 保存と読込／[SG-CRYPT] ノートの暗号化
 
 ## データの形（`app_data/shogi/`）
 - `index.json`：`{ "notes": [ { "id", "name", "updated" } ] }`（ノートの一覧）
-- `notes/<id>.json`：1ノート＝1ファイル
+- `notes/<id>.enc`：1ノート＝1ファイル。中身（下のJSON）を暗号化してある（`[SG-CRYPT]`、下の節）
   ```
   { id, name, created, updated, start, root, next,
     nodes: { <id>: { move, children, comment, eval } } }
@@ -10,7 +10,15 @@
   - `start`：開始局面のSFEN（平手は`startpos`）。`move`：USI形式（根はnull）
   - `children`：先頭が本筋、2番目以降が変化。`next`：次に使うノード番号
   - `eval`：第3段でPCの解析結果を書く欄（今は空）
+- `keycheck.json`：鍵の照合用（book_dataの`keycheck.json`の写し）
 - 研究ノートは戦法ごとに1冊（2026-12-01、ご本人）
+
+## [SG-CRYPT] ノートの暗号化（2026-12-02、brain #-261）
+- 本の解説（原文）を入れたノートがGitHubに平文で残らないよう、全部のノートを暗号化して置く（ご本人決定：本のノートだけでなく全部。作りを1通りにするため）。一覧`index.json`は名前と日時だけなので平文
+- 形式・パスフレーズはreadingの本（book_data）と同じ（`js/modules/crypto.js`はreadingの複製。AAD＝`shogi/notes/<id>.enc`）。`keycheck.json`はbook_dataのものの写しで、同じsaltなので同じ鍵になる。**book_dataのパスフレーズを変えたら、こちらも全部のノートを暗号化し直し、keycheck.jsonを写し直す**
+- 端末：初回は上のバーの「パスフレーズ」欄に入れて読込を押す。鍵は`shogi_key`に覚え、欄は隠れる。端末の写し（localStorage）は平文のまま
+- 編集部の追加・差し替え：`~/.claude/scripts/book/shogi_note_add.mjs`・`shogi_note_replace.mjs`（どちらも`shogi_note_crypto.mjs`で暗号化。鍵は`C:/Users/fuji1/.book_data.env`）。中身を見るときは`shogi_note_crypto.mjs`の`readNote`
+- 平文だったころの`notes/*.json`は、app_dataの履歴から消した（2026-12-02）
 
 ## 木の操作（`js/modules/tree.js`）
 - 盤で指すと、その手が既にあれば進み、無ければ変化として末尾に足す（`addMove`）

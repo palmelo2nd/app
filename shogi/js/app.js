@@ -1,20 +1,23 @@
 // shogi（将棋検討）の画面。2026-12-01、brain #-229。資料：shogi/CLAUDE.md の機能の索引
 // キャッシュバスティング：JS・CSSを直したら、下のimportの「?v=N」と index.html の <link>・<script> を同じ新しい値にそろえる
-// 現在のバージョン: 2
-import * as S from './modules/shogi.js?v=2';
-import * as T from './modules/tree.js?v=2';
-import { parseKif, toKif } from './modules/kif.js?v=2';
-import { createEngine } from './modules/engine.js?v=2';
-import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=2';
-import * as store from './modules/storage.js?v=2';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
+// 現在のバージョン: 3
+import * as S from './modules/shogi.js?v=3';
+import * as T from './modules/tree.js?v=3';
+import { parseKif, toKif } from './modules/kif.js?v=3';
+import { createEngine } from './modules/engine.js?v=3';
+import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=3';
+import * as store from './modules/storage.js?v=3';
+import * as C from './modules/crypto.js?v=3';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=3';
 
 const VERSION = new URL(import.meta.url).searchParams.get('v');
 const OWNER = 'palmelo2nd';
 const REPO = 'app_data';
 const DIR = 'shogi';
 const INDEX_PATH = `${DIR}/index.json`;
-const notePath = (id) => `${DIR}/notes/${id}.json`;
+// ノートは暗号化して置く（本の原文を平文でGitHubに残さないため。2026-12-02、brain #-261）。一覧は名前と日時だけなので平文
+const notePath = (id) => `${DIR}/notes/${id}.enc`;
+const KEYCHECK_PATH = `${DIR}/keycheck.json`;
 // エンジンのファイルには ?v= を付けない（付けると版を上げるたびに端末から消える）。エンジンを入れ替えるときはファイル名を変える
 const ENGINE_SRC = './engine/yaneuraou.k-p.js';
 const ENGINE_FILES = [ENGINE_SRC, './engine/yaneuraou.k-p.wasm', './engine/yaneuraou.k-p.worker.js'];
@@ -465,16 +468,20 @@ async function selectNote(id, nodeId = null) {
     }
     if (!cached) { showNoNote(`「${name}」を読み込み中…`); setStatus(`「${name}」を読み込み中…`); }
     try {
-        const remote = await fetchFile(token, OWNER, REPO, notePath(id));
+        const remote = await fetchNote(token, id);
         if (state.wantId !== id) return;
         if (!remote) { if (!cached) setStatus('このノートはGitHubにありません', true); return; }
-        const note = JSON.parse(remote.content);
+        const { note } = remote;
         store.saveNote(id, { note, sha: remote.sha, dirty: false });
         if (state.note?.id === id) reopenAtSameMoves(note, remote.sha);  // 他の端末の版ではノードidが違いうる
         else openNote(note, remote.sha, nodeId);
         if (!cached) setStatus(`「${note.name}」を開きました（${T.moveCount(note)}手）`);
     } catch (error) {
-        if (!cached && state.wantId === id) setStatus(`ノートを読み込めませんでした：${error.message}`, true);
+        if (!cached && state.wantId === id) {
+            const message = `ノートを読み込めませんでした：${error.message}`;
+            showNoNote(message);
+            setStatus(message, true);
+        }
     }
 }
 
@@ -492,6 +499,40 @@ function getToken() {
     const typed = $('token-input').value.trim();
     if (typed) { store.saveToken(typed); return typed; }
     return store.loadToken();
+}
+
+// 暗号化の鍵。端末に無ければ、入力欄のパスフレーズとkeycheck.jsonから作って覚える
+let cryptoKey = null;
+async function getKey(token) {
+    if (cryptoKey) return cryptoKey;
+    let b64 = store.loadKey();
+    if (!b64) {
+        const pass = $('pass-input').value;
+        if (!pass) throw new Error('パスフレーズ（readingの本と同じもの）を入れてください');
+        const kc = await fetchFile(token, OWNER, REPO, KEYCHECK_PATH);
+        if (!kc) throw new Error('keycheck.jsonがGitHubにありません');
+        b64 = await C.deriveKeyBase64(pass, JSON.parse(kc.content));
+        store.saveKey(b64);
+        $('pass-input').value = '';
+        updateKeyInput();
+    }
+    cryptoKey = await C.importKey(b64);
+    return cryptoKey;
+}
+
+function updateKeyInput() { $('pass-input').hidden = !!store.loadKey(); }
+
+// (4) アウトプット: { note, sha }。GitHubに無ければ null
+async function fetchNote(token, id) {
+    const remote = await fetchFile(token, OWNER, REPO, notePath(id));
+    if (!remote) return null;
+    const text = await C.decryptToText(await getKey(token), remote.content, notePath(id));
+    return { note: JSON.parse(text), sha: remote.sha };
+}
+
+async function saveNoteFile(token, note, sha, message) {
+    const content = await C.encryptText(await getKey(token), JSON.stringify(note, null, 1), notePath(note.id));
+    return saveFile(token, OWNER, REPO, notePath(note.id), content, sha, message);
 }
 
 // fn が文字列を返したら、それを状態の行に出す。返さなければ未送信の件数を出す
@@ -580,19 +621,18 @@ async function onSave() {
             for (const e of state.index.list) {
                 const c = store.loadNote(e.id);
                 if (!c?.dirty) continue;
-                const content = JSON.stringify(c.note, null, 1);
                 let sha = c.sha;
                 try {
-                    ({ newSha: sha } = await saveFile(token, OWNER, REPO, notePath(e.id), content, c.sha, `shogi: ノート「${c.note.name}」を更新`));
+                    ({ newSha: sha } = await saveNoteFile(token, c.note, c.sha, `shogi: ノート「${c.note.name}」を更新`));
                 } catch (error) {
                     if (error.status !== 409 && error.status !== 422) throw error;
                     // 他の端末で先に変わっていた：両方の手をまとめて送る
-                    const remote = await fetchFile(token, OWNER, REPO, notePath(e.id));
-                    const merged = remote ? T.mergeNotes(JSON.parse(remote.content), c.note) : c.note;
+                    const remote = await fetchNote(token, e.id);
+                    const merged = remote ? T.mergeNotes(remote.note, c.note) : c.note;
                     if (!merged) throw new Error(`ノート「${c.note.name}」は他の端末で開始局面が変わっていて、まとめられません`);
                     merged.updated = now();
                     c.note = merged;
-                    ({ newSha: sha } = await saveFile(token, OWNER, REPO, notePath(e.id), JSON.stringify(merged, null, 1), remote?.sha || null, `shogi: ノート「${merged.name}」を更新（他の端末の変更とまとめた）`));
+                    ({ newSha: sha } = await saveNoteFile(token, merged, remote?.sha || null, `shogi: ノート「${merged.name}」を更新（他の端末の変更とまとめた）`));
                     mergedNames.push(merged.name);
                     if (state.note?.id === e.id) reopenAtSameMoves(merged, sha);
                 }
@@ -814,6 +854,7 @@ function boot() {
     updateNetwork();
     const token = store.loadToken();
     if (token) $('token-input').value = token;
+    updateKeyInput();
     const view = store.loadView();
     state.flipped = !!view.flipped;
     const cached = view.noteId && store.loadNote(view.noteId);
