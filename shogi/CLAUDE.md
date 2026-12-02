@@ -12,6 +12,7 @@
 | `[SG-BOARD]` | 局面・合法手・指し手の表記・盤の操作 | `docs/board.md` | `js/modules/shogi.js`・`js/app.js` |
 | `[SG-NOTE]` | 研究ノート（分岐の木・メモ） | `docs/note.md` | `js/modules/tree.js`・`js/app.js` |
 | `[SG-SYNC]` | 端末への保存・GitHubとの保存と読込・ぶつかったときのまとめ | `docs/note.md` | `js/modules/storage.js`・`js/modules/github.js`・`js/app.js` |
+| `[SG-CRYPT]` | ノートの暗号化（readingの本と同じパスフレーズ） | `docs/note.md` | `js/modules/crypto.js`・`js/app.js` |
 | `[SG-KIF]` | KIFの読み書き | `docs/kif.md` | `js/modules/kif.js` |
 | `[SG-ENGINE]` | 評価値（やねうら王のブラウザ版）・見出しの補い | `docs/engine.md` | `js/modules/engine.js`・`sw.js`・`js/modules/shell.js`・`engine/` |
 | `[SG-OFFLINE]` | 圏外対策 | `docs/engine.md` | `sw.js`・`js/modules/shell.js` |
