@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=10';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache } from './modules/storage.js?v=10';
+import { fetchFile, putFile } from './modules/github.js?v=11';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=11';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -71,6 +71,8 @@ let offline = false;
 let selected = null;    // { dept, key } 押した人物（key=null は席の全員）／{ view: 'board'|'case'|'inbox'|'shelf'|'apps'|'ask', ... }
 let lastRaw = '';       // 前回描いたデータ（変わらなければ描き直さない）
 let lastMinute = '';
+let textMode = loadTextMode();   // テキスト表示（既定ON。brain #-296）
+let lastMode = null;             // 前回描いたときの表示（切り替えたら開いた枠を引き継がない）
 
 const view = document.getElementById('office-view');
 
@@ -653,15 +655,21 @@ function todayNotices() {
     return n && n.日付 === todayYmd() ? (n.一覧 || []) : [];
 }
 
+// 通知の中身（テキスト表示でも使う）。今日の分が無ければ一言
+function noticeBody() {
+    const n = portal?.今日の通知;
+    if (!n || n.日付 !== todayYmd()) return '<p class="sub">今日の通知はまだ作られていません（PCの定期処理が動くと出ます）。</p>';
+    const list = n.一覧 || [];
+    return list.length
+        ? `<ul class="notice">${list.map(x => `<li><span class="notice-kind">${escapeHtml(x.種類)}</span>${escapeHtml(x.本文)}</li>`).join('')}</ul>`
+        : '<p class="sub">今日の通知はございません。</p>';
+}
+
 function renderNotice() {
     const n = portal?.今日の通知;
     if (!n) return '';
-    if (n.日付 !== todayYmd()) return '<p class="sub">今日の通知はまだ作られていません（PCの定期処理が動くと出ます）。</p>';
-    const list = n.一覧 || [];
-    const body = list.length
-        ? `<ul class="notice">${list.map(x => `<li><span class="notice-kind">${escapeHtml(x.種類)}</span>${escapeHtml(x.本文)}</li>`).join('')}</ul>`
-        : '<p class="sub">今日の通知はございません。</p>';
-    return `<details class="sec" data-keep="notice" open><summary>今日の通知<span class="sub">　${list.length}件</span></summary>${body}</details>`;
+    if (n.日付 !== todayYmd()) return noticeBody();
+    return `<details class="sec" data-keep="notice" open><summary>今日の通知<span class="sub">　${todayNotices().length}件</span></summary>${noticeBody()}</details>`;
 }
 
 // 窓を押すと今日の天気（掲示板と同じ中身）だけを出す（brain #-270）
@@ -823,6 +831,106 @@ function renderApps() {
       ${group === 'guide' ? `<p class="sub">アプリの一覧：<a href="../index_my/">index_my</a></p>` : ''}`;
 }
 
+// ===== [OF-TEXT] テキスト表示（2026-12-03、brain #-296。lab「officeのテキスト化」） =====
+// 上部のトグルがONのとき（既定）、絵を出さず、status.json・portal.jsonの情報を箇条書きで出す。
+// 並び：更新時刻→今日の通知（開）→いまの依頼（開）→判断待ち（開）→やりたいこと→天気→チャレンジ・お金→本棚の調べ物→アプリの一覧（以上は閉）。
+// 操作は絵と同じ：やりたいことから秘書へ依頼（すぐ／あとで）、アプリはリンク
+
+function textSec(key, title, count, body, open = false) {
+    const n = count === null ? '' : `<span class="sub">　${count}件</span>`;
+    return `<details class="panel tsec" data-keep="t-${key}"${open ? ' open' : ''}><summary>${title}${n}</summary><div class="tsec-body">${body}</div></details>`;
+}
+
+function textItemLine(it) {
+    const state = STATE_LABEL[it.状態]?.replace(/（.*）/, '') || it.状態;
+    const brain = it.brain && it.brain !== it.案件 ? `（依頼 ${escapeHtml(it.brain)}）` : '';
+    return `<li><strong>${escapeHtml(it.案件)}</strong> ${escapeHtml(it.件名)}${brain}：<span class="badge state-${escapeHtml(it.状態)}">${escapeHtml(state)}</span>
+      <span class="sub">　${escapeHtml(it.依頼元 || '')}${it.依頼元 ? 'から・' : ''}${escapeHtml(shortTime(it.受付))}</span></li>`;
+}
+
+function textRequests(groups) {
+    const total = (status?.依頼 || []).length;
+    const cleanup = status?.片付け待ち || [];
+    const depts = ALL_DEPTS.map(d => d.name);
+    [...groups.keys()].forEach(name => { if (!depts.includes(name)) depts.push(name); });   // 表にない部署も文字では出す
+    const blocks = depts.map(name => {
+        const list = groups.get(name) || [];
+        if (!list.length) return '';
+        const label = name === '管理部' ? '管理部（取りまとめ）' : name;
+        return `<div class="tdept"><div class="tdept-head"><span class="dot" style="background:${deptColor(name)}"></span>${escapeHtml(label)}<span class="sub">（${list.length}）</span></div>
+          <ul class="tlist">${list.map(x => textItemLine(x.item)).join('')}</ul></div>`;
+    }).join('');
+    const idle = ALL_DEPTS.map(d => d.name).filter(name => !(groups.get(name) || []).length);
+    const clean = cleanup.length ? `<div class="tdept"><div class="tdept-head"><span class="dot" style="background:${SECRETARY.color}"></span>片付けの確認待ち<span class="sub">（${cleanup.length}）</span></div>
+        <ul class="tlist">${cleanup.map(x => `<li><strong>${escapeHtml(x.案件)}</strong> ${escapeHtml(x.件名)}<span class="sub">　完了 ${escapeHtml(shortTime(x.完了))}</span></li>`).join('')}</ul>
+        <p class="sub">秘書に「片付けて」と伝えると進みます。</p></div>` : '';
+    const body = (total ? blocks : '<p class="sub">いまの依頼はありません。</p>') + clean
+        + (idle.length ? `<p class="sub">空き・待機中：${idle.map(escapeHtml).join('、')}</p>` : '');
+    return textSec('requests', 'いまの依頼', total, body, true);
+}
+
+function textInbox() {
+    const list = portal?.判断待ち;
+    if (!portal) return textSec('inbox', '判断待ち', null, notYet, true);
+    const body = list?.length ? `<ul class="tlist">${list.map(x => `<li><span class="dot" style="background:${deptColor(x.部署)}"></span>
+        <strong>${escapeHtml(x.案件 || '-')}</strong> ${escapeHtml(x.件名)}<span class="sub">（${escapeHtml(x.部署)}・${x.種類 === '保留' ? '保留' : 'work'}）</span>
+        <div class="sub">待ち：${escapeHtml(String(x.待ち || '').replace(/^待ち[：:]\s*/, ''))}${x.更新 ? `　更新 ${escapeHtml(shortDate(x.更新))}` : ''}</div>
+        ${x.ファイル ? `<div class="path">${escapeHtml(x.ファイル)}</div>` : ''}</li>`).join('')}</ul>`
+        : '<p class="sub">判断待ちの書類はありません。</p>';
+    return textSec('inbox', '判断待ち', list?.length || 0, body, true);
+}
+
+function textYaritai() {
+    const ask = selected?.view === 'ask' ? `<div class="task-box" id="detail">${renderAsk()}</div>` : '';
+    return textSec('yaritai', 'やりたいこと', null, ask + renderCase());
+}
+
+function textWeather() {
+    if (!portal) return textSec('weather', '天気', null, notYet);
+    const kind = currentWeather();
+    const title = `天気${kind ? `<span class="sub">　いま：${WEATHER_NAME[kind]}</span>` : ''}`;
+    const w = portal.天気;
+    const body = w ? `${w.日付 !== todayYmd() ? `<p class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</p>` : ''}<div class="md">${mdToHtml(w.本文)}</div>`
+        : '<p class="sub">天気のファイルがまだありません。</p>';
+    return textSec('weather', title, null, body);
+}
+
+function textChallenge() {
+    if (!portal) return textSec('challenge', 'チャレンジ・お金', null, notYet);
+    const c = portal.チャレンジ;
+    const money = moneyShort();
+    const head = [c?.累計pt ? `累計${escapeHtml(c.累計pt)}pt` : '', escapeHtml(money)].filter(Boolean).join('／');
+    return textSec('challenge', `チャレンジ・お金${head ? `<span class="sub">　${head}</span>` : ''}`, null, renderChallenge(c) + renderMoney(portal.お金));
+}
+
+function textShelf() {
+    const n = portal?.本棚?.調べ物?.length || 0;
+    return textSec('shelf', '本棚の調べ物', portal ? n : null, renderShelf());
+}
+
+function textApps() {
+    const ids = (apps || Object.keys(APP_NAMES)).filter(id => id !== 'office');
+    const body = `<div class="app-btns">${ids.map(id => `<a class="app-btn" href="${appUrl(id)}">${escapeHtml(APP_NAMES[id] || id)}</a>`).join('')}</div>
+      <p class="sub">アプリの一覧：<a href="../index_my/">index_my</a></p>`;
+    return textSec('apps', 'アプリの一覧', ids.length, body);
+}
+
+function renderText(groups, stale) {
+    const fresh = portal?.今日の通知?.日付 === todayYmd();
+    const notice = textSec('notice', '今日の通知', fresh ? todayNotices().length : null, portal ? noticeBody() : notYet, true);
+    return `
+      ${stale ? `<div class="notice">PCの更新が止まっています（最終：${escapeHtml(shortTime(status.更新))}）。PCが起動しているか確かめてください。</div>` : ''}
+      <p class="sub legend">更新：${escapeHtml(shortTime(status.更新))}${offline ? '（前回の内容）' : ''}</p>
+      ${notice}
+      ${textRequests(groups)}
+      ${textInbox()}
+      ${textYaritai()}
+      ${textWeather()}
+      ${textChallenge()}
+      ${textShelf()}
+      ${textApps()}`;
+}
+
 // ===== 表示 =====
 
 function itemDetail(it) {
@@ -879,18 +987,30 @@ function renderList() {
 function render(force = false) {
     if (!status) return;
     // 中身が同じで分も変わっていなければ描き直さない（開いた枠やスクロールが閉じないように）
-    const raw = JSON.stringify([status, portal, offline, apps]);
+    const raw = JSON.stringify([status, portal, offline, apps, textMode]);
     const minute = new Date().toISOString().slice(0, 16);
     if (!force && raw === lastRaw && minute === lastMinute) return;
     lastRaw = raw; lastMinute = minute;
 
-    // 開いている枠（data-keep）とスクロールを覚えておき、描き直したあと戻す
-    const openState = new Map([...view.querySelectorAll('details[data-keep]')].map(d => [d.dataset.keep, d.open]));
-    const scrolls = [...view.querySelectorAll('.md-scroll, .rows, .md-table, .inbox')].map(el => el.scrollTop);
+    // 開いている枠（data-keep）とスクロールを覚えておき、描き直したあと戻す（表示を切り替えたときは引き継がない）
+    const sameMode = lastMode === textMode;
+    lastMode = textMode;
+    const openState = new Map(sameMode ? [...view.querySelectorAll('details[data-keep]')].map(d => [d.dataset.keep, d.open]) : []);
+    const scrolls = sameMode ? [...view.querySelectorAll('.md-scroll, .rows, .md-table, .inbox')].map(el => el.scrollTop) : [];
 
     const groups = grouped();
     const age = minutesSince(status.更新);
     const stale = age === null || age > STALE_MIN;
+    if (textMode) {
+        view.innerHTML = renderText(groups, stale);
+        view.querySelectorAll('details[data-keep]').forEach(d => { if (openState.has(d.dataset.keep)) d.open = openState.get(d.dataset.keep); });
+        view.querySelectorAll('.md-scroll, .rows, .md-table, .inbox').forEach((el, n) => { if (scrolls[n]) el.scrollTop = scrolls[n]; });
+        // やりたいことを開いたら、秘書への依頼の一覧（依頼.json）を読み直す（押したときだけ。描き直しで開いたときは読まない）
+        view.querySelector('details[data-keep="t-yaritai"] > summary')?.addEventListener('click', (e) => {
+            if (!e.currentTarget.parentElement.open) { askMsg = ''; refreshAsks(); }
+        });
+        return;
+    }
     const waiting = portal?.判断待ち?.length || 0;
     const unread = portal?.本棚?.調べ物?.length || 0;
     view.innerHTML = `
@@ -949,7 +1069,7 @@ async function refreshAsks() {
     if (!token || offline) return;
     try {
         await loadAsks(token);
-        if (selected?.view === 'case') render(true);
+        if (selected?.view === 'case' || textMode) render(true);
     } catch (error) {
         console.warn('依頼.json を読めませんでした', error);
     }
@@ -1044,6 +1164,16 @@ document.querySelectorAll('.js-cache-reset-btn').forEach(btn => btn.addEventList
 // ===== 初期化と10秒ごとの読み直し =====
 
 document.addEventListener('DOMContentLoaded', () => {
+    // [OF-TEXT] テキスト表示のトグル（端末ごとに覚える。既定ON）
+    const toggle = document.getElementById('text-mode-toggle');
+    if (toggle) {
+        toggle.checked = textMode;
+        toggle.addEventListener('change', () => {
+            textMode = toggle.checked;
+            saveTextMode(textMode);
+            render(true);
+        });
+    }
     const saved = loadToken();
     if (saved) {
         document.querySelector('.js-token-input').value = saved;
