@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>オフィス</title>
 <!-- ?v=Nはキャッシュバスティング用。変更時はcss・js/app.jsとその中のimportも含めて全箇所を同じ新しい値にする -->
-<link rel="stylesheet" href="css/style.css?v=10">
+<link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
 <div class="app-shell">
@@ -25,12 +25,16 @@
     </div>
   </div>
 
-  <h1 class="page-title">オフィス</h1>
+  <div class="title-row">
+    <h1 class="page-title">オフィス</h1>
+    <!-- テキスト表示のON/OFF（既定ON、端末ごとに覚える。brain #-296） -->
+    <label class="mode-toggle"><input type="checkbox" id="text-mode-toggle"> テキスト</label>
+  </div>
 
   <main id="office-view"></main>
 
 </div>
 
-<script type="module" src="js/app.js?v=10"></script>
+<script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

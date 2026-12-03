@@ -15,6 +15,7 @@
 | `[OF-NOTICE]` | 掲示板の今日の通知（定期の要実施・gitの点検・曜日の定例・d02・情報収集）とチャレンジの設定数 | `README.md`の「今日の通知」 | `tools/office_status.py`の`build_notice`・`challenge_count`・`js/app.js`の`renderNotice` |
 | `[OF-APPS]` | オフィスの物から各アプリを開く（物との対応・案内板） | `README.md`の「アプリを開く物」 | `js/app.js`の`APP_PLACE`・`appProp` |
 | `[OF-ASK]` | 書類ケースのやりたいことから秘書へ依頼（依頼.json） | `README.md`の「秘書への依頼」 | `js/app.js`の`sendAsk`・`renderOpenSecretary`・`tools/office_status.py`の`build_secretary`・`js/modules/github.js`の`putFile` |
+| `[OF-TEXT]` | テキスト表示（上部のトグル、既定ON。絵の代わりに箇条書き） | `README.md`の「テキスト表示」 | `js/app.js`の`renderText`・`textSec`ほか`text`で始まる関数・`js/modules/storage.js`の`loadTextMode` |
 
 ---
 

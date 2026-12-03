@@ -32,3 +32,8 @@ export function loadAppsCache() {
     try { const ids = JSON.parse(safeGet(APPS_CACHE_KEY)); return Array.isArray(ids) ? ids : null; } catch (_) { return null; }
 }
 export function saveAppsCache(ids) { safeSet(APPS_CACHE_KEY, JSON.stringify(ids)); }
+
+// テキスト表示のON/OFF（2026-12-03、brain #-296）。端末ごとに覚える。既定はON（保存が無ければON）
+const TEXT_MODE_KEY = 'office_text_mode';
+export function loadTextMode() { return safeGet(TEXT_MODE_KEY) !== '0'; }
+export function saveTextMode(on) { safeSet(TEXT_MODE_KEY, on ? '1' : '0'); }

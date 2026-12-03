@@ -148,3 +148,16 @@ details.sec > summary { cursor:pointer; font-size:13px; font-weight:600; color:v
 .notice li { padding:4px 0; border-bottom:1px solid var(--border); font-size:14px; line-height:1.5; }
 .notice li:last-child { border-bottom:none; }
 .notice-kind { display:inline-block; min-width:3.5em; margin-right:6px; padding:0 4px; border-radius:4px; background:#fdecea; color:#c0392b; font-size:11px; text-align:center; }
+/* [OF-TEXT] テキスト表示（2026-12-03、brain #-296） */
+.title-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.title-row .page-title { margin-bottom:0; }
+.mode-toggle { display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:var(--navy); padding:6px 12px; background:#fff; border:1px solid var(--border); border-radius:999px; cursor:pointer; user-select:none; }
+.mode-toggle input { width:16px; height:16px; accent-color:var(--accent); }
+details.tsec > summary { cursor:pointer; font-size:15px; font-weight:600; color:var(--navy); }
+.tsec-body { margin-top:8px; }
+.tdept + .tdept { margin-top:10px; }
+.tdept-head { display:flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:var(--navy); }
+.tlist { margin:4px 0 0 20px; padding:0; font-size:14px; line-height:1.5; }
+.tlist li { margin:3px 0; }
+.tlist .dot { margin-right:4px; vertical-align:middle; }
+.task-box { border:1px solid var(--accent); border-radius:8px; padding:8px 12px; margin-bottom:10px; background:var(--soft); }
