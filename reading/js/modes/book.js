@@ -4,16 +4,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=10';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=10';
-import * as offline from '../modules/offline.js?v=10';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=10';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=10';
+} from '../modules/storage.js?v=11';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=11';
+import * as offline from '../modules/offline.js?v=11';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=11';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=11';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=10';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=10';
+} from '../modules/dataModel.js?v=11';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=11';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -1002,7 +1002,7 @@ function renderBookSidebarShell(book) {
             <div class="book-title">${escapeHtml(book['書名'] || book['ID'])}</div>
             <div class="book-meta">${escapeHtml([book['著者'], book['ステータス']].filter(Boolean).join(' ・ '))}</div>
             <div class="offline-box" id="offline-box"></div>
-            <details class="chapter-toc"${book['種別'] === 'newspaper' ? ' open' : ''}>
+            <details class="chapter-toc"${isNewspaperBook(book) ? ' open' : ''}>
                 <summary class="chapter-toc-summary">目次<span class="chapter-toc-progress" id="chapter-toc-progress"></span></summary>
                 <div class="chapter-holder" data-book-id="${escapeAttr(book['ID'])}"></div>
             </details>
@@ -1470,7 +1470,14 @@ function npBodyHtml(art) {
     return paragraphs ? `<details class="np-body"><summary>本文を読む</summary><div class="np-body-text">${paragraphs}</div></details>` : '';
 }
 
+// 種別：'newspaper'＝日経新聞・アーカイブ（記事ごとのアーカイブの印あり）、'newspaper-theme'＝テーマ記事（印なし）
+// （2026-12-04、brain #-339。テーマ記事の1ページ目は記事の無いサマリーのページで、本文をMarkdownで出す）
+function isNewspaperBook(book) {
+    return !!book && (book['種別'] === 'newspaper' || book['種別'] === 'newspaper-theme');
+}
+
 function npChecksHtml(art) {
+    if (selectedBook && selectedBook['種別'] === 'newspaper-theme') return '';
     const id = escapeAttr(art['ID'] || '');
     return `
         <span class="np-checks">
@@ -1572,7 +1579,7 @@ function renderPageView() {
     const page = selectedPages[selectedPageIdx];
     const label = page['表示ページ'] || `#${selectedPageIdx + 1}`;
     const posLabel = `${selectedPageIdx + 1} / ${selectedPages.length}`;
-    const isNewspaper = selectedBook['種別'] === 'newspaper';
+    const isNewspaper = isNewspaperBook(selectedBook);
     const pageLocationLabel = isNewspaper ? label : `p.${label}`;
 
     // ページ送りは上下とも同じ形：1行目に「書名 ／ 日付かp.ページ（x / y）」、2行目に ←・完了・→（文言なし）
@@ -1607,7 +1614,9 @@ function renderPageView() {
                 <button type="button" class="page-nav-btn" id="marker-cancel-btn">キャンセル</button>
             </div>
         ` : ''}`}
-        ${isNewspaper
+        ${isNewspaper && !page['記事'] && page['本文']
+            ? `<div class="page-body newspaper-body np-theme-summary">${marked.parse(page['本文'])}</div>`
+            : isNewspaper
             ? `<div class="page-body newspaper-body">${renderNewspaperArticles(page)}</div>`
             : `<div class="page-body ${markerColor ? 'marker-mode' : ''}" style="${markerColor ? `--marker-preview:${MARKER_COLORS[markerColor].bg}` : ''}">${marked.parse(withHighlightMarks(page['本文'] || '', page['ハイライト']))}</div>`}
         ${(page['画像'] && page['画像'].length > 0) ? `

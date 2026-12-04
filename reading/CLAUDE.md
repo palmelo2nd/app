@@ -18,7 +18,7 @@
 | `[RD-BOOK]` | bookのデータ（本の一覧・ページ・既読・マーカー） | `docs/book_data.md` | `js/modes/book.js`・`js/modules/dataModel.js`・`js/modules/github.js`・`js/modules/storage.js` |
 | `[RD-SHELF]` | 本棚（カード一覧・進捗表示） | `docs/bookshelf.md` | `js/modes/book.js` |
 | `[RD-FIG]` | 図版（ページ画像） | `docs/figures.md` | `js/modes/book.js` |
-| `[RD-NEWS]` | 新聞ビュー | `docs/newspaper.md` | `js/modes/book.js` |
+| `[RD-NEWS]` | 新聞ビュー（日経新聞・アーカイブ・テーマ記事） | `docs/newspaper.md` | `js/modes/book.js` |
 | `[RD-OFFLINE]` | 端末に保存した本・圏外（SW） | `docs/offline.md` | `js/modules/offline.js`・`js/modules/shell.js`・`sw.js` |
 | `[RD-TABS]` | コンテンツ領域の上部タブ（サマリー／本文／TIPS／要点／QA） | `docs/content_tabs.md` | `js/modes/book.js` |
 | `[RD-MODES]` | dream・rules・log（棚の読み取り専用ビューア・まとめて端末に保存） | `docs/shelf_modes.md` | `js/modes/shelf.js`・`js/modes/dream.js`・`js/modes/rules.js`・`js/modes/log.js`・`js/modules/shelfStorage.js`・`js/modules/shelfOffline.js` |
