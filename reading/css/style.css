@@ -564,6 +564,11 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
   flex-shrink: 0;
   font-size: 12px;
 }
+.np-transfer {
+  margin: 20px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
 .np-tier { margin-top: 24px; }
 .np-tier:first-child { margin-top: 8px; }
 .np-tier-title {

@@ -4,16 +4,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=11';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=11';
-import * as offline from '../modules/offline.js?v=11';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=11';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=11';
+} from '../modules/storage.js?v=12';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=12';
+import * as offline from '../modules/offline.js?v=12';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=12';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=12';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=11';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=11';
+} from '../modules/dataModel.js?v=12';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=12';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -1530,10 +1530,15 @@ function npBySectionHtml(articles, mode) {
     return html;
 }
 
+// テーマへ振替の1行（2026-12-05、brain #-342）：テーマ記事へ移した中段・下段の記事の数を、その日の1ページ目の最後に出す
+function npTransferHtml(page) {
+    return page['振替'] ? `<p class="np-transfer">${escapeHtml(page['振替'])}</p>` : '';
+}
+
 function renderNewspaperArticles(page) {
     const articles = page['記事'] || [];
-    if (articles.length === 0) return '<p class="placeholder">記事がありません。</p>';
-    if (!articles.some(a => a['段'])) return npBySectionHtml(articles, 'full');
+    if (articles.length === 0) return npTransferHtml(page) || '<p class="placeholder">記事がありません。</p>';
+    if (!articles.some(a => a['段'])) return npBySectionHtml(articles, 'full') + npTransferHtml(page);
 
     return NP_TIERS.map(tier => {
         const list = articles.filter(a => (a['段'] || '下') === tier.key);
@@ -1554,7 +1559,7 @@ function renderNewspaperArticles(page) {
                 <h3 class="np-tier-title">${tier.title}${count}</h3>
                 ${list.map(a => npArticleHtml(a, mode, true)).join('')}
             </section>`;
-    }).join('');
+    }).join('') + npTransferHtml(page);
 }
 
 function findNewspaperArticle(id) {
