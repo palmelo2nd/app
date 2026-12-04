@@ -455,7 +455,7 @@ _inventory_cache = {}
 
 
 def inventory_done_today():
-    """月曜の棚卸しの済み：bookのl04（暗号化）の最新ページの日付が今日か。inventory_prep.pyの調べ方を使う。
+    """火曜の棚卸しの済み（2026-12-07から。それまでは月曜）：bookのl04（暗号化）の最新ページの日付が今日か。inventory_prep.pyの調べ方を使う。
     l04の更新日時が変わらないうちは調べ直さない（復号を毎分しないため）。"""
     try:
         key = (dt.date.today(), INVENTORY_L04.stat().st_mtime)
@@ -475,19 +475,27 @@ def inventory_done_today():
 
 
 def notice_routine():
-    """曜日の定例：月曜の棚卸し・情報収集、土曜の振返（済みでも出す）、金曜の企画の日。"""
+    """曜日の定例（2026-12-07から。brain #-338、lab「秘書の振り返り系を平日に割り振る」）：
+    月＝情報収集／火＝棚卸し／水＝週のフォロー・昇格検討／木＝振返（済みでも出す）／金＝企画の日。土日は出さない。"""
     wd = dt.date.today().weekday()
     mark = lambda b: "不明" if b is None else ("済み" if b else "未実施")
     if wd == 0:
         dates = re.findall(r"\| (\d{4}-\d{2}-\d{2}) \| [^|]*\|\s*$", read_text(THEMES_MD) or "", re.M)
         info = (max(dates) == dt.date.today().isoformat()) if dates else None
-        inv = inventory_done_today()
-        out = [{"種類": "定例", "本文": f"月曜の定例：棚卸し{mark(inv)}／情報収集{mark(info)}"}]
-        if inv is False or info is False:
-            out.append({"種類": "定例", "本文": "棚卸しは秘書で、情報収集は情報部で「今週の情報収集更新」とお声がけください（棚卸し→情報収集の順）"})
+        out = [{"種類": "定例", "本文": f"月曜の定例：情報収集{mark(info)}"}]
+        if info is False:
+            out.append({"種類": "定例", "本文": "情報収集は情報部で「今週の情報収集更新」とお声がけください"})
         return out
-    if wd == 5:
-        return [{"種類": "定例", "本文": f"土曜の定例：振返{mark(csv_done_today('⑳'))}"}]
+    if wd == 1:
+        inv = inventory_done_today()
+        out = [{"種類": "定例", "本文": f"火曜の定例：棚卸し{mark(inv)}"}]
+        if inv is False:
+            out.append({"種類": "定例", "本文": "棚卸しは秘書で「棚卸し」とお声がけください" + ("（月初の点検も）" if dt.date.today().day <= 7 else "")})
+        return out
+    if wd == 2:
+        return [{"種類": "定例", "本文": "水曜の定例：週のフォロー（止まったタスク・work・保留の会話）とやりたいことの昇格検討。秘書のおはようでどうぞ"}]
+    if wd == 3:
+        return [{"種類": "定例", "本文": f"木曜の定例：振返{mark(csv_done_today('⑳'))}"}]
     if wd == 4:
         return [{"種類": "定例", "本文": "今日は企画の日です。企画部で構想の見直しと、週の枠の残りでバッファの作業をどうぞ（リセットは日曜7時）"}]
     return []
