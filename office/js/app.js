@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=11';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=11';
+import { fetchFile, putFile } from './modules/github.js?v=12';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=12';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -281,6 +281,32 @@ function currentWeather() {
 }
 const WEATHER_NAME = { clear: '晴れ', cloudy: '曇り', rain: '雨', snow: '雪' };
 
+// [OF-VIEW] 月の満ち欠け（2026-12-05、brain #-345）：端末の時計から月齢を出す。基準の新月（2000-01-06 18:14 UTC）からの経過を
+// 平均の朔望月で割る簡易計算。実際の新月・満月とは最大で半日ほどずれる（月の軌道が楕円のため）が、年がたってもずれは広がらない
+const SYNODIC = 29.530588853;
+function moonAge(date = new Date()) {
+    const days = (date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
+    return ((days % SYNODIC) + SYNODIC) % SYNODIC;
+}
+function moonName(age) {
+    if (age < 1 || age >= 28.5) return '新月';
+    if (age < 4.5) return '三日月';
+    if (age >= 6.4 && age < 8.4) return '上弦の月';
+    if (age >= 13.8 && age < 15.8) return '満月';
+    if (age >= 21.1 && age < 23.1) return '下弦の月';
+    return age < 14.8 ? '満ちていく月' : '欠けていく月';
+}
+function moonLine() { const a = moonAge(); return `今夜の月：月齢${a.toFixed(1)}・${moonName(a)}`; }
+// 光っている側の形：外側の半円と、境目の楕円の弧（横の半径 r·|cos(2πp)|）。日本から見て満ちる間は右、欠ける間は左が光る
+function moonShape(cx, cy, r) {
+    const p = moonAge() / SYNODIC, rx = r * Math.abs(Math.cos(2 * Math.PI * p));
+    const waxing = p < .5;
+    const outer = waxing ? 1 : 0;
+    const inner = waxing ? (p < .25 ? 0 : 1) : (p < .75 ? 0 : 1);
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff6c8" opacity=".15"/>
+        <path d="M${cx} ${cy - r} A${r} ${r} 0 0 ${outer} ${cx} ${cy + r} A${rx.toFixed(2)} ${r} 0 0 ${inner} ${cx} ${cy - r}z" fill="#fff6c8"/>`;
+}
+
 function cloud(cx, cy, s, color) {
     return `<g opacity=".95" fill="${color}"><ellipse cx="${cx}" cy="${cy + 2 * s}" rx="${11 * s}" ry="${4.5 * s}"/>
         <circle cx="${cx - 4 * s}" cy="${cy}" r="${4.5 * s}"/><circle cx="${cx + 3 * s}" cy="${cy - 1.5 * s}" r="${5.5 * s}"/></g>`;
@@ -297,7 +323,7 @@ function windowScene(x, y, w, h) {
         <path d="M${x + 30} ${y + 22} q2.5 -2.5 5 0 q2.5 -2.5 5 0" stroke="#37474f" stroke-width="1.2" fill="none"/></g>`;
     if (tod === 'day') deco = `<circle cx="${x + w - 15}" cy="${y + 12}" r="7" fill="#ffd54f"/><ellipse cx="${x + 18}" cy="${y + 28}" rx="10" ry="4" fill="#fff" opacity=".9"/>`;
     if (tod === 'evening') deco = `<circle cx="${x + w / 2}" cy="${y + h - 4}" r="9" fill="#ff7043"/>`;
-    if (tod === 'night') deco = `<path d="M${x + w - 12} ${y + 7} a7 7 0 1 0 5 11 a6 6 0 1 1 -5 -11z" fill="#fff6c8"/>
+    if (tod === 'night') deco = `${moonShape(x + w - 13, y + 14, 6.5)}
         ${(wet ? [] : [[8, 9], [20, 22], [34, 8], [44, 28], [14, 32]]).map(([dx, dy]) => `<circle class="twinkle" cx="${x + dx}" cy="${y + dy}" r="1" fill="#fff"/>`).join('')}`;
     // 天気：曇りは雲で太陽・月を半分隠す、雨は斜めの線、雪は白い点（雨・雪も雲を出し、空を少し暗くする）
     let wx = '';
@@ -312,7 +338,7 @@ function windowScene(x, y, w, h) {
         .map(([dx, dy]) => `<line x1="${x + dx}" y1="${y + dy}" x2="${x + dx - 3}" y2="${y + dy + 7}" stroke="#d6e6f5" stroke-width="1.2" stroke-linecap="round"/>`).join('')}</g>`;
     if (kind === 'snow') wx += `<g class="snow">${[[6, 16], [16, 26], [26, 14], [36, 28], [46, 18], [12, 36], [32, 38], [52, 32], [22, 20], [42, 8]]
         .map(([dx, dy]) => `<circle cx="${x + dx}" cy="${y + dy}" r="1.4" fill="#fff"/>`).join('')}</g>`;
-    const label = `窓（今日の天気${kind ? `：${WEATHER_NAME[kind]}` : ''}）`;
+    const label = `窓（今日の天気${kind ? `：${WEATHER_NAME[kind]}` : ''}${tod === 'night' ? `、${moonName(moonAge())}` : ''}）`;
     return `<g class="prop" tabindex="0" role="button" aria-label="${label}" data-view="weather">
       <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
         <clipPath id="window-clip"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath></defs>
@@ -672,8 +698,8 @@ function renderNotice() {
     return `<details class="sec" data-keep="notice" open><summary>今日の通知<span class="sub">　${todayNotices().length}件</span></summary>${noticeBody()}</details>`;
 }
 
-// 窓を押すと今日の天気（掲示板と同じ中身）だけを出す（brain #-270）
-function renderWeather() { return portal ? weatherSection() : notYet; }
+// 窓を押すと今日の月と、今日の天気（掲示板と同じ中身）だけを出す（brain #-270・#-345）
+function renderWeather() { return `<p>${moonLine()}</p>` + (portal ? weatherSection() : notYet); }
 
 // お金の実績（論点13）：配当と達成率を小さく、開くとd02の判定の表を行ごとそのまま
 function renderMoney(money) {
@@ -886,12 +912,13 @@ function textYaritai() {
 }
 
 function textWeather() {
-    if (!portal) return textSec('weather', '天気', null, notYet);
+    const moon = `<p>${moonLine()}</p>`;
+    if (!portal) return textSec('weather', '天気', null, moon + notYet);
     const kind = currentWeather();
     const title = `天気${kind ? `<span class="sub">　いま：${WEATHER_NAME[kind]}</span>` : ''}`;
     const w = portal.天気;
-    const body = w ? `${w.日付 !== todayYmd() ? `<p class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</p>` : ''}<div class="md">${mdToHtml(w.本文)}</div>`
-        : '<p class="sub">天気のファイルがまだありません。</p>';
+    const body = moon + (w ?`${w.日付 !== todayYmd() ? `<p class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</p>` : ''}<div class="md">${mdToHtml(w.本文)}</div>`
+        : '<p class="sub">天気のファイルがまだありません。</p>');
     return textSec('weather', title, null, body);
 }
 
