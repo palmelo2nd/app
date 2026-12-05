@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=13';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=13';
+import { fetchFile, putFile } from './modules/github.js?v=14';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=14';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -726,6 +726,12 @@ function skyCard() {
     </div>`;
 }
 function renderWeather() { return skyCard() + (portal ? weatherSection() : notYet); }
+// 窓を押したときは、絵の上に浮かぶ小さな窓で月と今の天気だけを出す（2026-12-05、brain #-349。天気の本文は掲示板で見る）
+let skyOpen = false;
+function skyPopup() {
+    return skyOpen ? `<div class="sky-pop" role="dialog" aria-label="月と今の天気"><div class="sky-pop-head"><b>窓の外</b>
+        <button class="sky-close" aria-label="閉じる">×</button></div>${skyCard()}</div>` : '';
+}
 
 // お金の実績（論点13）：配当と達成率を小さく、開くとd02の判定の表を行ごとそのまま
 function renderMoney(money) {
@@ -1068,7 +1074,7 @@ function render(force = false) {
     const unread = portal?.本棚?.調べ物?.length || 0;
     view.innerHTML = `
       ${stale ? `<div class="notice">PCの更新が止まっています（最終：${escapeHtml(shortTime(status.更新))}）。PCが起動しているか確かめてください。</div>` : ''}
-      <div class="stage">${officeSvg(groups)}</div>
+      <div class="stage">${officeSvg(groups)}${skyPopup()}</div>
       <div class="portal-btns">
         <button class="pbtn" data-view="board">掲示板</button>
         <button class="pbtn" data-view="case">書類ケース</button>
@@ -1103,7 +1109,19 @@ function render(force = false) {
         e.stopPropagation();
         pick(el.dataset.dept, el.dataset.key === undefined ? null : Number(el.dataset.key));
     }));
+    const setSky = (on) => {
+        skyOpen = on;
+        view.querySelector('.sky-pop')?.remove();
+        if (on) {
+            view.querySelector('.stage').insertAdjacentHTML('beforeend', skyPopup());
+            view.querySelector('.sky-close').addEventListener('click', (e) => { e.stopPropagation(); setSky(false); });
+            view.querySelector('.sky-pop').addEventListener('click', e => e.stopPropagation());
+        }
+    };
+    if (skyOpen) setSky(true);
+    view.querySelector('.stage').addEventListener('click', () => { if (skyOpen) setSky(false); });
     view.querySelectorAll('.boss, .prop[data-view]').forEach(el => activate(el, (e) => {
+        if (el.dataset.view === 'weather') { e.stopPropagation(); setSky(!skyOpen); return; }
         e.stopPropagation(); open(el.dataset.view, true, el.dataset.group ? { group: el.dataset.group } : {});
     }));
     view.querySelectorAll('.app-prop').forEach(el => activate(el, (e) => { e.stopPropagation(); location.href = appUrl(el.dataset.app); }));
