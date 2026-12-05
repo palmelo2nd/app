@@ -1,5 +1,6 @@
 // [RD-BOOK] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
-// (1) インポート — なし（Web標準APIのみ使用）
+// (1) インポート — 本文・図版の写しの置き場（IndexedDB。2026-12-06、brain #-351）
+import { cacheGet, cacheSet, cacheRemove, cacheKeys } from './cacheStore.js?v=13';
 // キーはbooks.md用（id='books'）／本ごとのファイル用（id=書籍ID）で共用できるよう汎用化している。
 
 const TOKEN_KEY = 'book_pat_token';
@@ -17,23 +18,23 @@ export function saveToken(token) {
     localStorage.setItem(TOKEN_KEY, token);
 }
 
-// (2) インプット: id（'books' または 書籍ID）  (3) メイン — localStorage読み取り  (4) アウトプット — { content, sha } or null
+// (2) インプット: id（'books' または 書籍ID）  (3) メイン — 写しの置き場（cacheStore）から読む  (4) アウトプット — { content, sha } or null
 export function loadCache(id) {
-    const content = localStorage.getItem(contentKey(id));
-    const sha     = localStorage.getItem(shaKey(id));
+    const content = cacheGet(contentKey(id));
+    const sha     = cacheGet(shaKey(id));
     if (!content) return null;
     return { content, sha };
 }
 
-// (2) インプット: id, content, sha  (3) メイン — localStorage書き込み  (4) アウトプット — なし
+// (2) インプット: id, content, sha  (3) メイン — 写しの置き場（cacheStore）へ書く  (4) アウトプット — なし
 export function saveCache(id, content, sha) {
     try {
-        localStorage.setItem(contentKey(id), content);
-        localStorage.setItem(shaKey(id),     sha);
+        cacheSet(contentKey(id), content);
+        cacheSet(shaKey(id),     sha);
     } catch (error) {
-        // 容量超過（全アプリで約5MBを共有）。ここで失敗しても読込そのものは成功扱いにする（端末に保存した本はCache Storage側にある）
-        localStorage.removeItem(contentKey(id));
-        localStorage.removeItem(shaKey(id));
+        // 容量超過（IndexedDBが使えずlocalStorageで代用しているとき）。ここで失敗しても読込そのものは成功扱いにする（端末に保存した本はCache Storage側にある）
+        cacheRemove(contentKey(id));
+        cacheRemove(shaKey(id));
         console.warn('本文の一時キャッシュを保存できませんでした（容量超過の可能性）', error);
     }
 }
@@ -75,15 +76,15 @@ export function saveProgress(id, overall) {
 
 function imageKey(path) { return `book_cache_image_${path}`; }
 
-// (2) インプット: path  (3) メイン — localStorage読み取り  (4) アウトプット — data URL文字列 or null
+// (2) インプット: path  (3) メイン — 写しの置き場（cacheStore）から読む  (4) アウトプット — data URL文字列 or null
 export function loadImageCache(path) {
-    return localStorage.getItem(imageKey(path));
+    return cacheGet(imageKey(path));
 }
 
-// (2) インプット: path, dataUrl  (3) メイン — localStorage書き込み  (4) アウトプット — なし
+// (2) インプット: path, dataUrl  (3) メイン — 写しの置き場（cacheStore）へ書く  (4) アウトプット — なし
 export function saveImageCache(path, dataUrl) {
     try {
-        localStorage.setItem(imageKey(path), dataUrl);
+        cacheSet(imageKey(path), dataUrl);
     } catch (error) {
         // 容量超過（QuotaExceededError）時は画像キャッシュを諦める。本文・既読データの保存を妨げないよう握りつぶす
         console.warn('画像キャッシュの保存に失敗しました（容量超過の可能性）', error);
@@ -93,12 +94,7 @@ export function saveImageCache(path, dataUrl) {
 // 図版はSHA等の差分検知をしないため、GitHub側で同じファイル名のまま画像を差し替えた場合
 // （切り出し直しなど）、デバイス内に残った古いキャッシュが更新されない。
 // 「キャッシュ更新」ボタンから呼び、画像キャッシュだけをまとめて消せるようにしておく。
-// (2) インプット — なし  (3) メイン — localStorageから book_cache_image_ 接頭辞のキーを削除  (4) アウトプット — なし
+// (2) インプット — なし  (3) メイン — 写しの置き場（cacheStore）から book_cache_image_ 接頭辞のキーを削除  (4) アウトプット — なし
 export function clearImageCache() {
-    const keys = [];
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('book_cache_image_')) keys.push(key);
-    }
-    keys.forEach(k => localStorage.removeItem(k));
+    cacheKeys('book_cache_image_').forEach(k => cacheRemove(k));
 }

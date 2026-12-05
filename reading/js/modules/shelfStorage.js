@@ -3,6 +3,9 @@
 // idには機能ごとの接頭辞（dream_・rules_・log_）を付けて渡す。キーの頭は reading_ で、旧dreamのキャッシュとは混ざらない。
 // トークンはbookと共通（book_pat_token）。旧dreamだけで入力していた端末は、初回だけ dream_pat_token を流用する。
 
+// 写しの置き場はIndexedDB（cacheStore.js。2026-12-06、brain #-351）。トークンはlocalStorageのまま
+import { cacheGet, cacheSet, cacheRemove } from './cacheStore.js?v=13';
+
 const TOKEN_KEY = 'book_pat_token';
 const FALLBACK_TOKEN_KEY = 'dream_pat_token';
 
@@ -18,8 +21,8 @@ export function saveToken(token) {
 }
 
 export function loadCache(id) {
-    const content = localStorage.getItem(contentKey(id));
-    const sha     = localStorage.getItem(shaKey(id));
+    const content = cacheGet(contentKey(id));
+    const sha     = cacheGet(shaKey(id));
     if (!content) return null;
     return { content, sha };
 }
@@ -28,10 +31,10 @@ export function loadCache(id) {
 // （bookで直したのと同じ不具合。2026-11-27、brain #-107）
 export function saveCache(id, content, sha) {
     try {
-        localStorage.setItem(contentKey(id), content);
-        localStorage.setItem(shaKey(id),     sha);
+        cacheSet(contentKey(id), content);
+        cacheSet(shaKey(id),     sha);
     } catch (error) {
-        try { localStorage.removeItem(contentKey(id)); localStorage.removeItem(shaKey(id)); } catch (_) { /* 何もしない */ }
+        cacheRemove(contentKey(id)); cacheRemove(shaKey(id));
         console.warn('端末の一時保存（LocalStorage）がいっぱいのため残せませんでした', error);
     }
 }
