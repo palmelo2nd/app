@@ -1,16 +1,16 @@
-// 現在のバージョン: 7
+// 現在のバージョン: 8
 // JS/CSSを変更した際は、index.htmlの参照とこのファイルのimport文の?v=Nを同じ値に揃えること（brain/book等と同じ方式）。
 // すべて同じ値にしておく（Service Workerが、今の ?v=N と違う版を端末から消すため。js/modules/shell.js）
 import {
     loadToken, saveToken, loadCache, saveCache, loadMyName, saveMyName,
     loadLastSeen, saveLastSeen, loadDraft, saveDraft, loadPendingOps, savePendingOps, storageUsageReport
-} from './modules/storage.js?v=7';
-import { fetchFile, saveFile, listFileNames, saveBinary, fetchBlob, deleteFile } from './modules/github.js?v=7';
+} from './modules/storage.js?v=8';
+import { fetchFile, saveFile, listFileNames, saveBinary, fetchBlob, deleteFile } from './modules/github.js?v=8';
 import {
     parseFrontMatter, stringifyDiaryFile, countChars, nowStamp, newId, sortNewestFirst, lastTouched, collectAuthors
-} from './modules/dataModel.js?v=7';
-import { compressPhoto, blobToBase64 } from './modules/photo.js?v=7';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=7';
+} from './modules/dataModel.js?v=8';
+import { compressPhoto, blobToBase64 } from './modules/photo.js?v=8';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=8';
 
 // 画面右上の「vバッジ」表示（import.meta.urlの?v=Nから取得。brain/bookと同じ方式）
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -212,7 +212,7 @@ async function loadAll(token, silent = true) {
 const PENDING_PHOTO_CACHE = 'diary-pending';
 const NO_CHANGE = Symbol('no-change');
 const photoKey = (path) => new Request(`./__pending/${encodeURIComponent(path)}`);
-let pendingOps = loadPendingOps();
+let pendingOps = await loadPendingOps(); // IndexedDB（#-351）
 let flushing = null;
 let lastSendError = '';
 
@@ -315,10 +315,10 @@ function mutateYear(d, op) {
 }
 
 /** 操作を1つ端末に残して、画面の内容を作り直す */
-function enqueue(op) {
+async function enqueue(op) {
     pendingOps.push(op);
     try {
-        savePendingOps(pendingOps);
+        await savePendingOps(pendingOps);
     } catch (error) {
         pendingOps.pop();
         showStorageReport(error, op);
@@ -396,7 +396,7 @@ async function doFlush() {
             if (op.photo?.sent) await removePhoto(token, op.photo.path);
         }
         pendingOps.shift();
-        savePendingOps(pendingOps);
+        await savePendingOps(pendingOps);
         await forgetPendingPhoto(op);
     }
     rebuildView();
@@ -421,7 +421,7 @@ async function sendOp(token, op) {
             else op.photoMode = 'keep';
             op.photo = null;
         }
-        savePendingOps(pendingOps);
+        await savePendingOps(pendingOps);
     }
 
     if (op.type === 'edit') return sendEdit(token, op);
@@ -564,7 +564,7 @@ async function postEntry(dateStr, body) {
         'ID': id, '日付': dateStr, '投稿者': me, '本文': body,
         '投稿日時': stamp, '更新日時': stamp, '写真': photo ? photo.path : '', 'コメント': [], 'リアクション': {},
     };
-    enqueue({ type: 'post', entry, photo });
+    await enqueue({ type: 'post', entry, photo });
     composePhoto = null;
     saveDraft('post', null);
     // 書いた記事が見えるように絞り込みを合わせる
@@ -577,7 +577,7 @@ async function saveEdit(id, dateStr, body) {
     let photoMode = 'keep', photo = null;
     if (editPhoto === 'remove') photoMode = 'remove';
     else if (editPhoto) { photoMode = 'new'; photo = await keepPhoto(id, editPhoto); }
-    enqueue({
+    await enqueue({
         type: 'edit', id, fromYear: loc.year, date: dateStr, body, stamp: nowStamp(),
         photoMode, photo, oldPhoto: loc.entry['写真'] || '',
     });
@@ -588,14 +588,14 @@ async function saveEdit(id, dateStr, body) {
 async function deleteEntry(id) {
     const loc = locate(yearData, id);
     if (!loc) return;
-    enqueue({ type: 'delete', id, year: loc.year, oldPhoto: loc.entry['写真'] || '' });
+    await enqueue({ type: 'delete', id, year: loc.year, oldPhoto: loc.entry['写真'] || '' });
 }
 
 async function addComment(entryId, body) {
     const loc = locateOrThrow(entryId);
     const stamp = nowStamp();
     const comment = { 'ID': newId(), '投稿者': myName(), '本文': body, '投稿日時': stamp, '更新日時': stamp };
-    enqueue({ type: 'comment', entryId, year: loc.year, comment });
+    await enqueue({ type: 'comment', entryId, year: loc.year, comment });
     saveDraft('comment:' + entryId, null);
 }
 
@@ -607,20 +607,20 @@ function requireComment(entry, commentId) {
 
 async function saveCommentEdit(entryId, commentId, body) {
     const loc = locateOrThrow(entryId);
-    enqueue({ type: 'commentEdit', entryId, year: loc.year, commentId, body, stamp: nowStamp() });
+    await enqueue({ type: 'commentEdit', entryId, year: loc.year, commentId, body, stamp: nowStamp() });
     editingCommentId = '';
 }
 
 async function deleteComment(entryId, commentId) {
     const loc = locateOrThrow(entryId);
-    enqueue({ type: 'commentDelete', entryId, year: loc.year, commentId });
+    await enqueue({ type: 'commentDelete', entryId, year: loc.year, commentId });
 }
 
 async function toggleReaction(entryId, emoji) {
     const loc = locateOrThrow(entryId);
     const me = myName();
     const on = !((loc.entry['リアクション'] || {})[emoji] || []).includes(me);
-    enqueue({ type: 'reaction', entryId, year: loc.year, emoji, name: me, on });
+    await enqueue({ type: 'reaction', entryId, year: loc.year, emoji, name: me, on });
 }
 
 // ===== 画面：日記 =====
