@@ -1,16 +1,16 @@
-// 現在のバージョン: 6
+// 現在のバージョン: 7
 // JS/CSSを変更した際は、index.htmlの参照とこのファイルのimport文の?v=Nを同じ値に揃えること（brain/book等と同じ方式）。
 // すべて同じ値にしておく（Service Workerが、今の ?v=N と違う版を端末から消すため。js/modules/shell.js）
 import {
     loadToken, saveToken, loadCache, saveCache, loadMyName, saveMyName,
-    loadLastSeen, saveLastSeen, loadDraft, saveDraft, loadPendingOps, savePendingOps
-} from './modules/storage.js?v=6';
-import { fetchFile, saveFile, listFileNames, saveBinary, fetchBlob, deleteFile } from './modules/github.js?v=6';
+    loadLastSeen, saveLastSeen, loadDraft, saveDraft, loadPendingOps, savePendingOps, storageUsageReport
+} from './modules/storage.js?v=7';
+import { fetchFile, saveFile, listFileNames, saveBinary, fetchBlob, deleteFile } from './modules/github.js?v=7';
 import {
     parseFrontMatter, stringifyDiaryFile, countChars, nowStamp, newId, sortNewestFirst, lastTouched, collectAuthors
-} from './modules/dataModel.js?v=6';
-import { compressPhoto, blobToBase64 } from './modules/photo.js?v=6';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=6';
+} from './modules/dataModel.js?v=7';
+import { compressPhoto, blobToBase64 } from './modules/photo.js?v=7';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=7';
 
 // 画面右上の「vバッジ」表示（import.meta.urlの?v=Nから取得。brain/bookと同じ方式）
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -321,10 +321,25 @@ function enqueue(op) {
         savePendingOps(pendingOps);
     } catch (error) {
         pendingOps.pop();
+        showStorageReport(error, op);
         throw new Error('端末に保存できませんでした（空き容量が足りない可能性があります）');
     }
     rebuildView();
     requestPersistentStorage(); // 端末に残した未送信をブラウザが消さないように
+}
+
+/** 保存できなかったときに、原因を調べるための内訳を出す（#-351。スクリーンショットで送ってもらう） */
+function showStorageReport(error, op) {
+    const r = storageUsageReport();
+    const lines = [
+        '【原因調べ用】この画面のスクリーンショットを送ってください',
+        `エラー：${error && error.name}／${error && error.message}`,
+        `今回の操作：${op.type}（約${Math.round(JSON.stringify(op).length * 2 / 1024)}KB）、未送信${pendingOps.length}件`,
+        `使用量の合計：約${r.totalKB}KB（上限はおよそ5000KB）`,
+        'アプリ別：' + r.groups.slice(0, 8).map(([h, kb]) => `${h} ${kb}KB`).join('、'),
+        '大きい順：' + r.keys.map(([k, kb]) => `${k} ${kb}KB`).join('、')
+    ];
+    try { alert(lines.join('\n')); } catch (_) { console.warn(lines.join('\n')); }
 }
 
 /** 付けた写真を端末（diary-pending）に残す。(4) { path, sent: false } */
