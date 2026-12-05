@@ -1,4 +1,5 @@
-// (1) インポート — なし（Web標準APIのみ使用）
+// (1) インポート — 未送信の置き場（IndexedDB）
+import { idbGet, idbSet, idbDelete } from './idb.js?v=8';
 // キーは年一覧用（id='years'）／年ごとのファイル用（id=西暦4桁）で共用できるよう汎用化している。
 
 const TOKEN_KEY     = 'diary_pat_token';
@@ -88,11 +89,34 @@ export function saveDraft(key, value) {
 
 // ===== 未送信の操作（圏外対策。2026-11-30、brain #-182） =====
 // 投稿・編集・削除・コメント・リアクションを1件ずつ順に残し、電波が戻ったら古い順に送る。写真の中身はCache Storageの diary-pending
+// 置き場はIndexedDB（idb.js、キー pending。2026-12-06、#-351）。localStorageはほかのアプリの写しで埋まり、投稿できなくなったため。
+// IndexedDBが使えない環境だけ、今までどおりlocalStorage（diary_pending）に置く。
 
 const PENDING_KEY = 'diary_pending';
+const PENDING_IDB_KEY = 'pending';
+let useIdb = true;
 
-export function loadPendingOps() {
+function loadPendingFromLocal() {
     try { return JSON.parse(safeGet(PENDING_KEY)) || []; } catch (_) { return []; }
+}
+
+/** (4) 未送信の操作の配列。前の版がlocalStorageに残した分は、IndexedDBへ移してから消す */
+export async function loadPendingOps() {
+    try {
+        const saved = await idbGet(PENDING_IDB_KEY);
+        const local = loadPendingFromLocal();
+        if (local.length) {
+            const merged = [...(saved || []), ...local.filter(op => !(saved || []).some(s => JSON.stringify(s) === JSON.stringify(op)))];
+            await idbSet(PENDING_IDB_KEY, merged);
+            safeRemove(PENDING_KEY);
+            return merged;
+        }
+        return saved || [];
+    } catch (error) {
+        console.warn('IndexedDBを使えないため、未送信はlocalStorageに置きます', error);
+        useIdb = false;
+        return loadPendingFromLocal();
+    }
 }
 
 // ===== 端末の使用量の内訳（#-351、保存できなかったときの原因調べ） =====
@@ -122,7 +146,12 @@ export function storageUsageReport() {
 }
 
 /** 残せなかったら（容量不足など）例外を投げる。未送信が消えたと気づかないままにしないため */
-export function savePendingOps(ops) {
+export async function savePendingOps(ops) {
+    if (useIdb) {
+        if (ops.length) await idbSet(PENDING_IDB_KEY, ops);
+        else await idbDelete(PENDING_IDB_KEY);
+        return;
+    }
     if (!ops.length) { safeRemove(PENDING_KEY); return; }
     localStorage.setItem(PENDING_KEY, JSON.stringify(ops));
 }
