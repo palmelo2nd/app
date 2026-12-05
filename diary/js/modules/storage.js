@@ -95,6 +95,32 @@ export function loadPendingOps() {
     try { return JSON.parse(safeGet(PENDING_KEY)) || []; } catch (_) { return []; }
 }
 
+// ===== 端末の使用量の内訳（#-351、保存できなかったときの原因調べ） =====
+// localStorageは同じドメインの全アプリで約5MBを分け合うので、キーの頭（アプリ名）ごとの量と、大きいキーを返す
+
+/** (4) { totalKB, groups: [[頭, KB]...]（多い順）, keys: [[キー, KB]...]（大きい順、上位5つ） } */
+export function storageUsageReport() {
+    const groups = {};
+    const keys = [];
+    let total = 0;
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            const bytes = (k.length + (localStorage.getItem(k) || '').length) * 2; // UTF-16で数える
+            total += bytes;
+            const head = k.split(/[_\-:.]/)[0] || k;
+            groups[head] = (groups[head] || 0) + bytes;
+            keys.push([k, bytes]);
+        }
+    } catch (_) { /* 読めない環境 */ }
+    const kb = (b) => Math.round(b / 1024);
+    return {
+        totalKB: kb(total),
+        groups: Object.entries(groups).sort((a, b) => b[1] - a[1]).map(([h, b]) => [h, kb(b)]),
+        keys: keys.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, b]) => [k, kb(b)])
+    };
+}
+
 /** 残せなかったら（容量不足など）例外を投げる。未送信が消えたと気づかないままにしないため */
 export function savePendingOps(ops) {
     if (!ops.length) { safeRemove(PENDING_KEY); return; }
