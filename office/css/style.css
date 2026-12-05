@@ -161,3 +161,7 @@ details.tsec > summary { cursor:pointer; font-size:15px; font-weight:600; color:
 .tlist li { margin:3px 0; }
 .tlist .dot { margin-right:4px; vertical-align:middle; }
 .task-box { border:1px solid var(--accent); border-radius:8px; padding:8px 12px; margin-bottom:10px; background:var(--soft); }
+
+/* 窓のポップアップの上の段（月と今の天気、brain #-349） */
+.sky-card { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.sky-moon, .sky-wx { flex:1 1 150px; display:flex; gap:10px; align-items:center; padding:8px; border:1px solid #e3e7ee; border-radius:10px; font-size:13px; }
