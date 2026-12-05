@@ -40,7 +40,7 @@
 
 ## 3. 共通の仕組み
 
-- **オフラインファースト**：GitHub API＋LocalStorageの二重化。各アプリの`js/modules/github.js`・`storage.js`が持つ（アプリごとに中身が違う。複製ではなく別物として扱う）
+- **オフラインファースト**：GitHub API＋LocalStorageの二重化（LocalStorageは全アプリで約5MBを分け合うので、大きい写しや未送信はIndexedDBへ。readingの写しと日記の未送信は2026-12-06に移した、brain #-351）。各アプリの`js/modules/github.js`・`storage.js`が持つ（アプリごとに中身が違う。複製ではなく別物として扱う）
 - **キャッシュバスティング**：`?v=N`。アプリごとに関係するファイルの値をそろえて+1。`tools/check_version.py`がpre-pushで確かめる（警告だけ）
 - **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
 - **キャッシュ名**：Cache Storage・localStorageのキーは`<アプリ名>-`／`<アプリ名>_`で始め、「キャッシュ更新」は自分の分だけ消す（`app/CLAUDE.md`の2節）

@@ -43,9 +43,10 @@
 | `js/modes/book.js` | book（旧bookのapp.js） |
 | `js/modes/shelf.js` | dream・rules・logが共通で使う読み取り専用ビューア（旧dreamのapp.js） |
 | `js/modes/dream.js`・`rules.js`・`log.js` | `shelf.js`へデータの置き場所（フォルダ・一覧ファイル）を渡す |
-| `js/modules/shelfStorage.js` | dream・rules・logのLocalStorageキャッシュ（`reading_cache_`、トークンはbookと共通の`book_pat_token`） |
+| `js/modules/shelfStorage.js` | dream・rules・logの写し（`reading_cache_`。置き場は`cacheStore.js`、トークンはbookと共通の`book_pat_token`） |
 | `js/modules/github.js` | GitHub API通信（`fetchFile`／`saveFile`。既読チェックの保存に`saveFile`を使う） |
-| `js/modules/storage.js` | LocalStorageキャッシュ（`book_`接頭辞） |
+| `js/modules/storage.js` | bookの写し（`book_`接頭辞。本文・図版の写しは`cacheStore.js`、トークン・鍵・進捗はLocalStorage） |
+| `js/modules/cacheStore.js` | 本文・一覧・図版の写しの置き場（IndexedDB「reading」。起動時に全部をメモリへ読む。前の版のLocalStorageの写しを移し、旧dreamの`dream_cache_`を消す。2026-12-06、brain #-351：LocalStorageは全アプリで約5MBを分け合い、readingの写しで埋まって日記が投稿できなくなったため） |
 | `js/modules/offline.js` | 端末に保存した本（Cache Storage`reading-offline`）と、その目録（LocalStorage`reading_offline_index`）。3.9節 |
 | `js/modules/shelfOffline.js` | dream・rules・logの「まとめて端末に保存」（保存・差し替え・削除）と、3機能のデータの置き場所`SHELF_CONFIGS`、mermaidの読み込み`loadMermaid`。6節 |
 | `js/modules/shell.js` | Service Workerの登録と、残してもらうファイルの一覧（4機能のJSとそのimportを全部たどる）。`js/app.js`が全機能で呼ぶ。3.9節 |
