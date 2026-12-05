@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=12';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=12';
+import { fetchFile, putFile } from './modules/github.js?v=13';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=13';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -699,7 +699,33 @@ function renderNotice() {
 }
 
 // 窓を押すと今日の月と、今日の天気（掲示板と同じ中身）だけを出す（brain #-270・#-345）
-function renderWeather() { return `<p>${moonLine()}</p>` + (portal ? weatherSection() : notYet); }
+// [OF-VIEW] 上の段（2026-12-05、brain #-349）：左に月の絵・名前・月齢・次の満月と新月、右に今の天気の印。下に天気の本文
+function moonNext(target) {   // target：満月＝朔望月の半分、新月＝0。今日がその日（前後半日）なら今日
+    const age = moonAge(), d = ((target - age) % SYNODIC + SYNODIC) % SYNODIC;
+    const days = d > SYNODIC - .5 ? 0 : d;
+    const t = new Date(Date.now() + days * 86400000);
+    return days < .5 ? '今日' : `${t.getMonth() + 1}/${t.getDate()}`;
+}
+function weatherIcon(kind) {
+    const sun = '<circle cx="24" cy="22" r="10" fill="#ffd54f"/>';
+    const cl = c => `<g fill="${c}"><ellipse cx="26" cy="30" rx="15" ry="7"/><circle cx="20" cy="26" r="7"/><circle cx="30" cy="24" r="9"/></g>`;
+    const body = {
+        clear: sun,
+        cloudy: '<circle cx="16" cy="18" r="8" fill="#ffd54f"/>' + cl('#b0bec5'),
+        rain: cl('#90a4ae') + [12, 22, 32].map(x => `<line x1="${x}" y1="38" x2="${x - 3}" y2="45" stroke="#4f8fd6" stroke-width="2" stroke-linecap="round"/>`).join(''),
+        snow: cl('#90a4ae') + [12, 22, 32].map(x => `<circle cx="${x}" cy="42" r="2.2" fill="#90caf9"/>`).join(''),
+    }[kind];
+    return `<svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">${body || '<text x="24" y="31" text-anchor="middle" font-size="20" fill="#999">?</text>'}</svg>`;
+}
+function skyCard() {
+    const a = moonAge(), kind = currentWeather();
+    return `<div class="sky-card">
+      <div class="sky-moon"><svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#1c2b52"/>${moonShape(24, 24, 15)}</svg>
+        <div><b>${moonName(a)}</b><div class="sub">月齢${a.toFixed(1)}</div><div class="sub">次の満月：${moonNext(SYNODIC / 2)}</div><div class="sub">次の新月：${moonNext(0)}</div></div></div>
+      <div class="sky-wx">${weatherIcon(kind)}<div><b>いま：${kind ? WEATHER_NAME[kind] : '不明'}</b>${kind ? '' : '<div class="sub">今日の天気のファイルがまだありません</div>'}</div></div>
+    </div>`;
+}
+function renderWeather() { return skyCard() + (portal ? weatherSection() : notYet); }
 
 // お金の実績（論点13）：配当と達成率を小さく、開くとd02の判定の表を行ごとそのまま
 function renderMoney(money) {
