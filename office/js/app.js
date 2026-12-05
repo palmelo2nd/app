@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=15';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=15';
+import { fetchFile, putFile } from './modules/github.js?v=16';
+import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=16';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -663,9 +663,9 @@ function mdToHtml(text, ask = false) {
 
 const notYet = '<p class="sub">PCからまだ届いていません（PCの定期処理が新しくなると、1分ほどで出ます）。</p>';
 
-function weatherSection() {
+function weatherSection(key = 'weather', open = true) {   // 窓のポップアップでは閉じて出す（brain #-350）
     const w = portal.天気;
-    return w ? `<details class="sec" data-keep="weather" open><summary>今日の天気${w.日付 !== todayYmd() ? `<span class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</span>` : ''}</summary>
+    return w ? `<details class="sec" data-keep="${key}"${open ? ' open' : ''}><summary>今日の天気${w.日付 !== todayYmd() ? `<span class="sub">（${escapeHtml(shortDate(w.日付))}の内容）</span>` : ''}</summary>
         <div class="md">${mdToHtml(w.本文)}</div></details>` : '<p class="sub">天気のファイルがまだありません。</p>';
 }
 
@@ -725,13 +725,13 @@ function skyCard() {
       <div class="sky-wx">${weatherIcon(kind)}<div><b>いま：${kind ? WEATHER_NAME[kind] : '不明'}</b>${kind ? '' : '<div class="sub">今日の天気のファイルがまだありません</div>'}</div></div>
     </div>`;
 }
-function renderWeather() { return skyCard() + (portal ? weatherSection() : notYet); }
+function renderWeather(popup = false) { return skyCard() + (portal ? (popup ? weatherSection('sky-weather', false) : weatherSection()) : notYet); }
 // 窓を押したときは、絵の上に浮かぶ小さな窓で月と今の天気、その下に天気の本文の全文を出す
 // （2026-12-05、brain #-349で月と今の天気、#-350で本文を足した。掲示板と同じ中身。長いので窓の中でスクロール）
 let skyOpen = false;
 function skyPopup() {
     return skyOpen ? `<div class="sky-pop" role="dialog" aria-label="月と今日の天気"><div class="sky-pop-head"><b>窓の外</b>
-        <button class="sky-close" aria-label="閉じる">×</button></div><div class="sky-pop-body">${renderWeather()}</div></div>` : '';
+        <button class="sky-close" aria-label="閉じる">×</button></div><div class="sky-pop-body">${renderWeather(true)}</div></div>` : '';
 }
 
 // お金の実績（論点13）：配当と達成率を小さく、開くとd02の判定の表を行ごとそのまま
