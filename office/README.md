@@ -107,3 +107,7 @@
   - ポータル（portal.json）も同じ常駐の中で1分ごとに作り、変わったときだけ書く（控えは同じフォルダの`last_portal.json`）
   - 試し：`python -I office_status.py --dry-run`（status・portalの両方を表示するだけで書かない）
 - `tools/register_task.ps1`：タスクスケジューラ「OfficeStatusPush」を登録する（`pythonw.exe`で窓を出さずに`--watch`で常駐。1分ごとに起動を試みるが、動いているあいだは重ねない＝落ちても1分以内に立ち直る。時間の制限なし）。`-Remove`で外す
+
+## トークンの引き継ぎ（2026-12-05）
+
+- 読み込みに成功したトークンを、index_myと同じく各アプリのトークンのキー（`js/modules/storage.js`の`HANDOFF_KEYS`）へ書き、`app_data_repo`をapp_dataにする。officeから日記などを開いたときにトークンを入れ直さずに済ませるため。使えたトークンだけを書くので、古いトークンで上書きしない。index_myも`office_pat_token`へ書く
