@@ -17,6 +17,23 @@ export function loadToken() {
 }
 export function saveToken(token) { safeSet(TOKEN_KEY, token); }
 
+// [OF-APPS] トークンの引き継ぎ（2026-12-05、ご本人の希望。#-350の対話で）：officeから開いた日記などのアプリでトークンを入れ直さずに済むよう、
+// 読み込みに成功したトークン（＝今使えるもの）を、index_myと同じく各アプリのキーへ書き、読むデータリポジトリをapp_dataにする。
+// officeはmy専用なので、ここから開くアプリもmy（app_data）で動かす。キーの一覧はindex_commonのAPP_TOKEN_KEYSに、hobby・flickflockを足したもの
+const HANDOFF_KEYS = [
+    'brain_pat_token', 'stock_token', 'cook_pat_token', 'book_pat_token',
+    'dream_pat_token', 'memory_pat_token', 'kanzi_pat_token', 'diary_pat_token', 'typing_pat_token', 'note_pat_token', 'skillmap_pat_token', 'opnote_pat_token', 'shogi_pat_token',
+    'hobby_pat_token', 'flickflock_pat_token', 'index_pat_token_app_data'
+];
+let handedOff = null;
+export function handOffToken(token) {
+    if (!token || handedOff === token) return;   // 10秒ごとの読み直しで毎回は書かない
+    safeSet(TOKEN_KEY, token);
+    safeSet('app_data_repo', 'app_data');
+    HANDOFF_KEYS.forEach(key => safeSet(key, token));
+    handedOff = token;
+}
+
 // 前回の status.json（電波が無いときに見るため）
 export function loadCache() { return safeGet(CACHE_KEY); }
 export function saveCache(content) { safeSet(CACHE_KEY, content); }

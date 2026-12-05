@@ -26,7 +26,7 @@
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
 
 - 入口：`index_my`（my＝`app_data`）／`index_fam`（`family_data`）／`index_save`（`save_data`）。中身は`index_common/`（`js/app.js`の`APPS`がアプリの一覧。メニューは各データリポジトリの`index/apps.json`）。管理者用の`master`は3つの入口とトークンをまとめる
-- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogiはapp_data固定）、ほかはapp_data固定
+- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogiはapp_data固定）、ほかはapp_data固定。officeも、読み込めたトークンを同じキー（＋hobby・flickflock）へ書き、`app_data_repo`をapp_dataにする（officeから開いたアプリで入れ直さないため。2026-12-05。キーの一覧は`index_common/js/modules/storage.js`の`APP_TOKEN_KEYS`と`office/js/modules/storage.js`の`HANDOFF_KEYS`の2か所にあるので、アプリが増えたら両方に足す）
 
 ## 2. データの流れ（アプリの外から書くもの）
 

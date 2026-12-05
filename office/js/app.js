@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=16';
-import { loadToken, saveToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=16';
+import { fetchFile, putFile } from './modules/github.js?v=17';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=17';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -114,6 +114,7 @@ async function load(token, silent = false) {
         const { content } = await fetchFile(token, OWNER, REPO, STATUS_PATH);
         status = JSON.parse(content);
         saveCache(content);
+        handOffToken(token);   // 使えたトークンを各アプリへ引き継ぐ（officeから開いたアプリで入れ直さないため）
         offline = false;
         setNetworkStatus('<span class="status-badge online-badge">オンライン（最新）</span>');
     } catch (error) {

@@ -12,7 +12,8 @@ export const DATA_REPO_KEY = 'app_data_repo';
 // chatはbrainと同じ brain_pat_token を使うため別掲しない。
 export const APP_TOKEN_KEYS = [
     'brain_pat_token', 'stock_token', 'cook_pat_token', 'book_pat_token',
-    'dream_pat_token', 'memory_pat_token', 'kanzi_pat_token', 'diary_pat_token', 'typing_pat_token', 'note_pat_token', 'skillmap_pat_token', 'opnote_pat_token', 'shogi_pat_token'
+    'dream_pat_token', 'memory_pat_token', 'kanzi_pat_token', 'diary_pat_token', 'typing_pat_token', 'note_pat_token', 'skillmap_pat_token', 'opnote_pat_token', 'shogi_pat_token',
+    'hobby_pat_token', 'flickflock_pat_token', 'office_pat_token'   // 2026-12-05足す（officeが古いトークンのまま各アプリへ引き継がないため）
 ];
 
 function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
