@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=17';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=17';
+import { fetchFile, putFile } from './modules/github.js?v=18';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=18';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -40,7 +40,7 @@ const DESK_DEPTS = [   // 左上から右へ、上の段から順に並べる
 const DEPTS = [MANAGER, ...DESK_DEPTS];
 const ALL_DEPTS = [SECRETARY, ...DEPTS];
 const BOSS_COLOR = '#37474f';
-const STATE_LABEL = { '送信済み': '作業中', '待ち': '順番待ち', '保留': '保留（ご本人への質問など）', '取りまとめ': '取りまとめ中' };
+const STATE_LABEL = { '送信済み': '作業中', '待ち': '順番待ち', '保留': '保留（ご本人への質問など）', '確認待ち': '確認待ち（ご本人の確認）', '取りまとめ': '取りまとめ中' };
 const VIEW_TITLE = { weather: '窓（今日の天気）', board: '掲示板', case: '書類ケース（やりたいこと）', inbox: '未決ボックス（判断待ち）', shelf: '本棚', ask: '秘書への依頼' };
 
 // [OF-APPS] アプリと物の対応（workの論点15）。表示するアプリは app_data/index/apps.json に従う。
@@ -205,11 +205,13 @@ function personAttrs(item, key) {
     return `class="person" data-key="${key}" data-dept="${escapeHtml(item.部署)}" tabindex="0" role="button" aria-label="${escapeHtml(item.部署)} ${escapeHtml(item.案件)}"`;
 }
 function isWorking(item) { return item.状態 === '送信済み' || item.状態 === '取りまとめ'; }
+// ご本人待ち（保留・確認待ち）の人の頭上に「?」を出す（確認待ちは2026-12-06、brain #-353）
+function isOwnerWait(item) { return item.状態 === '保留' || item.状態 === '確認待ち'; }
 
 function seatedPerson(px, deskTop, color, item, key) {
     return `<g ${personAttrs(item, key)}>
       ${seatedBody(px, deskTop, color, isWorking(item))}
-      ${item.状態 === '保留' ? bubble(px + 10, deskTop - 52) : ''}
+      ${isOwnerWait(item) ? bubble(px + 10, deskTop - 52) : ''}
     </g>`;
 }
 
@@ -230,7 +232,7 @@ function standingPerson(px, floorY, color, item, key) {
         <circle cx="${px}" cy="${floorY - 52}" r="9" fill="#f5d0b0"/>
         ${hairPath(px, floorY - 52)}
       </g>
-      ${item.状態 === '保留' ? bubble(px + 10, floorY - 74) : ''}
+      ${isOwnerWait(item) ? bubble(px + 10, floorY - 74) : ''}
     </g>`;
 }
 
@@ -847,10 +849,10 @@ function renderInbox() {
     if (!portal) return notYet;
     const list = portal.判断待ち || [];
     if (!list.length) return '<p class="sub">判断待ちの書類はありません。</p>';
-    return `<p class="sub">台帳で保留の依頼と、workファイルでご本人待ちのもの（${list.length}件）</p>
+    return `<p class="sub">台帳で保留・確認待ちの依頼と、workファイルでご本人待ちのもの（${list.length}件）</p>
       <div class="inbox">${list.map(x => `<div class="detail-item">
         <div class="detail-head"><span class="dot" style="background:${deptColor(x.部署)}"></span>
-          <strong>${escapeHtml(x.部署)}</strong><span class="badge${x.種類 === '保留' ? ' state-保留' : ''}">${x.種類 === '保留' ? '保留' : 'work'}</span></div>
+          <strong>${escapeHtml(x.部署)}</strong><span class="badge${x.種類 !== 'work' ? ` state-${escapeHtml(x.種類)}` : ''}">${x.種類 === 'work' ? 'work' : escapeHtml(x.種類)}</span></div>
         <dl>
           <dt>案件</dt><dd>${escapeHtml(x.案件 || '-')}${x.brain && x.brain !== x.案件 ? `（依頼 ${escapeHtml(x.brain)}）` : ''}</dd>
           <dt>件名</dt><dd>${escapeHtml(x.件名)}</dd>
@@ -933,7 +935,7 @@ function textInbox() {
     const list = portal?.判断待ち;
     if (!portal) return textSec('inbox', '判断待ち', null, notYet, true);
     const body = list?.length ? `<ul class="tlist">${list.map(x => `<li><span class="dot" style="background:${deptColor(x.部署)}"></span>
-        <strong>${escapeHtml(x.案件 || '-')}</strong> ${escapeHtml(x.件名)}<span class="sub">（${escapeHtml(x.部署)}・${x.種類 === '保留' ? '保留' : 'work'}）</span>
+        <strong>${escapeHtml(x.案件 || '-')}</strong> ${escapeHtml(x.件名)}<span class="sub">（${escapeHtml(x.部署)}・${escapeHtml(x.種類 || 'work')}）</span>
         <div class="sub">待ち：${escapeHtml(String(x.待ち || '').replace(/^待ち[：:]\s*/, ''))}${x.更新 ? `　更新 ${escapeHtml(shortDate(x.更新))}` : ''}</div>
         ${x.ファイル ? `<div class="path">${escapeHtml(x.ファイル)}</div>` : ''}</li>`).join('')}</ul>`
         : '<p class="sub">判断待ちの書類はありません。</p>';
@@ -1083,7 +1085,7 @@ function render(force = false) {
         <button class="pbtn" data-view="inbox">未決${waiting ? `<span class="count">${waiting}</span>` : ''}</button>
         <button class="pbtn" data-view="shelf">本棚${unread ? `<span class="count count-shelf">${unread}</span>` : ''}</button>
       </div>
-      <p class="sub legend">更新：${escapeHtml(shortTime(status.更新))}${offline ? '（前回の内容）' : ''}　座って手が動く＝作業中／横で立つ＝順番待ち／「?」＝保留</p>
+      <p class="sub legend">更新：${escapeHtml(shortTime(status.更新))}${offline ? '（前回の内容）' : ''}　座って手が動く＝作業中／横で立つ＝順番待ち／「?」＝保留・確認待ち</p>
       <div class="panel" id="detail">${renderDetail(groups)}</div>
       <details class="panel" data-keep="list"><summary>いまの依頼の一覧（${(status.依頼 || []).length}件）</summary>${renderList()}</details>`;
 

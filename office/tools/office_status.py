@@ -13,7 +13,7 @@
 - 状態の控えとエラーの記録は %LOCALAPPDATA%/office_status/ に置く
 2026-12-02 追加（brain #-254、仕様：同じworkの「決定事項（第2段）」）：作業のポータル用に app_data/office/portal.json も書く。
 - 中身：天気（myself/temp/morning_prep/<yymmdd>_天気.md の本文）・チャレンジ（myself/39challenge/2026-2027.csv の直近7日と累計pt）・
-  やりたいこと（schedule.py --yaritai の出力）・判断待ち（台帳で「保留」の依頼と、各部署のworkファイルで現在地の状態がご本人待ちのもの）
+  やりたいこと（schedule.py --yaritai の出力）・判断待ち（台帳で「保留」「確認待ち」の依頼と、各部署のworkファイルで現在地の状態がご本人待ちのもの）
 - 1分ごとに作り直し、中身が変わったときだけ書く（status.json のような生存の書き込みはしない）
 2026-12-03 追加（brain #-292）：今日の通知（[OF-NOTICE]。定期の要実施・2時のgitの点検・曜日の定例・d02の入力待ち・月曜の情報収集）と、
   チャレンジの設定数（d03の目標一覧の項目数）も載せる
@@ -63,7 +63,7 @@ WORK_DIRS = [("設計部", OFFICE / "lab" / "works", "*.md"),
 HEARTBEAT_MIN = 15
 PORTAL_SEC = 60  # ポータルを作り直す間隔（秒）
 WATCH_SEC = 2  # 台帳を見る間隔（ファイルの日時を見るだけなので軽い）
-SHOW = {"送信済み", "待ち", "保留"}  # 区切り・完了は出さない（席は空き）
+SHOW = {"送信済み", "待ち", "保留", "確認待ち"}  # 区切り・完了は出さない（席は空き）。確認待ちは2026-12-06、brain #-353
 
 
 def now_str():
@@ -302,7 +302,8 @@ def work_waiting():
 
 
 def ledger_on_hold():
-    """台帳で「保留」の依頼（その部署の会話がご本人の答えを待っている）。"""
+    """台帳で「保留」「確認待ち」の依頼（その部署の会話がご本人の答え・確認を待っている）。
+    確認待ち＝対話の依頼で、ご本人と話さないまま作業を終えたもの（2026-12-06、brain #-352・#-353）。"""
     out = []
     for f in sorted(LEDGER_DIR.glob("*.json")):
         try:
@@ -312,9 +313,11 @@ def ledger_on_hold():
         if led.get("状態") in ("完了", "中断"):
             continue
         for r in led.get("依頼", []):
-            if r.get("状態") == "保留":
-                out.append({"種類": "保留", "部署": r.get("送り先", ""), "案件": led.get("案件", f.stem),
-                            "件名": led.get("件名", ""), "待ち": f"{r.get('送り先', '')}の会話で保留（ご本人への質問など）",
+            st = r.get("状態")
+            if st in ("保留", "確認待ち"):
+                why = "保留（ご本人への質問など）" if st == "保留" else "確認待ち（ご本人がその会話で確かめる）"
+                out.append({"種類": st, "部署": r.get("送り先", ""), "案件": led.get("案件", f.stem),
+                            "件名": led.get("件名", ""), "待ち": f"{r.get('送り先', '')}の会話で{why}",
                             "brain": r.get("brain", ""), "更新": (r.get("受付") or "")[:10]})
     return out
 

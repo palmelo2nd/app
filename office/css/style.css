@@ -59,6 +59,7 @@ body {
 .dot { display:inline-block; width:10px; height:10px; border-radius:999px; flex:none; }
 .badge { display:inline-block; font-size:11px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--accent); white-space:nowrap; }
 .state-保留 { background:#fce4d6; color:#9c4221; }
+.state-確認待ち { background:#e8e0f5; color:#5b3f8c; }
 .state-待ち { background:#fff2cc; color:#7f6000; }
 
 /* 一覧（多くなったらスクロール） */
