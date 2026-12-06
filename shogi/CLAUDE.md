@@ -1,6 +1,6 @@
 # 開発方針：shogi（将棋検討）
 
-**Why:** 戦法・定跡の研究を主に、自分の対局の振り返りを従にした自分用の将棋検討アプリ（設計部：`office/lab/works/261126_将棋検討アプリ.md`、brain #-46）。第1段（brain #-229）の計画書は`app_data/docs/shogi/261201_第1段_盤面と研究ノート.md`。
+**Why:** 戦法・定跡の研究を主に、自分の対局の振り返りを従にした自分用の将棋検討アプリ（設計部：`office/works/261126_将棋検討アプリ.md`、brain #-46）。第1段（brain #-229）の計画書は`app_data/docs/shogi/261201_第1段_盤面と研究ノート.md`。
 **How to apply:** 共通ルールは[ルートCLAUDE.md](../CLAUDE.md)、見た目は[DESIGN.md](../DESIGN.md)。アプリをまたぐことは[MAP.md](../MAP.md)。
 
 ## 機能の索引（2026-12-01）
