@@ -56,7 +56,10 @@ CHALLENGE_DAYS = 7
 D02_FILE = OFFICE / "app" / "data" / "app_data" / "reading" / "02_dream" / "d02_お金の目標と実績.md"
 SCORE_CSV = OFFICE / "app" / "data" / "app_data" / "stock" / "score_history.csv"
 RESEARCH_DIR = OFFICE / "research" / "調査"
-WORK_DIRS = [("設計部", OFFICE / "lab" / "works", "*.md"),
+# 2026-12-06（brain #-373）：#-354で未完了のworkを全部署共有のoffice/works/に集めた。部署は現在地の「担当：<呼び名>」から取る
+# （部署が空の行）。lab/works・myself/worksには完了済みだけが残るが、古い置き場として読み続ける
+WORK_DIRS = [("", OFFICE / "works", "*.md"),
+             ("設計部", OFFICE / "lab" / "works", "*.md"),
              ("システム部", OFFICE / "app" / "data" / "app_data" / "docs", "*/*.md"),
              ("情報部", OFFICE / "research" / "調査", "*.md"),
              ("秘書", OFFICE / "myself" / "works", "*.md")]
@@ -290,9 +293,12 @@ def work_waiting():
     for dept, base, pattern in WORK_DIRS:
         for f in sorted(base.glob(pattern)):
             lines = (read_text(f, 20) or "").splitlines()
-            state = next((l.split("：", 1)[1] for l in lines if l.startswith("- 状態：")), "").split("｜")[0].strip()
+            state_line = next((l.split("：", 1)[1] for l in lines if l.startswith("- 状態：")), "")
+            state = state_line.split("｜")[0].strip()
             if not state or state.startswith("完了") or "待ち" not in state or "本人" not in state:
-                continue
+                continue  # 札の継続・定期も「待ち」を含まないので出さない
+            who = re.search(r"担当：([^｜\s]+)", state_line)
+            dept = who.group(1) if who else (dept or "未定")
             title = next((l[2:].strip() for l in lines if l.startswith("# ")), f.stem)
             m = re.search(r"#-?\d+", next((l for l in lines if l.startswith("- brain：")), ""))
             upd = re.search(r"更新：(\d{4}-\d{2}-\d{2})", "\n".join(lines))
