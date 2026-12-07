@@ -1,10 +1,11 @@
 // 家計簿（kakeibo）本体。2026-12-07、brain #219。計画書：app_data/docs/kakeibo/261207_家計簿アプリ第1段.md
-// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 2
-// 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期
-import * as gh from './modules/github.js?v=2';
-import * as st from './modules/storage.js?v=2';
-import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=2';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
+// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 3
+// 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期 ／ [KB-RECEIPT] レシートの読み取り
+import * as gh from './modules/github.js?v=3';
+import * as st from './modules/storage.js?v=3';
+import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=3';
+import * as rc from './modules/receipt.js?v=3';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=3';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 家計簿は family_data に固定（app_data_repo には従わない）
@@ -35,6 +36,7 @@ const state = {
     typeFilter: st.loadTypeFilter(),   // [KB-KIND] カレンダーとグラフの絞り込み（すべて／日常／一時）
     sync: { state: 'idle', msg: '' },
     flushing: false,
+    receipt: { status: rc.loadStatus(), entry: null, data: null, rows: null, img: null, busy: false },   // [KB-RECEIPT]
 };
 
 // ===== 共通の小物 =====
@@ -45,6 +47,7 @@ const ym = (y, m) => `${y}-${pad(m)}`;
 const isOffline = e => e instanceof TypeError;
 
 function toast(msg) {
+    document.querySelectorAll('.toast').forEach(t => t.remove());   // 重ならないように前のを消す
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = msg;
@@ -222,21 +225,24 @@ async function refresh() {
     setSync();
     render();
     flush();
+    checkReceipts();   // [KB-RECEIPT] 5分に1回まで
 }
 
 // ===== 画面の切り替え =====
 
 function render() {
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
-    for (const v of ['input', 'calendar', 'graph', 'settings']) $(`#view-${v}`).hidden = v !== state.view;
+    for (const v of ['input', 'calendar', 'graph', 'settings', 'receipt']) $(`#view-${v}`).hidden = v !== state.view;
     renderHead();
-    ({ input: renderInput, calendar: renderCalendar, graph: renderGraph, settings: renderSettings })[state.view]();
+    ({ input: renderInput, calendar: renderCalendar, graph: renderGraph, settings: renderSettings, receipt: renderReceipt })[state.view]();
 }
 
 function go(view) {
     if (state.view === 'input' && view !== 'input') readForm();
+    if (state.view === 'receipt' && view !== 'receipt') closeReceipt();
     state.view = view;
     render();
+    if (view === 'input') checkReceipts();
     window.scrollTo(0, 0);
 }
 
@@ -258,6 +264,11 @@ function renderHead() {
         head.innerHTML = `<div class="seg wide">${['支出', '収入', '年間支出', '年間収入'].map(t =>
             `<button type="button" data-tab="${t}" class="${state.graph.tab === t ? 'on' : ''}">${t}</button>`).join('')}</div>`;
         head.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.graph.tab = b.dataset.tab; state.graph.cat = null; render(); });
+    } else if (state.view === 'receipt') {
+        head.innerHTML = '<button class="nav" id="rc-back">◁</button><div class="title">レシートの確認</div><span class="nav-space"></span>';
+        $('#rc-back').onclick = () => {
+            if (state.receipt.entry) { closeReceipt(); render(); } else go('input');
+        };
     } else {
         head.innerHTML = '<div class="title">設定</div>';
     }
@@ -277,7 +288,7 @@ function renderInput() {
     if (f.cat && !list.includes(f.cat)) list.push(f.cat);
     const cat = f.cat || list[0] || '';
     $('#view-input').innerHTML = `
-      ${state.editing ? '<div class="edit-note">明細を編集しています</div>' : ''}
+      ${state.editing ? '<div class="edit-note">明細を編集しています</div>' : receiptBarHtml()}
       <div class="form"><div class="row amount"><label for="f-amount">金額</label>
         <input id="f-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="金額" value="${esc(f.amount)}"></div></div>
       <div class="form">
@@ -301,6 +312,7 @@ function renderInput() {
         document.querySelectorAll('#f-type [data-type]').forEach(x => x.classList.toggle('on', x === b));
     });
     $('#f-save').onclick = saveForm;
+    if (!state.editing) bindReceiptBar();
     if (state.editing) {
         $('#f-del').onclick = deleteEditing;
         $('#f-cancel').onclick = endEdit;
@@ -543,6 +555,203 @@ function renderGraph() {
       ${rows.length ? '' : '<div class="empty">明細はありません</div>'}</div>`;
     bindPeriod();
     view.querySelectorAll('.cat[data-cat]').forEach(el => el.onclick = () => { g.cat = el.dataset.cat; render(); window.scrollTo(0, 0); });
+}
+
+// ===== [KB-RECEIPT] レシートの読み取り（画像を置く→PCが読む→確認して登録） =====
+
+let receiptTimers = [];
+
+/** 一覧を確かめて、入力画面の帯を直す（force でなければ5分に1回まで） */
+async function checkReceipts(force = false) {
+    if (!state.token) return;
+    try {
+        if (await rc.check(state.token, OWNER, REPO, force)) {
+            state.receipt.status = rc.loadStatus();
+            if (state.view === 'input' && !state.editing) render();
+            else if (state.view === 'receipt' && !state.receipt.entry) render();
+        }
+    } catch (e) { console.warn(e); }
+}
+
+function receiptBarHtml() {
+    const { waiting, ready } = state.receipt.status;
+    const parts = [];
+    if (waiting.length) parts.push(`読み取り待ち ${waiting.length}件`);
+    if (ready.length) parts.push(`<b>確認待ち ${ready.length}件</b>`);
+    return `<div class="receipt-bar">
+      <label class="btn-sub receipt-pick">レシートを読み取る<input type="file" id="rc-file" accept="image/*" hidden></label>
+      ${parts.length ? `<button type="button" class="btn-link" id="rc-open">${parts.join('／')} ›</button>` : ''}
+    </div>`;
+}
+
+function bindReceiptBar() {
+    $('#rc-file').onchange = async e => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        if (!state.token) { alert('トークンを設定で登録してください'); return; }
+        readForm();
+        toast('レシートを送っています…');
+        try {
+            await rc.upload(state.token, OWNER, REPO, file);
+            state.receipt.status = rc.loadStatus();
+            toast('送りました。1〜3分で読み取ります');
+            render();
+            // PCの読み取り（1分ごと＋1分待ってまとめる）に合わせて、少しあとに確かめる
+            receiptTimers.forEach(clearTimeout);
+            receiptTimers = [150, 300].map(sec => setTimeout(() => checkReceipts(true), sec * 1000));
+        } catch (err) {
+            console.warn(err);
+            alert(isOffline(err) ? '圏外のため送れませんでした。つながってからもう一度撮ってください' : `送れませんでした：${err.message}`);
+        }
+    };
+    const open = $('#rc-open');
+    if (open) open.onclick = () => { readForm(); go('receipt'); checkReceipts(true); };
+}
+
+function closeReceipt() {
+    const r = state.receipt;
+    if (r.img) URL.revokeObjectURL(r.img);
+    Object.assign(r, { entry: null, data: null, rows: null, img: null, busy: false });
+}
+
+function receiptLabel(id) {
+    const m = id.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/);
+    return m ? `${+m[2]}/${+m[3]} ${m[4]}:${m[5]}に撮影` : id;
+}
+
+function renderReceipt() {
+    const r = state.receipt;
+    const view = $('#view-receipt');
+    if (!r.entry) {
+        const { waiting, ready } = r.status;
+        view.innerHTML = `
+          <div class="panel"><h2>確認待ち（${ready.length}件）</h2>
+            ${ready.length ? `<div class="rc-list">${ready.map(e => `<button type="button" class="rc-item" data-id="${esc(e.id)}">
+              <span>${esc(receiptLabel(e.id))}</span><span class="chev">›</span></button>`).join('')}</div>` : '<p>ありません</p>'}
+          </div>
+          <div class="panel"><h2>読み取り待ち（${waiting.length}件）</h2>
+            <p>PCが1分ごとに確かめて読みます（PCの電源が入っているときだけ）。${waiting.map(w => esc(receiptLabel(w.id))).join('、')}</p>
+            <div class="line"><button class="btn-sub" id="rc-check">いま確かめる</button></div>
+          </div>`;
+        view.querySelectorAll('.rc-item').forEach(b => b.onclick = () => openReceipt(ready.find(e => e.id === b.dataset.id)));
+        $('#rc-check').onclick = async () => { await checkReceipts(true); toast('確かめました'); render(); };
+        return;
+    }
+    if (!r.data) { view.innerHTML = '<div class="empty">読み込み中…</div>'; return; }
+    const d = r.data;
+    const sum = r.rows.reduce((s, x) => s + (Number(String(x['金額']).replace(/[^\d]/g, '')) || 0), 0);
+    const catOptions = (kind, cur) => {
+        const list = (state.cats?.[kind] || []).map(c => c.name);
+        if (cur && !list.includes(cur)) list.push(cur);
+        return list.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    };
+    view.innerHTML = `
+      ${r.img ? `<div class="rc-img"><img src="${r.img}" alt="レシート"></div>` : '<div class="empty">画像はありません</div>'}
+      <div class="panel rc-head">
+        <div><b>${esc(d['お店'] || '（お店の名前なし）')}</b>　${esc(d['日付'] || '')}</div>
+        <div>合計 ${yen(d['合計'] || 0)}　<span class="${d['合計'] && sum !== d['合計'] ? 'rc-ng' : 'rc-ok'}">明細の和 ${yen(sum)}</span></div>
+        ${d['注意'] ? `<p class="rc-note">${esc(d['注意'])}</p>` : ''}
+        ${(d['品目'] || []).length ? `<details><summary>品目（${d['品目'].length}件）</summary><div class="rc-items">${d['品目'].map(i =>
+            `<div><span>${esc(i['名前'])}<small>${esc(i['科目'])}</small></span><span>${yen(i['金額'] || 0)}</span></div>`).join('')}</div></details>` : ''}
+      </div>
+      ${r.rows.map((x, i) => `<div class="form rc-row" data-i="${i}">
+        <div class="row"><label>科目</label><select data-f="科目">${catOptions(x['区分'], x['科目'])}</select>
+          <button type="button" class="rc-del" data-del="${i}" title="この行を外す">×</button></div>
+        <div class="row amount"><label>金額</label><input data-f="金額" type="text" inputmode="numeric" value="${esc(Number(x['金額']).toLocaleString('ja-JP'))}"></div>
+        <div class="row"><label>メモ</label><input data-f="メモ" type="text" value="${esc(x['メモ'])}"></div>
+        <div class="row"><label>日付</label><input data-f="日付" type="date" value="${esc(x['日付'])}"></div>
+        <div class="row"><label>区分・種別</label><div class="seg small">${['支出', '収入'].map(k =>
+            `<button type="button" data-k="${k}" class="${x['区分'] === k ? 'on' : ''}">${k}</button>`).join('')}</div>
+          <div class="seg small">${['日常', '一時'].map(t =>
+            `<button type="button" data-t="${t}" class="${x['種別'] === t ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+      </div>`).join('')}
+      <div class="actions">
+        <button class="btn-link" id="rc-add">＋行を足す</button>
+        <button class="btn-main" id="rc-save" ${r.busy ? 'disabled' : ''}>${r.rows.length}件を登録</button>
+        <button class="btn-danger" id="rc-discard" ${r.busy ? 'disabled' : ''}>このレシートを捨てる</button>
+      </div>`;
+    const readRows = () => view.querySelectorAll('.rc-row').forEach(el => {
+        const x = r.rows[+el.dataset.i];
+        el.querySelectorAll('[data-f]').forEach(inp => { x[inp.dataset.f] = inp.value; });
+    });
+    view.querySelectorAll('.rc-row').forEach(el => {
+        const x = r.rows[+el.dataset.i];
+        el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+            readRows();
+            if (x['区分'] !== b.dataset.k) { x['区分'] = b.dataset.k; x['科目'] = (state.cats?.[x['区分']] || [])[0]?.name || ''; }
+            render();
+        });
+        el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { readRows(); x['種別'] = b.dataset.t; render(); });
+        el.querySelector('[data-f="金額"]').addEventListener('input', e => {
+            const digits = e.target.value.replace(/[^\d]/g, '');
+            e.target.value = digits ? Number(digits).toLocaleString('ja-JP') : '';
+        });
+        el.querySelector('[data-f="金額"]').addEventListener('change', () => { readRows(); render(); });
+    });
+    view.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { readRows(); r.rows.splice(+b.dataset.del, 1); render(); });
+    $('#rc-add').onclick = () => {
+        readRows();
+        r.rows.push({ '日付': d['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': d['お店'] || '', '金額': '', '種別': '日常' });
+        render();
+    };
+    $('#rc-save').onclick = () => { readRows(); registerReceipt(); };
+    $('#rc-discard').onclick = () => {
+        if (!confirm('このレシートの画像と読み取り結果を消します（明細には入れません）。よろしいですか？')) return;
+        finishReceipt('捨てました');
+    };
+}
+
+async function openReceipt(entry) {
+    if (!entry) return;
+    const r = state.receipt;
+    r.entry = entry;
+    render();
+    window.scrollTo(0, 0);
+    try {
+        const [data, img] = await Promise.all([
+            rc.loadResult(state.token, OWNER, REPO, entry),
+            rc.loadImageUrl(state.token, OWNER, REPO, entry).catch(e => { console.warn(e); return null; }),
+        ]);
+        if (r.entry !== entry) { if (img) URL.revokeObjectURL(img); return; }
+        r.data = data;
+        r.img = img;
+        r.rows = (data['明細案'] || []).map(x => ({ ...x }));
+        if (!r.rows.length) r.rows.push({ '日付': data['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': data['お店'] || '', '金額': '', '種別': '日常' });
+    } catch (e) {
+        console.warn(e);
+        alert(`読み込めませんでした：${e.message}`);
+        closeReceipt();
+    }
+    if (state.view === 'receipt') render();
+}
+
+function registerReceipt() {
+    const r = state.receipt;
+    const rows = r.rows.map(x => ({ ...x, '金額': Number(String(x['金額']).replace(/[^\d]/g, '')) || 0 }));
+    if (!rows.length) { toast('明細がありません。捨てるときは「このレシートを捨てる」'); return; }
+    if (rows.some(x => !x['金額'])) { toast('金額の無い行があります'); return; }
+    if (rows.some(x => !/^\d{4}-\d{2}-\d{2}$/.test(x['日付']))) { toast('日付の無い行があります'); return; }
+    const now = nowString();
+    const ops = rows.map(x => ({ op: 'upsert', year: x['日付'].slice(0, 4), item: {
+        id: newId(x['日付']), '日付': x['日付'], '区分': x['区分'], '科目': x['科目'], 'メモ': String(x['メモ'] || '').trim(),
+        '金額': x['金額'], '種別': x['種別'] === '一時' ? '一時' : '日常', '登録日時': now, '更新日時': now } }));
+    r.busy = true;
+    Promise.all([...new Set(ops.map(o => o.year))].map(y => ensureYear(y))).then(() => {
+        commit(ops);
+        finishReceipt(`${ops.length}件を登録しました`);
+    });
+}
+
+async function finishReceipt(msg) {
+    const r = state.receipt;
+    const entry = r.entry;
+    r.busy = true;
+    const ok = await rc.remove(state.token, OWNER, REPO, entry);
+    state.receipt.status = rc.loadStatus();
+    closeReceipt();
+    toast(ok ? msg : `${msg}（画像はあとで消します）`);
+    if (state.receipt.status.ready.length) render(); else go('input');
 }
 
 // ===== [KB-SET] 設定・CSV出力 =====

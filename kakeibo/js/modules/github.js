@@ -59,3 +59,47 @@ export async function saveFile(token, owner, repo, path, content, sha, message) 
     const data = await response.json();
     return data.content.sha;
 }
+
+// ===== [KB-RECEIPT] レシートの画像と読み取り結果（2026-12-07、第2段） =====
+
+/** フォルダ直下のファイルの一覧（name・sha。フォルダが無ければ空） */
+export async function listFiles(token, owner, repo, dirPath) {
+    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${dirPath}`;
+    const response = await fetch(url, { headers: authHeaders(token), cache: 'no-store' });
+    if (response.status === 404) return [];
+    if (!response.ok) throw httpError('一覧取得失敗', response.status);
+    const data = await response.json();
+    return Array.isArray(data) ? data.filter(f => f.type === 'file').map(f => ({ name: f.name, sha: f.sha })) : [];
+}
+
+/** バイナリ（画像）を新しく置く。base64 はすでに符号化したもの */
+export async function saveBase64(token, owner, repo, path, base64, message) {
+    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
+    const response = await fetch(url, {
+        method: 'PUT',
+        headers: { ...authHeaders(token), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, content: base64 })
+    });
+    if (!response.ok) throw httpError('保存失敗', response.status);
+    return (await response.json()).content.sha;
+}
+
+/** 画像を Blob で取る */
+export async function fetchBlob(token, owner, repo, path) {
+    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
+    const response = await fetch(url, { headers: authHeaders(token, 'application/vnd.github.raw+json'), cache: 'no-store' });
+    if (!response.ok) throw httpError('取得失敗', response.status);
+    return response.blob();
+}
+
+/** ファイルを消す（無ければ何もしない） */
+export async function deleteFile(token, owner, repo, path, sha, message) {
+    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
+    const response = await fetch(url, {
+        method: 'DELETE',
+        headers: { ...authHeaders(token), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, sha })
+    });
+    if (response.status === 404) return;
+    if (!response.ok) throw httpError('削除失敗', response.status);
+}

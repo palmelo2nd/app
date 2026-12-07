@@ -129,3 +129,25 @@ button, input, select { font-family: inherit; }
 .catlist .c .n { flex: 1; }
 .catlist .c button { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
 .version { color: var(--muted); font-size: 11px; margin-left: 8px; }
+
+/* [KB-RECEIPT] レシートの読み取り */
+.receipt-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px 0; flex-wrap: wrap; }
+.receipt-pick { display: inline-block; }
+.receipt-bar .btn-link b { color: var(--expense); font-weight: 600; }
+.head .nav-space { width: 40px; }
+.rc-list { border: 1px solid var(--border); border-radius: 6px; max-height: 340px; overflow-y: auto; }
+.rc-item { display: flex; justify-content: space-between; width: 100%; background: #fff; border: none; border-bottom: 1px solid #eef0f3; padding: 12px; font-size: 15px; cursor: pointer; text-align: left; }
+.rc-item:last-child { border-bottom: none; }
+.rc-item .chev { color: #bbb; }
+.rc-img { background: #333; text-align: center; max-height: 55vh; overflow-y: auto; }
+.rc-img img { max-width: 100%; display: block; margin: 0 auto; }
+.rc-head { font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.rc-ok { color: var(--muted); }
+.rc-ng { color: var(--danger); font-weight: 600; }
+.rc-note { color: #9c4221 !important; background: #fce4d6; border-radius: 6px; padding: 6px 8px; }
+.rc-items { max-height: 240px; overflow-y: auto; margin-top: 6px; }
+.rc-items div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid #eef0f3; }
+.rc-items small { color: var(--muted); margin-left: 6px; }
+.rc-row .row .seg.small + .seg.small { margin-left: 8px; }
+.rc-del { margin-left: 8px; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 2px 9px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.rc-row .row label { width: 5.5em; }
