@@ -1,6 +1,6 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 23
-import { loadToken, saveToken, activate } from './modules/storage.js?v=24';
+// 現在のバージョン: 25
+import { loadToken, saveToken, activate } from './modules/storage.js?v=25';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -37,6 +37,7 @@ const APPS = [
     { id: 'hobby',  name: '趣味ハブ', desc: '将棋など、趣味の最新情報と日程' },
     { id: 'office', name: 'オフィス', desc: '各部署の作業のようす（作業風景）' },
     { id: 'shogi',  name: '将棋検討', desc: '戦法ごとの研究ノート・棋譜・評価値', offline: true },
+    { id: 'kakeibo', name: '家計簿', desc: '明細の入力・カレンダー・月別/年別/科目別・CSV出力', offline: true },
 ];
 
 // (2) インプット: token  (3) メイン — GitHub Contents APIでapps.jsonを取得  (4) アウトプット — 表示するアプリIDの配列

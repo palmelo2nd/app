@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#3fa9dd">
+<title>家計簿</title>
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div class="app">
+  <!-- 上の帯：画面ごとに中身を入れ替える（入力＝支出/収入、カレンダー＝月の移動、グラフ＝タブ） -->
+  <header class="head" id="head"></header>
+  <div class="sync" id="sync" hidden></div>
+
+  <main id="view-input" class="view"></main>
+  <main id="view-calendar" class="view" hidden></main>
+  <main id="view-graph" class="view" hidden></main>
+  <main id="view-settings" class="view" hidden></main>
+
+  <!-- 下のタブ -->
+  <nav class="tabbar">
+    <button type="button" class="tab" data-view="input">
+      <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"/></svg><span>入力</span></button>
+    <button type="button" class="tab" data-view="calendar">
+      <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M8 14h2M12 14h2M8 17h2"/></svg><span>カレンダー</span></button>
+    <button type="button" class="tab" data-view="graph">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg><span>グラフ</span></button>
+    <button type="button" class="tab" data-view="settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>設定</span></button>
+  </nav>
+</div>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
