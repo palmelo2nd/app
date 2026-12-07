@@ -38,3 +38,10 @@ export function loadYears() {
     try { return JSON.parse(safeGet(YEARS_KEY) || '[]'); } catch (_) { return []; }
 }
 export function saveYears(list) { safeSet(YEARS_KEY, JSON.stringify(list)); }
+
+// [KB-KIND] カレンダーとグラフの絞り込み（すべて／日常／一時）
+export function loadTypeFilter() {
+    const v = safeGet('kakeibo_type_filter');
+    return ['すべて', '日常', '一時'].includes(v) ? v : 'すべて';
+}
+export function saveTypeFilter(v) { safeSet('kakeibo_type_filter', v); }

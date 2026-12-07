@@ -9,7 +9,7 @@
 - 列を足すときは`dataModel.js`の`COLUMNS`と`tools/import_old.py`の`COLUMNS`をそろえる。読み込みは見出し行で列を引くので、古いファイルに無い列は空になる
 - 見た目：配置は旧家計簿アプリに似せる（下に入力・カレンダー・グラフ・設定のタブ）。色・文字・角は`DESIGN.md`に沿うが、テーマカラーはご本人の指定で水色（`--theme`）。主ボタンも水色（DESIGN.mdの緑の例外）
 - localStorageのキーは`kakeibo_`、Cache Storageは`kakeibo-shell`。「キャッシュ更新」は`kakeibo-shell`と自分のSWだけ消す
-- キャッシュバスティング：`index.html`と全importの`?v=N`をそろえて上げる（今は1）
+- キャッシュバスティング：`index.html`と全importの`?v=N`をそろえて上げる（今は2）
 
 ## 機能の索引
 | 記号 | 機能 | 資料 | 主なコード |
@@ -17,6 +17,7 @@
 | [KB-DATA] | 明細のCSV（年ごとのファイル）・集計 | `docs/data.md` | `js/modules/dataModel.js` |
 | [KB-SYNC] | 保存と同期（未送信・圏外・ぶつかり） | `docs/data.md` | `js/app.js`の`commit`・`flush`・`sendOp`、`js/modules/github.js`・`storage.js` |
 | [KB-INPUT] | 入力・編集・削除 | `README.md` | `js/app.js`の`renderInput`・`saveForm`・`startEdit` |
+| [KB-KIND] | 日常／一時（入力の切り替え、カレンダー・グラフの絞り込み） | `README.md`・第2段の計画書 | `js/app.js`の`byType`・`typeFilterHtml`、`storage.js`の`loadTypeFilter` |
 | [KB-CAL] | カレンダー | `README.md` | `js/app.js`の`renderCalendar` |
 | [KB-GRAPH] | 月別・年別・科目別（円グラフ） | `README.md` | `js/app.js`の`renderGraph`・`donutSvg` |
 | [KB-SET] | 設定（トークン・科目・CSV出力・キャッシュ更新） | `README.md` | `js/app.js`の`renderSettings`・`catAction`・`exportCSV` |
@@ -26,5 +27,5 @@
 - Playwright（Python版。`C:/Users/fuji1/miniforge3`に入っている。Node版は無い）で、`code/`をローカルのサーバー（`python -m http.server`）で開き、`api.github.com`への通信を差し替えて確かめる（読み・書き・409・圏外は`route.abort`で）。iPhoneの大きさで画面を撮って見る
 - 2026-12-07の確認の台本：`office/myself/temp/kakeibo_test/test.py`・`test_off.py`
 
-## 第2段以降（計画書の「第2段以降」）
-日常／一時の切り替え（列`種別`は用意済み）、税金などの記載、レシート画像の読み取り（Claude API）、貯金額・予算、検索、繰り返し入力
+## これから（第2段の計画書 `app_data/docs/kakeibo/261207_家計簿アプリ第2段.md`）
+レシート画像の読み取り（PCの定期処理でClaude Codeが読む案。第2段の計画書）、税金などの記載（ご本人が科目を足す）、貯金額・予算、検索、繰り返し入力

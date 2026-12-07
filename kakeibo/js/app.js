@@ -1,10 +1,10 @@
 // 家計簿（kakeibo）本体。2026-12-07、brain #219。計画書：app_data/docs/kakeibo/261207_家計簿アプリ第1段.md
-// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 1
-// 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期
-import * as gh from './modules/github.js?v=1';
-import * as st from './modules/storage.js?v=1';
-import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=1';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=1';
+// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 2
+// 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期
+import * as gh from './modules/github.js?v=2';
+import * as st from './modules/storage.js?v=2';
+import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=2';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 家計簿は family_data に固定（app_data_repo には従わない）
@@ -26,12 +26,13 @@ const state = {
     yearList: st.loadYears(),  // データのある年
     view: 'input',
     kind: '支出',              // 入力中の区分
-    form: { amount: '', cat: '', memo: '', date: today },
+    form: { amount: '', cat: '', memo: '', date: today, type: '日常' },
     editing: null,             // 編集中の明細（{...item, _year}）
     returnTo: null,            // 編集を終えたら戻る画面
     cal: { y: +today.slice(0, 4), m: +today.slice(5, 7), sel: null },
     graph: { tab: '支出', y: +today.slice(0, 4), m: +today.slice(5, 7), cat: null },
     setKind: '支出',
+    typeFilter: st.loadTypeFilter(),   // [KB-KIND] カレンダーとグラフの絞り込み（すべて／日常／一時）
     sync: { state: 'idle', msg: '' },
     flushing: false,
 };
@@ -267,7 +268,7 @@ function renderHead() {
 function readForm() {
     const v = id => $(id)?.value;
     if (!$('#f-amount')) return;
-    state.form = { amount: v('#f-amount'), cat: v('#f-cat'), memo: v('#f-memo'), date: v('#f-date') || today };
+    state.form = { amount: v('#f-amount'), cat: v('#f-cat'), memo: v('#f-memo'), date: v('#f-date') || today, type: state.form.type || '日常' };
 }
 
 function renderInput() {
@@ -284,6 +285,8 @@ function renderInput() {
             `<option ${n === cat ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
         <div class="row"><label for="f-memo">メモ</label><input id="f-memo" type="text" placeholder="品目やお店" value="${esc(f.memo)}"></div>
         <div class="row"><label for="f-date">日付</label><input id="f-date" type="date" value="${esc(f.date)}"></div>
+        <div class="row"><label>種別</label><div class="seg small" id="f-type">${['日常', '一時'].map(t =>
+            `<button type="button" data-type="${t}" class="${(f.type || '日常') === t ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       </div>
       <div class="actions">
         <button class="btn-main" id="f-save">保存</button>
@@ -292,6 +295,10 @@ function renderInput() {
     $('#f-amount').addEventListener('input', e => {
         const digits = e.target.value.replace(/[^\d]/g, '');
         e.target.value = digits ? Number(digits).toLocaleString('ja-JP') : '';
+    });
+    document.querySelectorAll('#f-type [data-type]').forEach(b => b.onclick = () => {
+        state.form.type = b.dataset.type;
+        document.querySelectorAll('#f-type [data-type]').forEach(x => x.classList.toggle('on', x === b));
     });
     $('#f-save').onclick = saveForm;
     if (state.editing) {
@@ -310,7 +317,7 @@ function saveForm() {
     const now = nowString();
     if (state.editing) {
         const old = state.editing;
-        const item = { ...old, '日付': f.date, '区分': state.kind, '科目': f.cat, 'メモ': f.memo.trim(), '金額': amount, '更新日時': now };
+        const item = { ...old, '日付': f.date, '区分': state.kind, '科目': f.cat, 'メモ': f.memo.trim(), '金額': amount, '種別': f.type || '日常', '更新日時': now };
         delete item._year;
         const ops = [];
         if (old._year !== year) ops.push({ op: 'delete', year: old._year, id: old.id });
@@ -319,11 +326,11 @@ function saveForm() {
         return;
     }
     const item = { id: newId(f.date), '日付': f.date, '区分': state.kind, '科目': f.cat, 'メモ': f.memo.trim(), '金額': amount,
-        '種別': '日常', '登録日時': now, '更新日時': now };
+        '種別': f.type || '日常', '登録日時': now, '更新日時': now };
     ensureYear(year).then(() => {
         commit([{ op: 'upsert', year, item }]);
-        toast(`保存しました（${f.date.slice(5).replace('-', '/')} ${f.cat} ${yen(amount)}）`);
-        state.form = { ...state.form, amount: '', memo: '' };   // 日付と科目は残す（続けて入れやすく）
+        toast(`保存しました（${f.date.slice(5).replace('-', '/')} ${f.cat} ${yen(amount)}${f.type === '一時' ? '・一時' : ''}）`);
+        state.form = { ...state.form, amount: '', memo: '', type: '日常' };   // 日付と科目は残す（続けて入れやすく）。一時は例外なので日常に戻す
         render();
         $('#f-amount').focus();
     });
@@ -337,14 +344,14 @@ function startEdit(year, id) {
     state.returnTo = state.view;
     state.kind = item['区分'];
     state.savedForm = state.form;
-    state.form = { amount: item['金額'].toLocaleString('ja-JP'), cat: item['科目'], memo: item['メモ'], date: item['日付'] };
+    state.form = { amount: item['金額'].toLocaleString('ja-JP'), cat: item['科目'], memo: item['メモ'], date: item['日付'], type: item['種別'] || '日常' };
     go('input');
 }
 
 function endEdit() {
     const back = state.returnTo || 'calendar';
     state.editing = null;
-    state.form = state.savedForm || { amount: '', cat: '', memo: '', date: today };
+    state.form = state.savedForm || { amount: '', cat: '', memo: '', date: today, type: '日常' };
     state.kind = '支出';
     go(back);
 }
@@ -355,6 +362,26 @@ function deleteEditing() {
     commit([{ op: 'delete', year: it._year, id: it.id }]);
     toast('削除しました');
     endEdit();
+}
+
+// ===== [KB-KIND] 日常／一時の絞り込み（カレンダーとグラフで共用） =====
+
+function byType(items) {
+    const t = state.typeFilter;
+    return t === 'すべて' ? items : items.filter(it => (it['種別'] || '日常') === t);
+}
+
+function typeFilterHtml() {
+    return `<div class="type-filter"><div class="seg small">${['すべて', '日常', '一時'].map(t =>
+        `<button type="button" data-tf="${t}" class="${state.typeFilter === t ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
+}
+
+function bindTypeFilter(root) {
+    root.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => {
+        state.typeFilter = b.dataset.tf;
+        st.saveTypeFilter(state.typeFilter);
+        render();
+    });
 }
 
 // ===== 明細の一覧（カレンダー・グラフの科目で共用） =====
@@ -392,7 +419,7 @@ function renderCalendar() {
         return;
     }
     const prefix = ym(y, m);
-    const monthItems = state.years.get(String(y)).filter(it => it['日付'].startsWith(prefix));
+    const monthItems = byType(state.years.get(String(y)).filter(it => it['日付'].startsWith(prefix)));
     const byDay = new Map();
     for (const it of monthItems) {
         const d = +it['日付'].slice(8);
@@ -421,6 +448,7 @@ function renderCalendar() {
     const tt = totals(monthItems);
     const shown = sel ? monthItems.filter(it => +it['日付'].slice(8) === sel) : monthItems;
     view.innerHTML = `
+      ${typeFilterHtml()}
       <div class="cal">${cells}</div>
       <div class="summary">
         <div><small>収入</small><b>${yen(tt.income)}</b></div>
@@ -430,6 +458,7 @@ function renderCalendar() {
       ${sel ? `<div class="day-tools"><span>${m}月${sel}日の明細</span><span>
         <button class="btn-link" id="day-add">＋この日に追加</button><button class="btn-link" id="day-all">月の全部</button></span></div>` : ''}
       ${itemListHtml(shown)}`;
+    bindTypeFilter(view);
     view.querySelectorAll('.day[data-day]').forEach(el => el.onclick = () => {
         const d = +el.dataset.day;
         state.cal.sel = state.cal.sel === d ? null : d;
@@ -485,12 +514,13 @@ function renderGraph() {
     }
     const prefix = yearly ? String(g.y) : ym(g.y, g.m);
     const label = yearly ? `${g.y}年` : `${g.y}年${pad(g.m)}月`;
-    const items = state.years.get(String(g.y)).filter(it => it['区分'] === kind && it['日付'].startsWith(prefix));
-    const period = `<div class="period"><button class="nav" id="g-prev">◁</button><div class="label">${label}</div><button class="nav" id="g-next">▷</button></div>`;
+    const items = byType(state.years.get(String(g.y)).filter(it => it['区分'] === kind && it['日付'].startsWith(prefix)));
+    const period = `<div class="period"><button class="nav" id="g-prev">◁</button><div class="label">${label}</div><button class="nav" id="g-next">▷</button></div>${typeFilterHtml()}`;
     const bindPeriod = () => {
         const move = d => { if (yearly) g.y += d; else shiftMonth(g, d); render(); };
         $('#g-prev').onclick = () => move(-1);
         $('#g-next').onclick = () => move(1);
+        bindTypeFilter(view);
     };
     if (g.cat) {
         const list = items.filter(it => it['科目'] === g.cat);

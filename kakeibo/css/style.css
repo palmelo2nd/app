@@ -17,6 +17,13 @@ html, body { margin: 0; background: #f0f2f5; color: #333;
 button, input, select { font-family: inherit; }
 .app { max-width: 640px; margin: 0 auto; min-height: 100vh; background: #f7f8fa; padding-bottom: 84px; }
 
+/* [KB-KIND] 日常／一時（入力の切り替えと、カレンダー・グラフの絞り込み） */
+.seg.small { border: 1px solid var(--border); padding: 2px; }
+.seg.small button { padding: 4px 14px; font-size: 13px; }
+.form .row .seg.small { margin-left: auto; }
+.type-filter { display: flex; justify-content: center; padding: 8px 0; }
+.view#view-calendar .type-filter { background: #fff; border-bottom: 1px solid var(--border); }
+
 /* 上の帯 */
 .head { position: sticky; top: 0; z-index: 10; background: var(--theme); color: #fff;
   padding: calc(env(safe-area-inset-top) + 10px) 12px 10px; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; }
