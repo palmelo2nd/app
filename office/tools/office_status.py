@@ -546,9 +546,28 @@ def notice_info():
     return out
 
 
+def notice_news():
+    """月曜のニュースの定期収集の結果（weekly_news.pyの下書き、brain #-411）。種類は情報収集にまとめる。"""
+    text = prep_file("ニュース")
+    if not text:
+        return []
+    out = []
+    pages = [v for v in md_section(text, "載せたページ") if v != "なし"]
+    for v in pages:
+        out.append({"種類": "情報収集", "本文": f"ニュース：{v}"})
+    if pages:
+        out.append({"種類": "情報収集", "本文": "お読みになって確かめたら、情報部で【仮】を外し、趣味ハブの候補を反映できます"})
+    for v in md_section(text, "失敗・メモ"):
+        out.append({"種類": "情報収集", "本文": f"ニュースの失敗・メモ：{v}"})
+    for v in md_section(text, "同期"):
+        if "push済み" not in v:
+            out.append({"種類": "情報収集", "本文": f"ニュースの同期：{v}"})
+    return out
+
+
 def build_notice():
     out = []
-    for f in (notice_routine, notice_periodic, notice_git, notice_d02, notice_info):
+    for f in (notice_routine, notice_periodic, notice_git, notice_d02, notice_info, notice_news):
         try:
             out += f()
         except Exception as e:
