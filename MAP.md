@@ -18,7 +18,7 @@
 | stock | 投資管理 | 共通＝`stock_data/stock/`、個人＝`app_data_repo`の`stock/`（`users/`） | ST |
 | cook | 料理データベース | `app_data_repo`に従う | CK |
 | skillmap・opnote | 両親との取り組み（save向け） | `save_data/skillmap/`・`save_data/opnote/` | SM・ON |
-| world・japan | 地図（読み取り専用） | コード側`data/`（`tools/build_data.py`で作る） | WD・JP |
+| world・japan | 地図（worldは読み取り専用。japanは段階Bから行ったことのある場所を書く） | コード側`data/`（`tools/build_data.py`で作る）。japanの記録は`app_data/japan/visits.json`（app_data固定、2026-12-08、brain #-417） | WD・JP |
 | hobby | 趣味ハブ（読み取り専用） | `app_data/hobby/`（情報部が書く） | HB |
 | office | オフィスの作業風景・作業のポータル・各アプリの入口 | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く）、`office/依頼.json`（アプリが書き、秘書が拾う）、`index/apps.json`（読むだけ） | OF |
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
@@ -27,7 +27,7 @@
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
 
 - 入口：`index_my`（my＝`app_data`）／`index_fam`（`family_data`）／`index_save`（`save_data`）。中身は`index_common/`（`js/app.js`の`APPS`がアプリの一覧。メニューは各データリポジトリの`index/apps.json`）。管理者用の`master`は3つの入口とトークンをまとめる
-- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogiはapp_data固定、kakeiboはfamily_data固定）、ほかはapp_data固定。kakeiboのトークンは自分のキー`kakeibo_pat_token`か`index_pat_token_family_data`を読み、`APP_TOKEN_KEYS`には入れない（index_myで上書きされないため）。officeも、読み込めたトークンを同じキー（＋hobby・flickflock）へ書き、`app_data_repo`をapp_dataにする（officeから開いたアプリで入れ直さないため。2026-12-05。キーの一覧は`index_common/js/modules/storage.js`の`APP_TOKEN_KEYS`と`office/js/modules/storage.js`の`HANDOFF_KEYS`の2か所にあるので、アプリが増えたら両方に足す）
+- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogi・japanはapp_data固定、kakeiboはfamily_data固定）、ほかはapp_data固定。kakeiboのトークンは自分のキー`kakeibo_pat_token`か`index_pat_token_family_data`を読み、`APP_TOKEN_KEYS`には入れない（index_myで上書きされないため）。officeも、読み込めたトークンを同じキー（＋hobby・flickflock）へ書き、`app_data_repo`をapp_dataにする（officeから開いたアプリで入れ直さないため。2026-12-05。キーの一覧は`index_common/js/modules/storage.js`の`APP_TOKEN_KEYS`と`office/js/modules/storage.js`の`HANDOFF_KEYS`の2か所にあるので、アプリが増えたら両方に足す）
 
 ## 2. データの流れ（アプリの外から書くもの）
 
@@ -54,6 +54,7 @@
 
 | 部品 | 置き場 | 使うアプリ | 直すとき |
 |---|---|---|---|
+| 未送信の積み方（端末に当てて積む→読み直してidで当てる→保存、409・422はやり直す） | 各アプリの`js/app.js`の同期の節（複製） | kakeibo（`[KB-SYNC]`、年ごとのCSVに1件ずつ）・japan（`[JP-SYNC]`、visits.jsonにまとめて。ぶつかりは両方残す`js/modules/visits.js`） | 片方を直したら、もう片方に要るか確かめる |
 | Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi・kakeibo | 全部の`sw.js`の`?v=N`を上げる |
 | SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary・kakeibo（ほぼ同じ）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
 | 図の全画面・拡大 | `reading/js/modules/diagramZoom.js`・`brain/js/views/diagramZoom.js`（複製） | reading・brain | 両方を合わせて直す |

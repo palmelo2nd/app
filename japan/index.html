@@ -6,16 +6,17 @@
 <title>Japan</title>
 <!-- css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用（brain等と同じ方式）。変えるときは js/app.js の DATA_VERSION も含め全箇所を同じ新しい値にする -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.15.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 </head>
 <body>
 <div class="app-shell">
 
-  <!-- 常時表示バー（データの読み書きが無いので、読込・保存・トークンは置かない） -->
+  <!-- 常時表示バー。段階Bから、行ったことのある場所の同期の状態（未送信の件数）も出す。トークンは「表示」の設定に置く -->
   <div class="top-bar">
     <span class="top-bar-title">Japan</span>
     <span id="network-status-top" class="js-network-status"></span>
+    <span id="sync-status" class="sync-status" hidden></span>
     <div class="top-bar-group">
         <button id="cache-reset-btn" class="js-cache-reset-btn" title="デバイス等で更新が反映されない場合に押してください">キャッシュ更新</button>
         <span id="app-version-badge" class="app-version-badge"></span>
@@ -25,7 +26,23 @@
   <!-- 地方ボタン：その地方へ寄せ、下の一覧もその地方に絞る（ボタンは js/app.js が作る） -->
   <div class="region-bar" id="region-bar"></div>
 
+  <!-- [JP-VISIT] レイヤー（段階B） -->
+  <div class="layer-bar">
+    <label><input type="checkbox" id="layer-prefs"> 都道府県</label>
+    <label><input type="checkbox" id="layer-visits"> 行ったことのあるところ</label>
+    <span class="layer-note" id="layer-need-token" hidden>トークンを登録してください（下の「表示」の設定）</span>
+  </div>
+
+  <!-- 行先を置く・県をまとめて記録のあいだだけ出す -->
+  <div class="mode-bar" id="mode-bar" hidden>
+    <span id="mode-text"></span>
+    <button type="button" id="mode-end">終わる</button>
+  </div>
+
   <div id="map" class="map"></div>
+
+  <!-- 入力・旅行の中身・行先（js/app.js の [JP-VISIT] が中身を作る） -->
+  <section class="panel edit-panel" id="edit-panel" hidden></section>
 
   <!-- 選んだ県 -->
   <section class="panel" id="pref-panel">
@@ -41,7 +58,26 @@
         <dt>地方</dt><dd id="pref-region"></dd>
         <dt>県庁所在地</dt><dd id="pref-capital"></dd>
       </dl>
+      <div id="pref-visits" class="pref-visits" hidden>
+        <h4 class="sub-title">この県に行った記録</h4>
+        <ul class="country-list v-list" id="pref-visit-list"></ul>
+      </div>
     </div>
+  </section>
+
+  <!-- [JP-VISIT] 記録する・記録の一覧 -->
+  <section class="panel">
+    <div class="list-head">
+      <h3 class="panel-title">行ったことのあるところ</h3>
+      <span class="count" id="record-count"></span>
+    </div>
+    <p class="hint" id="record-need-token" hidden>記録はGitHub（非公開のapp_data）に保存します。下の「表示」の設定でトークンを登録してください。</p>
+    <div class="btn-row" id="record-actions">
+      <button type="button" class="btn-primary" data-act="trip">旅行を記録</button>
+      <button type="button" class="btn-sub" data-act="pin">ピンだけ置く</button>
+      <button type="button" class="btn-sub" data-act="bulk">県をまとめて記録</button>
+    </div>
+    <ul class="country-list v-list" id="record-list"></ul>
   </section>
 
   <!-- 一覧・検索 -->
@@ -68,6 +104,15 @@
     </div>
     <div class="legend" id="legend"></div>
     <details class="help">
+      <summary>設定（トークン）</summary>
+      <p>行ったことのあるところは、非公開のデータリポジトリ（app_data の japan/visits.json）に保存します。index_my・officeから開けば、そこで入れたトークンを引き継ぎます。</p>
+      <div class="row">
+        <input type="password" id="token-input" placeholder="GitHubのトークン" autocomplete="off">
+        <button type="button" class="btn-sub" id="token-save">登録</button>
+        <span class="count" id="token-state"></span>
+      </div>
+    </details>
+    <details class="help">
       <summary>この地図について</summary>
       <p>都道府県の境界は、国土交通省の国土数値情報（行政区域）を、軽くするため県ごとにまとめて簡略化したものです。拡大すると海岸線が角ばって見えます。細かく見たいときは、背景を「地図（OpenFreeMap）」にしてください。</p>
       <p>北方領土・竹島は日本の見解に合わせて、それぞれ北海道・島根県に含めています。地方は8地方区分（北海道・東北・関東・中部・近畿・中国・四国・九州沖縄）です。県庁所在地の印は、その市（東京都は新宿区）の区域の中心あたりに付けています（県庁の建物の位置ではありません）。</p>
@@ -76,6 +121,6 @@
 
   <p class="credit" id="credit">出典：国土交通省国土数値情報ダウンロードサイト（https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html）。「国土数値情報（行政区域データ）」（国土交通省）をもとに作成（県ごとにまとめ、簡略化）。背景の地図：© OpenStreetMap contributors（OpenFreeMap）。</p>
 </div>
-<script type="module" src="js/app.js?v=3"></script>
+<script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

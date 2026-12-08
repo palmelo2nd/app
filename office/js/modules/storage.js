@@ -23,7 +23,7 @@ export function saveToken(token) { safeSet(TOKEN_KEY, token); }
 const HANDOFF_KEYS = [
     'brain_pat_token', 'stock_token', 'cook_pat_token', 'book_pat_token',
     'dream_pat_token', 'memory_pat_token', 'kanzi_pat_token', 'diary_pat_token', 'typing_pat_token', 'note_pat_token', 'skillmap_pat_token', 'opnote_pat_token', 'shogi_pat_token',
-    'hobby_pat_token', 'flickflock_pat_token', 'index_pat_token_app_data'
+    'hobby_pat_token', 'flickflock_pat_token', 'japan_pat_token', 'index_pat_token_app_data'
 ];
 let handedOff = null;
 export function handOffToken(token) {

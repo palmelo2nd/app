@@ -13,7 +13,8 @@ export const DATA_REPO_KEY = 'app_data_repo';
 export const APP_TOKEN_KEYS = [
     'brain_pat_token', 'stock_token', 'cook_pat_token', 'book_pat_token',
     'dream_pat_token', 'memory_pat_token', 'kanzi_pat_token', 'diary_pat_token', 'typing_pat_token', 'note_pat_token', 'skillmap_pat_token', 'opnote_pat_token', 'shogi_pat_token',
-    'hobby_pat_token', 'flickflock_pat_token', 'office_pat_token'   // 2026-12-05足す（officeが古いトークンのまま各アプリへ引き継がないため）
+    'hobby_pat_token', 'flickflock_pat_token', 'office_pat_token',   // 2026-12-05足す（officeが古いトークンのまま各アプリへ引き継がないため）
+    'japan_pat_token'   // 2026-12-08足す（japanの段階B、brain #-417）
 ];
 
 function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
