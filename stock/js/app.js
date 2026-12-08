@@ -7,29 +7,29 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=40';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=41';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, listFilesRecursive, commitFile,
     getLatestWorkflowRun, getWorkflowRun, getLatestCommit
-} from './modules/github.js?v=40';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=40';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=40';
+} from './modules/github.js?v=41';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=41';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=41';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
-    parseSbiDividendCsv, parseRakutenDividendCsv,
-} from './modules/brokerCsv.js?v=40';
-import { summarizeHoldingsHierarchy } from './modules/holdingsSummary.js?v=40';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=40';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=40';
+    parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
+} from './modules/brokerCsv.js?v=41';
+import { summarizeHoldingsHierarchy } from './modules/holdingsSummary.js?v=41';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=41';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=41';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=40';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=40';
+} from './modules/portfolioScore.js?v=41';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=41';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=40';
+} from './modules/scoreConditions.js?v=41';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -279,7 +279,9 @@ document.getElementById('tab-dashboard')?.addEventListener('click', () => {
 // スコア履歴）のみ使えるようにする。GitHub側で強制されるアクセス制御ではなくUI表示のみの制限（[isAdminMode]参照）。
 // 2026-09-08、売買履歴（stock/realized_gains.csv。realizedGainsPath()で元々個人依存パスに分離済み）を
 // 一般ユーザーにも開放した。
-const ADMIN_ONLY_TABS = ['dashboard', 'info'];
+// 2026-12-09（brain #-72）、TOPのまとめてアップロードを一般ユーザーにも出すため、TOPタブを全員に表示し、
+// TOP内の資産サマリーだけを管理者に限った。
+const ADMIN_ONLY_TABS = ['info'];
 const ADMIN_ONLY_DATAUPDATE_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin'];
 
 /** PW欄の内容（管理者モードかどうか）に応じて、タブ・データ更新モードの表示/非表示を切り替える。 */
@@ -294,6 +296,11 @@ function applyRoleUI() {
         const btn = document.getElementById(`dataupdate-mode-${m}`);
         if (btn) btn.style.display = admin ? '' : 'none';
     });
+    const summaryBlock = document.getElementById('dashboard-summary-block');
+    if (summaryBlock) summaryBlock.style.display = admin ? '' : 'none';
+    // まとめてアップロードの所有者の既定値：管理者（マスターアカウント）は「T」、それ以外は空欄（2026-12-09、ご本人指定）
+    const uploadOwner = document.getElementById('upload-owner');
+    if (uploadOwner && !uploadOwner.value) uploadOwner.value = admin ? 'T' : '';
 
     if (!admin) {
         // 非表示にしたタブ・モードが選択中だった場合、一般ユーザーが使える先頭（データ更新／保有銘柄）へ寄せる
@@ -1673,16 +1680,22 @@ document.getElementById('holdings-save-btn')?.addEventListener('click', async ()
     statusEl.textContent = '保存中...';
 
     try {
-        const content = stringifyCsv(holdingsRows, HOLDINGS_HEADERS);
-        await commitFile(token, OWNER, DATA_REPO, holdingsPath(), DATA_REPO_BRANCH, content, 'chore: 保有銘柄を更新');
-        holdingsDirty = false; // GitHubへ反映済みになったため、未保存扱いを解除する
-        statusEl.textContent = `保存しました（${holdingsRows.length}件）。`;
-        document.getElementById('holdings-list-status').textContent = `${holdingsRows.length}件を読み込みました。`;
+        statusEl.textContent = await saveHoldingsToGitHub(token);
     } catch (error) {
         console.error(error);
         statusEl.textContent = `保存に失敗しました: ${error.message}`;
     }
 });
+
+/** holdingsRows全体をstock/holdings.csvへ保存し、結果の文言を返す（失敗時は例外）。データタブの「登録」と
+ * TOPのまとめてアップロードの「登録」の両方から呼ぶ（2026-12-09、brain #-72で切り出し）。 */
+async function saveHoldingsToGitHub(token) {
+    const content = stringifyCsv(holdingsRows, HOLDINGS_HEADERS);
+    await commitFile(token, OWNER, DATA_REPO, holdingsPath(), DATA_REPO_BRANCH, content, 'chore: 保有銘柄を更新');
+    holdingsDirty = false; // GitHubへ反映済みになったため、未保存扱いを解除する
+    document.getElementById('holdings-list-status').textContent = `${holdingsRows.length}件を読み込みました。`;
+    return `保存しました（${holdingsRows.length}件）。`;
+}
 
 /** 現在のholdingsRows（絞り込み前の全件）をCSVとしてダウンロードする（バックアップ・手元確認用）。
  * stock/holdings.csvと同じ列構成（HOLDINGS_HEADERS）で書き出す。 */
@@ -2469,6 +2482,42 @@ document.getElementById('gains-export-btn')?.addEventListener('click', () => {
 // 「期間が重複する再取込み」（基本キーの出現件数が既存以下＝重複）を区別できる
 // （旧notebook・past/(chk済)_C05_(R3)譲渡益の記録.ipynbは、同日同銘柄を合算してから既存値と完全一致するかを
 // 比較する冪等性の仕組みだったため複数取引を区別できなかったが、縦持ちログではこの出現順方式でどちらも実現できる）。
+/** 仮登録一覧（gainsPendingRows）を、最新のstock/realized_gains.csvへ重複を除いて追記し、結果の文言を返す
+ * （失敗時は例外）。データタブの「登録」とTOPのまとめてアップロードの「登録」の両方から呼ぶ（2026-12-09、brain #-72で切り出し）。 */
+async function saveGainsPendingToGitHub(token) {
+    const existingText = await fetchFileIfExists(token, OWNER, DATA_REPO, realizedGainsPath());
+    const existingRows = existingText ? parseCsv(existingText) : [];
+
+    const existingCounts = new Map(); // 基本キー -> 既存データ内での出現件数
+    existingRows.forEach(r => {
+        const key = gainsBaseKey(r);
+        existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
+    });
+
+    let nextId = nextGainsId(existingRows);
+    const pendingSeenCounts = new Map(); // 基本キー -> ここまでに処理した仮登録側の出現件数
+    let added = 0, skipped = 0;
+    gainsPendingRows.forEach(({ _pendingId, _importKey, ...row }) => {
+        const key = gainsBaseKey(row);
+        const occurrence = (pendingSeenCounts.get(key) || 0) + 1;
+        pendingSeenCounts.set(key, occurrence);
+
+        if (occurrence <= (existingCounts.get(key) || 0)) { skipped++; return; } // 既存データ側に対応する出現がある＝重複
+        existingRows.push({ id: String(nextId++), ...row });
+        added++;
+    });
+
+    const content = stringifyCsv(existingRows, REALIZED_GAINS_HEADERS);
+    await commitFile(token, OWNER, DATA_REPO, realizedGainsPath(), DATA_REPO_BRANCH, content, 'chore: 売買履歴（実現損益）を追加');
+
+    gainsPendingRows = [];
+    renderGainsPendingTable();
+    const message = `保存しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
+    document.getElementById('gains-save-status').textContent = message;
+    await loadRealizedGains();
+    return message;
+}
+
 document.getElementById('gains-save-btn')?.addEventListener('click', async () => {
     const statusEl = document.getElementById('gains-save-status');
     const token = getTokenValue();
@@ -2478,35 +2527,7 @@ document.getElementById('gains-save-btn')?.addEventListener('click', async () =>
 
     statusEl.textContent = '保存中...';
     try {
-        const existingText = await fetchFileIfExists(token, OWNER, DATA_REPO, realizedGainsPath());
-        const existingRows = existingText ? parseCsv(existingText) : [];
-
-        const existingCounts = new Map(); // 基本キー -> 既存データ内での出現件数
-        existingRows.forEach(r => {
-            const key = gainsBaseKey(r);
-            existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
-        });
-
-        let nextId = nextGainsId(existingRows);
-        const pendingSeenCounts = new Map(); // 基本キー -> ここまでに処理した仮登録側の出現件数
-        let added = 0, skipped = 0;
-        gainsPendingRows.forEach(({ _pendingId, _importKey, ...row }) => {
-            const key = gainsBaseKey(row);
-            const occurrence = (pendingSeenCounts.get(key) || 0) + 1;
-            pendingSeenCounts.set(key, occurrence);
-
-            if (occurrence <= (existingCounts.get(key) || 0)) { skipped++; return; } // 既存データ側に対応する出現がある＝重複
-            existingRows.push({ id: String(nextId++), ...row });
-            added++;
-        });
-
-        const content = stringifyCsv(existingRows, REALIZED_GAINS_HEADERS);
-        await commitFile(token, OWNER, DATA_REPO, realizedGainsPath(), DATA_REPO_BRANCH, content, 'chore: 売買履歴（実現損益）を追加');
-
-        gainsPendingRows = [];
-        renderGainsPendingTable();
-        statusEl.textContent = `保存しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
-        await loadRealizedGains();
+        statusEl.textContent = await saveGainsPendingToGitHub(token);
     } catch (error) {
         console.error(error);
         statusEl.textContent = `保存に失敗しました: ${error.message}`;
@@ -2971,6 +2992,42 @@ document.getElementById('dividend-export-btn')?.addEventListener('click', () => 
 // ===== 配当履歴：仮登録一覧をGitHubへ保存（追記型マージ） =====
 // 保存直前に最新のstock/dividend_history.csvを取得し直し、重複していない分だけ新しいidを振って追記する
 // （realized_gainsの保存ロジックと同じ、出現順まで含めた重複判定。gainsBaseKeyの説明を参照）。
+/** 仮登録一覧（dividendPendingRows）を、最新のstock/dividend_history.csvへ重複を除いて追記し、結果の文言を返す
+ * （失敗時は例外）。saveGainsPendingToGitHubと同じ形（2026-12-09、brain #-72で切り出し）。 */
+async function saveDividendPendingToGitHub(token) {
+    const existingText = await fetchFileIfExists(token, OWNER, DATA_REPO, dividendHistoryPath());
+    const existingRows = existingText ? parseCsv(existingText) : [];
+
+    const existingCounts = new Map(); // 基本キー -> 既存データ内での出現件数
+    existingRows.forEach(r => {
+        const key = dividendBaseKey(r);
+        existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
+    });
+
+    let nextId = nextDividendId(existingRows);
+    const pendingSeenCounts = new Map(); // 基本キー -> ここまでに処理した仮登録側の出現件数
+    let added = 0, skipped = 0;
+    dividendPendingRows.forEach(({ _pendingId, _importKey, ...row }) => {
+        const key = dividendBaseKey(row);
+        const occurrence = (pendingSeenCounts.get(key) || 0) + 1;
+        pendingSeenCounts.set(key, occurrence);
+
+        if (occurrence <= (existingCounts.get(key) || 0)) { skipped++; return; } // 既存データ側に対応する出現がある＝重複
+        existingRows.push({ id: String(nextId++), ...row });
+        added++;
+    });
+
+    const content = stringifyCsv(existingRows, DIVIDEND_HISTORY_HEADERS);
+    await commitFile(token, OWNER, DATA_REPO, dividendHistoryPath(), DATA_REPO_BRANCH, content, 'chore: 配当履歴を追加');
+
+    dividendPendingRows = [];
+    renderDividendPendingTable();
+    const message = `保存しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
+    document.getElementById('dividend-save-status').textContent = message;
+    await loadDividendHistory();
+    return message;
+}
+
 document.getElementById('dividend-save-btn')?.addEventListener('click', async () => {
     const statusEl = document.getElementById('dividend-save-status');
     const token = getTokenValue();
@@ -2980,35 +3037,7 @@ document.getElementById('dividend-save-btn')?.addEventListener('click', async ()
 
     statusEl.textContent = '保存中...';
     try {
-        const existingText = await fetchFileIfExists(token, OWNER, DATA_REPO, dividendHistoryPath());
-        const existingRows = existingText ? parseCsv(existingText) : [];
-
-        const existingCounts = new Map(); // 基本キー -> 既存データ内での出現件数
-        existingRows.forEach(r => {
-            const key = dividendBaseKey(r);
-            existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
-        });
-
-        let nextId = nextDividendId(existingRows);
-        const pendingSeenCounts = new Map(); // 基本キー -> ここまでに処理した仮登録側の出現件数
-        let added = 0, skipped = 0;
-        dividendPendingRows.forEach(({ _pendingId, _importKey, ...row }) => {
-            const key = dividendBaseKey(row);
-            const occurrence = (pendingSeenCounts.get(key) || 0) + 1;
-            pendingSeenCounts.set(key, occurrence);
-
-            if (occurrence <= (existingCounts.get(key) || 0)) { skipped++; return; } // 既存データ側に対応する出現がある＝重複
-            existingRows.push({ id: String(nextId++), ...row });
-            added++;
-        });
-
-        const content = stringifyCsv(existingRows, DIVIDEND_HISTORY_HEADERS);
-        await commitFile(token, OWNER, DATA_REPO, dividendHistoryPath(), DATA_REPO_BRANCH, content, 'chore: 配当履歴を追加');
-
-        dividendPendingRows = [];
-        renderDividendPendingTable();
-        statusEl.textContent = `保存しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
-        await loadDividendHistory();
+        statusEl.textContent = await saveDividendPendingToGitHub(token);
     } catch (error) {
         console.error(error);
         statusEl.textContent = `保存に失敗しました: ${error.message}`;
@@ -3016,6 +3045,194 @@ document.getElementById('dividend-save-btn')?.addEventListener('click', async ()
 });
 
 renderDividendPendingTable();
+
+// ===== [ST-UPLOAD] TOP：まとめてアップロード（2026-12-09、brain #-72） =====
+// 複数のCSVを選ぶと、中身（列の見出し）で種類を判定（detectBrokerCsvKind）し、保有銘柄はholdingsRowsの
+// 「所有者×証券会社」を置き換え、売買履歴・配当履歴は各仮登録一覧に積む（データタブのCSV入力と同じ置き場）。
+// 「登録」で、変更のあったものだけをデータタブの保存処理（save*ToGitHub）で保存する。
+// 計画書：app_data/docs/stock/261209_まとめてアップロード.md
+const UPLOAD_KINDS = {
+    sbi_holdings:     { label: 'SBI 保有銘柄',            target: 'holdings', broker: 'SBI',  parser: parseSbiHoldingsCsv },
+    rakuten_holdings: { label: '楽天 保有銘柄',           target: 'holdings', broker: '楽天', parser: parseRakutenHoldingsCsv },
+    sbi_domestic:     { label: 'SBI 譲渡益（国内株式）',  target: 'gains' },
+    sbi_foreign:      { label: 'SBI 譲渡益（外国株式）',  target: 'gains' },
+    sbi_fund:         { label: 'SBI 譲渡益（投資信託）',  target: 'gains' },
+    rakuten:          { label: '楽天 譲渡益（国内株式）', target: 'gains' },
+    rakuten_fund:     { label: '楽天 譲渡益（投資信託）', target: 'gains' },
+    sbi_dividend:     { label: 'SBI 配当',                target: 'dividend', broker: 'SBI' },
+    rakuten_dividend: { label: '楽天 配当',               target: 'dividend', broker: '楽天' },
+    app_gains:        { label: 'アプリの出力（売買履歴）', target: 'gains', appExport: true },
+    app_dividend:     { label: 'アプリの出力（配当履歴）', target: 'dividend', appExport: true },
+    app_holdings:     { label: 'アプリの出力（保有銘柄）', target: 'holdings', appExport: true },
+};
+const UPLOAD_TARGET_LABELS = { holdings: '保有銘柄', gains: '売買履歴', dividend: '配当履歴' };
+let uploadResults = []; // 直近の「読込」の結果（{ fileName, kindLabel, count, targetLabel, note }）
+
+function renderUploadResultTable() {
+    const table = document.getElementById('upload-result-table');
+    if (!table) return;
+    table.innerHTML = '';
+    if (uploadResults.length === 0) return;
+
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    ['ファイル', '種類', '件数', '更新先', 'メモ'].forEach(c => { const th = document.createElement('th'); th.textContent = c; hRow.appendChild(th); });
+    thead.appendChild(hRow);
+    const tbody = document.createElement('tbody');
+    uploadResults.forEach(r => {
+        const tr = document.createElement('tr');
+        [r.fileName, r.kindLabel, r.count === '' ? '' : String(r.count), r.targetLabel, r.note].forEach(v => {
+            const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+    table.append(thead, tbody);
+}
+
+/** 1ファイル分を判定・取り込みし、結果の1行を返す（取り込み先はholdingsRows／gainsPendingRows／dividendPendingRows）。 */
+function importUploadedText(fileName, text, owner, holdingsBrokersThisRound) {
+    const result = { fileName, kindLabel: '', count: '', targetLabel: '', note: '' };
+    if (looksLikeHtmlNotCsv(text)) {
+        result.kindLabel = '読めません';
+        result.note = 'CSVではなくHTML形式です（iPhoneのSafariで落とした「.csv.html」など）。PCで落としたCSVをお使いください。';
+        return result;
+    }
+    const kind = detectBrokerCsvKind(text);
+    const def = kind ? UPLOAD_KINDS[kind] : null;
+    if (!def) {
+        result.kindLabel = '判定できず';
+        result.note = '対応している形式ではありません（取り込んでいません）。';
+        return result;
+    }
+    result.kindLabel = def.label;
+    result.targetLabel = UPLOAD_TARGET_LABELS[def.target];
+
+    if (kind === 'app_holdings') {
+        result.note = '一覧全体の置き換えになるため取り込んでいません。データタブの保有銘柄の「バックアップ復元」をお使いください。';
+        return result;
+    }
+    if (!def.appExport && !owner) {
+        result.note = '所有者が空欄のため取り込んでいません。';
+        return result;
+    }
+
+    if (def.target === 'holdings') {
+        const parsed = def.parser(text);
+        result.count = parsed.length;
+        if (parsed.length === 0) { result.note = '保有銘柄を読み取れませんでした。'; return result; }
+        const key = `${owner}|${def.broker}`;
+        if (holdingsBrokersThisRound.has(key)) result.note = `同じ回の前の${def.broker}の保有ファイルを置き換えました。`;
+        holdingsBrokersThisRound.add(key);
+        holdingsRows = holdingsRows.filter(r => !(r.owner === owner && r.broker === def.broker));
+        let nextId = nextHoldingId(holdingsRows);
+        const now = formatJstTimestamp();
+        parsed.forEach(item => holdingsRows.push({ id: String(nextId++), owner, broker: def.broker, ...item, updated_at: now }));
+        holdingsDirty = true;
+        if (!result.note) result.note = `${owner}の${def.broker}の分を置き換えます。`;
+        return result;
+    }
+
+    // 売買履歴・配当履歴：仮登録一覧に積む。同じファイルを読み直したときだけ前回分を置き換えるよう、
+    // 取込元の印（_importKey）にファイル名を含める（別の月のファイルを同じ回に複数入れても消し合わないため）
+    const importKey = ['upload', owner, kind, fileName].join('|');
+    let parsed;
+    if (def.appExport) {
+        parsed = parseCsv(text).map(({ id, ...item }) => item); // idは「登録」時に採番し直す
+    } else if (def.target === 'gains') {
+        const config = GAINS_CSV_PARSERS[kind];
+        parsed = config.parser(text).map(item => ({ owner, broker: config.broker, asset_type: config.asset_type, ...item }));
+    } else {
+        parsed = DIVIDEND_CSV_PARSERS[def.broker](text).map(item => ({ owner, broker: def.broker, ...item }));
+    }
+    result.count = parsed.length;
+    if (parsed.length === 0) { result.note = '明細を読み取れませんでした。'; return result; }
+
+    if (def.target === 'gains') {
+        const { kept, removed } = removePendingImport(gainsPendingRows, importKey);
+        gainsPendingRows = kept;
+        parsed.forEach(item => gainsPendingRows.push({ _pendingId: ++gainsPendingSeq, _importKey: importKey, ...item }));
+        result.note = '登録済みの分は登録時に自動で飛ばします。' + replacedNote(removed);
+    } else {
+        const { kept, removed } = removePendingImport(dividendPendingRows, importKey);
+        dividendPendingRows = kept;
+        parsed.forEach(item => dividendPendingRows.push({ _pendingId: ++dividendPendingSeq, _importKey: importKey, ...item }));
+        result.note = '登録済みの分は登録時に自動で飛ばします。' + replacedNote(removed);
+    }
+    return result;
+}
+
+document.getElementById('upload-read-btn')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('upload-status');
+    const fileInput = document.getElementById('upload-files');
+    const files = Array.from(fileInput.files || []);
+    const owner = document.getElementById('upload-owner').value.trim();
+    if (files.length === 0) { alert('ファイルを選んでください'); return; }
+
+    statusEl.textContent = '読み込み中...';
+    try {
+        const decoded = [];
+        for (const file of files) {
+            const text = decodeBrokerCsvBytes(await file.arrayBuffer()); // アプリの出力（UTF-8）もこの判定で読める
+            decoded.push({ fileName: file.name, text });
+        }
+
+        // 保有銘柄を置き換えるファイルがあれば、置き換える前に保存済みの一覧を読み込んでおく
+        // （読み込まずに置き換えて保存すると、他の所有者・証券会社の行を取りこぼして上書きするため）
+        const needsHoldings = decoded.some(d => !looksLikeHtmlNotCsv(d.text) && UPLOAD_KINDS[detectBrokerCsvKind(d.text)]?.target === 'holdings');
+        if (needsHoldings && !holdingsLoaded) {
+            await loadHoldings();
+            if (!holdingsLoaded) {
+                statusEl.textContent = '保有銘柄の一覧を読み込めませんでした（トークン・PWを確かめてください）。何も取り込んでいません。';
+                return;
+            }
+        }
+
+        const holdingsBrokersThisRound = new Set();
+        uploadResults = decoded.map(d => importUploadedText(d.fileName, d.text, owner, holdingsBrokersThisRound));
+
+        renderUploadResultTable();
+        clearHoldingsForm();
+        renderHoldingsDatalists();
+        renderHoldingsFilters();
+        renderGainsPendingTable();
+        renderDividendPendingTable();
+        fileInput.value = '';
+
+        const imported = uploadResults.filter(r => r.count !== '' && r.count > 0 && !r.note.includes('取り込んでいません')).length;
+        statusEl.textContent = imported > 0
+            ? `${files.length}ファイル中${imported}ファイルを読み込みました。内容を確かめて「登録」を押すとGitHubへ保存します（まだ保存していません）。`
+            : '取り込めるファイルがありませんでした。一覧のメモをご確認ください。';
+    } catch (error) {
+        console.error(error);
+        statusEl.textContent = `読み込みに失敗しました: ${error.message}`;
+    }
+});
+
+document.getElementById('upload-save-btn')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('upload-status');
+    const token = getTokenValue();
+    if (!token) { alert('トークンを入力してください'); return; }
+    if (!isAdminMode() && !getPwValue()) { alert('PWを入力してください'); return; }
+
+    const jobs = [];
+    if (holdingsDirty && holdingsLoaded) jobs.push({ label: '保有銘柄', run: () => saveHoldingsToGitHub(token) });
+    if (gainsPendingRows.length > 0)     jobs.push({ label: '売買履歴', run: () => saveGainsPendingToGitHub(token) });
+    if (dividendPendingRows.length > 0)  jobs.push({ label: '配当履歴', run: () => saveDividendPendingToGitHub(token) });
+    if (jobs.length === 0) { alert('登録するものがありません（先にファイルを選んで「読込」を押してください）'); return; }
+
+    statusEl.textContent = '保存中...';
+    const messages = [];
+    for (const job of jobs) {
+        try {
+            messages.push(`${job.label}：${await job.run()}`);
+        } catch (error) {
+            console.error(error);
+            messages.push(`${job.label}：保存に失敗しました（${error.message}）`);
+        }
+    }
+    statusEl.textContent = messages.join(' ／ ');
+    if (jobs.some(j => j.label === '保有銘柄') && isAdminMode()) loadDashboardSummary();
+});
 
 // ===== データ更新：IRBANK企業ID取得（stock/irbank.csv。内国株式のEID・URL・社名） =====
 // master.csvとは別ファイルにする理由: master.csvはJPX公式データからいつでも作り直せる派生データだが、

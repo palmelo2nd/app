@@ -1,7 +1,7 @@
 // [ST-DIV] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { parseCsvLine } from './csv.js?v=40';
+import { parseCsvLine } from './csv.js?v=41';
 
 /** セルの前後空白・BOM・全角スペースを正規化する。 */
 function cleanCell(value) {
@@ -552,4 +552,58 @@ export function parseRakutenFundRealizedGainsCsv(text) {
         results.push({ code: fundName, name: fundName, date, pnl });
     }
     return results;
+}
+
+/**
+ * [ST-UPLOAD] 証券会社CSV・アプリのCSV出力の中身（列の見出し）から、どの種類のファイルかを判定する
+ * （2026-12-09、brain #-72。TOPのまとめてアップロードで使う。計画書：app_data/docs/stock/261209_まとめてアップロード.md）。
+ * 判定の手がかりは各パーサーが探す見出しと同じ。どれにも当たらなければnullを返す（呼び出し側で「判定できず」と出す）。
+ *
+ * (2) インプット: text — デコード済みのファイルの中身
+ * (3) メイン: 先頭の見出し行・ブロックの見出しを、アプリのCSV出力→配当→譲渡益→保有の順に照合
+ * (4) アウトプット: 'app_holdings' | 'app_gains' | 'app_dividend' | 'sbi_dividend' | 'rakuten_dividend' |
+ *     'sbi_domestic' | 'sbi_foreign' | 'sbi_fund' | 'rakuten' | 'rakuten_fund' | 'sbi_holdings' | 'rakuten_holdings' | null
+ */
+export function detectBrokerCsvKind(text) {
+    const lines = (text || '').split(/\r?\n/).filter(l => l.trim() !== '');
+    if (lines.length === 0) return null;
+    const rows = lines.map(line => parseCsvLine(line).map(cleanCell));
+
+    // アプリのCSV出力（1行目がholdings.csv・realized_gains.csv・dividend_history.csvの列名）
+    const first = rows[0];
+    if (first.includes('id') && first.includes('owner') && first.includes('broker')) {
+        if (first.includes('avg_cost')) return 'app_holdings';
+        if (first.includes('pnl')) return 'app_gains';
+        if (first.includes('amount')) return 'app_dividend';
+        return null;
+    }
+
+    // 楽天の譲渡益（1行目が見出しの単純な表。parseRakuten*RealizedGainsCsvと同じく1行目だけを見る）。
+    // SBIの譲渡益も見出しが1行目に来ることがあるため、SBIの印（先頭2列が「約定日」「口座」）のものは除く
+    if (first.includes('約定日') && first.some(h => h.startsWith('実現損益')) && !(first[0] === '約定日' && first[1] === '口座')) {
+        if (first.includes('銘柄コード')) return 'rakuten';
+        if (first.includes('ファンド名')) return 'rakuten_fund';
+    }
+
+    for (const row of rows) {
+        const c0 = row[0] || '';
+        const c1 = row[1] || '';
+        if (c0 === '受渡日' && c1 === '口座') return 'sbi_dividend';
+        if (c0.startsWith('入金日')) return 'rakuten_dividend';
+        if (c0 === '約定日' && c1 === '口座') {
+            if (row.includes('銘柄名/ティッカー')) return 'sbi_foreign';
+            if (row.includes('ファンド名')) return 'sbi_fund';
+            if (row.includes('銘柄名')) return 'sbi_domestic';
+        }
+        if (row.some(h => h.includes('銘柄コード・ティッカー')) && row.some(h => h.includes('口座')) && row.some(h => h.includes('保有数量'))) {
+            return 'rakuten_holdings';
+        }
+    }
+
+    // SBIの保有証券一覧（「株式（特定預り）」等の見出しブロックと、「銘柄コード」か「ファンド名」の列見出し）
+    const hasSbiTitle = rows.some(r => (r[0] || '').startsWith('株式（') || (r[0] || '').startsWith('投資信託（'));
+    const hasSbiHeader = rows.some(r => (r[0] || '').includes('銘柄コード') || (r[0] || '').includes('ファンド名'));
+    if (hasSbiTitle && hasSbiHeader) return 'sbi_holdings';
+
+    return null;
 }

@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=40">
+    <link rel="stylesheet" href="css/style.css?v=41">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -55,11 +55,36 @@
         <!-- TOP：ポートフォリオスコア・直近の提案などのサマリー起点ページ -->
         <div id="view-dashboard" class="view-panel">
             <p class="section-label">TOP</p>
-            <p class="placeholder-text">ポートフォリオスコア・直近の提案などのサマリーは今後追加予定です。まずは登録済み資産のサマリーのみ。</p>
+
+            <!-- [ST-UPLOAD] まとめてアップロード（2026-12-09、brain #-72）：証券会社のCSV（保有銘柄・譲渡益・配当）と
+                 アプリのCSV出力を複数まとめて選び、中身で種類を判定して保有銘柄・売買履歴・配当履歴を更新する。
+                 「読込」で判定結果の一覧を出し（まだGitHubへは保存しない）、「登録」で変更のあったものだけを保存する。
+                 全ユーザーに表示し、所有者の既定は管理者が「T」、それ以外は空欄（js/app.jsで設定） -->
+            <div class="update-form">
+                <p class="update-form-title">更新ファイルのアップロード</p>
+                <div class="update-form-row">
+                    <label for="upload-owner">所有者</label>
+                    <input type="text" id="upload-owner" list="holdings-owner-list">
+                </div>
+                <div class="update-form-row">
+                    <label for="upload-files">ファイル</label>
+                    <input type="file" id="upload-files" multiple accept=".csv,.html,.htm,text/csv,text/html">
+                </div>
+                <button type="button" id="upload-read-btn" class="run-btn run-btn--secondary">読込</button>
+                <div class="table-wrapper table-wrapper--limited">
+                    <table id="upload-result-table" class="data-table"></table>
+                </div>
+                <button type="button" id="upload-save-btn" class="run-btn">登録</button>
+                <p id="upload-status" class="update-status">証券会社のCSV（保有銘柄・譲渡益・配当）を複数まとめて選べます。種類は中身から自動で判定します。</p>
+                <details>
+                    <summary>読めるファイル</summary>
+                    <p class="placeholder-text">SBI証券：保有証券一覧・実現損益（国内株式／外国株式／投資信託）・配当金。楽天証券：資産残高（保有商品詳細）・譲渡益（国内株式／投資信託）・配当金・分配金・利金一覧。アプリの「CSV出力」で落とした売買履歴・配当履歴。保有銘柄は「所有者×証券会社」の分を置き換え、売買履歴・配当履歴はすでに登録済みの分を自動で飛ばして追記します。保有銘柄のバックアップ復元（一覧全体の置き換え）は、データタブの保有銘柄から行ってください。</p>
+                </details>
+            </div>
 
             <!-- 資産サマリー：stock/holdings.csv（データリポジトリ）を所有者ごとに集計（株数×取得単価の合計＝総投資金額）。
-                 非表示チェックボックスは既定でON（金額を隠した状態）で開く -->
-            <div class="update-form">
+                 非表示チェックボックスは既定でON（金額を隠した状態）で開く。管理者だけに表示（js/app.jsのapplyRoleUI） -->
+            <div class="update-form" id="dashboard-summary-block">
                 <p class="update-form-title">資産サマリー（所有者別 総投資金額）</p>
                 <button type="button" id="dashboard-reload-btn" class="run-btn run-btn--secondary">読込</button>
                 <div class="update-form-row">
@@ -1350,6 +1375,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=40"></script>
+<script type="module" src="js/app.js?v=41"></script>
 </body>
 </html>
