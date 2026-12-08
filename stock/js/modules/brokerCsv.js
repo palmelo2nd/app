@@ -1,7 +1,7 @@
 // [ST-DIV] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { parseCsvLine } from './csv.js?v=37';
+import { parseCsvLine } from './csv.js?v=40';
 
 /** セルの前後空白・BOM・全角スペースを正規化する。 */
 function cleanCell(value) {
@@ -495,7 +495,9 @@ export function parseRakutenDividendCsv(text) {
  *
  * (2) インプット: text — 楽天証券からダウンロードした譲渡益CSVの内容（デコード済み文字列）
  * (3) メイン: 1行目のヘッダーから列位置を特定し、以降の行から約定日・銘柄コード・実現損益を抽出
- * (4) アウトプット: Array<{ code, name, date, pnl }>（nameは楽天CSVに銘柄名列が無いため常に空文字）
+ * 2026-12-08（brain #-192）：実データ（2026/01の譲渡益CSV）に「銘柄名」列があるためnameに入れるようにした
+ * （以前は列が無い前提で常に空文字）。「実現損益[円]」は全角の［］でも読めるよう前方一致で探す。
+ * (4) アウトプット: Array<{ code, name, date, pnl }>（銘柄名列が無いファイルではnameは空文字）
  */
 export function parseRakutenRealizedGainsCsv(text) {
     const lines = (text || '').split(/\r?\n/).filter(l => l.trim() !== '');
@@ -504,7 +506,8 @@ export function parseRakutenRealizedGainsCsv(text) {
     const header = parseCsvLine(lines[0]).map(cleanCell);
     const dateCol = header.indexOf('約定日');
     const codeCol = header.indexOf('銘柄コード');
-    const pnlCol = header.indexOf('実現損益[円]');
+    const nameCol = header.indexOf('銘柄名');
+    const pnlCol = header.findIndex(h => h.startsWith('実現損益'));
     if (dateCol === -1 || codeCol === -1 || pnlCol === -1) return [];
 
     const results = [];
@@ -514,7 +517,8 @@ export function parseRakutenRealizedGainsCsv(text) {
         const code = normalizeSecurityCode(row[codeCol]);
         const pnl = parseFloat(cleanCell(row[pnlCol]).replace(/,/g, ''));
         if (!date || !code || Number.isNaN(pnl)) continue;
-        results.push({ code, name: '', date, pnl });
+        const name = nameCol === -1 ? '' : cleanCell(row[nameCol]);
+        results.push({ code, name, date, pnl });
     }
     return results;
 }
