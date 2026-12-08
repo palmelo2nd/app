@@ -4,16 +4,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=14';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=14';
-import * as offline from '../modules/offline.js?v=14';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=14';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=14';
+} from '../modules/storage.js?v=15';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=15';
+import * as offline from '../modules/offline.js?v=15';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=15';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=15';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=14';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=14';
+} from '../modules/dataModel.js?v=15';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=15';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -127,8 +127,41 @@ async function fetchStateFile(token, bookId) {
 }
 
 // 本棚の進捗表示用に、本を開いた・保存した時点の全体進捗だけを平文で覚えておく（暗号化版のみ。3.7節）
+// テーマ記事の本は、本棚の「新着」「まとめ更新」の印に使う新着の状態も一緒に覚える（brain #-408）
 function rememberProgress(bookId, detail) {
-    if (ENCRYPTED) saveProgress(bookId, computeProgress(detail.chapterData, detail.pageData).overall);
+    if (!ENCRYPTED) return;
+    const book = currentBookData.find(b => b['ID'] === bookId);
+    saveProgress(bookId, computeProgress(detail.chapterData, detail.pageData).overall, isThemeBook(book) ? themeNewsOf(detail.pageData) : null);
+}
+
+// [RD-SHELF] テーマ記事の本の新着（brain #-408）。books.encの欄「新着」（book_data.pyのtheme_newsが書く）と同じ形：
+// 記事＝未読の記事のページがあるか／まとめ＝サマリー（1ページ目）が未読か／最後の記事・まとめの更新＝どの版を見た結果かの印
+function themeNewsOf(pageData) {
+    const pages = getSortedPages(pageData);
+    const [summary, ...arts] = pages;
+    const lastPage = [...arts].reverse().find(p => (p['記事'] || []).length);
+    return {
+        '記事': arts.some(p => !p['既読']),
+        'まとめ': !!summary && !summary['既読'],
+        '最後の記事': lastPage ? (lastPage['記事'].at(-1)['ID'] || '') : '',
+        'まとめの更新': summary?.['更新'] || '',
+    };
+}
+
+function isThemeBook(book) {
+    return !!book && book['種別'] === 'newspaper-theme';
+}
+
+// 本棚のカードに出す印：'新着'／'まとめ更新'／''。この端末で開いた版がbooks.encの目印と同じ版（最後の記事・まとめの更新が同じ）なら
+// この端末で読んだ結果（未送信を含む）を、違えば（朝の追記・まとめの書き直しのあと、まだ開いていない）目印を使う
+function themeShelfMark(book) {
+    if (!isThemeBook(book)) return '';
+    const mark = book['新着'];
+    const local = loadProgress(book['ID'])?.news;
+    const sameVersion = mark && local && mark['最後の記事'] === local['最後の記事'] && mark['まとめの更新'] === local['まとめの更新'];
+    const news = (sameVersion || !mark) ? local : mark;
+    if (!news) return '';
+    return news['記事'] ? '新着' : (news['まとめ'] ? 'まとめ更新' : '');
 }
 
 // 画像（図版・表紙）をdata URLで取得する
@@ -818,6 +851,8 @@ async function renderOfflineShelfList() {
 // ===== 本棚（複数の本をカード一覧で表示する入口画面） =====
 
 function renderShelf() {
+    // 開いていた本の進み具合（読んだ所）を覚え直してから戻る。テーマの本の「新着」は読み終えたらその場で消える（brain #-408）
+    if (selectedBook && bookDetailCache[selectedBook['ID']]) rememberProgress(selectedBook['ID'], bookDetailCache[selectedBook['ID']]);
     selectedBook = null;
     layoutEl?.classList.add('shelf-mode');
     sidebar.innerHTML = '<p class="placeholder">本を選ぶと、ここに章一覧が表示されます。</p>';
@@ -895,7 +930,7 @@ function appendShelfCards(grid, shelfBooks) {
                 <div class="shelf-card-meta">${escapeHtml([book['著者'], book['ステータス']].filter(Boolean).join(' ・ '))}</div>
                 <div class="progress-bar-track"><div class="progress-bar-fill" style="width:0%"></div></div>
                 <span class="shelf-card-progress-text">読込中…</span>
-                ${shelfBadgesHtml(book['ID'])}
+                ${shelfBadgesHtml(book)}
             </div>
         `;
         card.addEventListener('click', () => openBook(book, null));
@@ -905,9 +940,12 @@ function appendShelfCards(grid, shelfBooks) {
     }
 }
 
-// 本棚カードの小さな印：端末に保存済み／更新あり（GitHubの方が新しい）／未送信あり
-function shelfBadgesHtml(bookId) {
+// 本棚カードの小さな印：テーマ記事の新着・まとめ更新／端末に保存済み／更新あり（GitHubの方が新しい）／未送信あり
+function shelfBadgesHtml(book) {
+    const bookId = book['ID'];
     const badges = [];
+    const themeMark = themeShelfMark(book);
+    if (themeMark) badges.push(`<span class="offline-saved-badge theme-news-badge">${themeMark}</span>`);
     if (offline.getEntry(REPO, bookId)) badges.push(staleBookIds.has(bookId) ? '<span class="offline-saved-badge stale">端末に保存済み・更新あり</span>' : '<span class="offline-saved-badge">端末に保存済み</span>');
     if (loadPending(bookId)) badges.push('<span class="offline-saved-badge stale">未送信あり</span>');
     return badges.join(' ');

@@ -968,6 +968,13 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
   color: #9c4221;
 }
 
+/* テーマ記事の本の「新着」「まとめ更新」（brain #-408）。目に留まるよう塗りつぶしにする */
+.offline-saved-badge.theme-news-badge {
+  background: #2b6cb0;
+  color: #fff;
+  font-weight: 600;
+}
+
 .offline-panel {
   margin-top: 20px;
   background: #fff;

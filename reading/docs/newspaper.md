@@ -33,9 +33,14 @@ readingのCLAUDE.mdから切り出した機能別の資料（2026-12-01、brain 
   - 登録用コマンド（`~/.claude/scripts/book/book_data.py`。第1引数は`book_data`のフォルダ`C:/Users/fuji1/Desktop/office/app/data/book_data`か、その`books.enc`。本はテーマ名＝書名で引く）：
     - `theme-add <book_data> <テーマ名>`：テーマの本を作り、本棚（`books.enc`）に登録する（同じ名前の本があれば何もしない）
     - `theme-add-articles <book_data> <テーマ名> <記事JSON>`：記事JSONは`[{"日付":"YYYYMMDD","面":str,"タイトル":str,"要約":str|null,"本文":str,"一言"?:str}]`。日付の古い順に並べて足す。同じテーマに同じ日付・同じタイトルがあれば足さない（やり直しても重ならない）。1記事を複数のテーマに足してよい。目次（月ごと）も作り直す
-    - `theme-summary <book_data> <テーマ名> flow|recent|recent-add <テキストファイル>`：「これまでの流れ」を置き換え／「最近の動き」を置き換え／「最近の動き」の後ろへ足す。書き換えたサマリーのページは未読に戻す
-    - 出力の`book=`に書いた本のファイル名が出る
-  - 書いたら`book_data`で、書いたテーマの本の`t<NN>_<テーマ名>.enc`・`.state.enc`（`theme-add`では`books.enc`も）をcommit・push（書く前に`git pull --rebase --autostash`）。テーマを終える専用のコマンドはまだ無い
+    - `theme-summary <book_data> <テーマ名> flow|recent|recent-add <テキストファイル>`：「これまでの流れ」を置き換え／「最近の動き」を置き換え／「最近の動き」の後ろへ足す。書き換えたサマリーのページは未読に戻し、欄`更新`（書いた日時）を入れる
+    - `theme-mark <book_data>`：全テーマの本の「新着」の目印を、今の既読から書き直す（目印の作り直し用）
+    - 出力の`book=`に書いた本のファイル名が出る。`marked=books.enc`が出たら`books.enc`も変わっている
+  - 書いたら`book_data`で、書いたテーマの本の`t<NN>_<テーマ名>.enc`・`.state.enc`と、`marked=books.enc`が出たときは`books.enc`をcommit・push（書く前に`git pull --rebase --autostash`）。テーマを終える専用のコマンドはまだ無い
+  - **本棚の「新着」「まとめ更新」の印**（2026-12-08、brain #-408。方針は同じworkファイルの論点5）：分類「テーマ記事」の本のカードに、未読の記事のページがあれば「新着」、記事は読み終えてサマリーだけが未読（月曜の書き直しのあと）なら「まとめ更新」を出す（件数は出さない）。本を開かずに出すため：
+    - 3つのコマンドが書いたあと、`books.enc`のその本に欄`新着`＝`{"記事":bool,"まとめ":bool,"最後の記事":記事ID,"まとめの更新":サマリーの欄更新}`を書く（`book_data.py`の`theme_news`・`theme_mark`。既読は書いた時点の`.state.enc`で見る）
+    - アプリ（`book.js`の`themeShelfMark`）は、その端末で開いた版の新着（`rememberProgress`が進み具合と一緒にLocalStorageへ覚える。本棚へ戻るときにも覚え直すので、読み終えたらその場で消える）と目印の`最後の記事`・`まとめの更新`が同じなら端末の結果を、違えば（朝の追記・まとめの書き直しのあと、まだ開いていない）目印を使う
+    - 別の端末で読んだ分は、この端末で開くか、次にコマンドが書くまで印が残る
   - 移行：2026-12-08に`~/.claude/scripts/book/book_theme_split.py`で`l17`を20冊に分けた（ページの区切り・既読・サマリーをそのまま。順序は`t*100000`→`100000`に詰め直し）。`l17_テーマ記事.enc`・`.state.enc`は`book_data`から外した
 - 編集部の`nikkei_prep.py archived`は`l16`を読む（2026-12-04に直した）
 
