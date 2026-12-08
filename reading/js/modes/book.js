@@ -4,16 +4,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=15';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=15';
-import * as offline from '../modules/offline.js?v=15';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=15';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=15';
+} from '../modules/storage.js?v=16';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=16';
+import * as offline from '../modules/offline.js?v=16';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=16';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=16';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=15';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=15';
+} from '../modules/dataModel.js?v=16';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=16';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -127,11 +127,12 @@ async function fetchStateFile(token, bookId) {
 }
 
 // 本棚の進捗表示用に、本を開いた・保存した時点の全体進捗だけを平文で覚えておく（暗号化版のみ。3.7節）
-// テーマ記事の本は、本棚の「新着」「まとめ更新」の印に使う新着の状態も一緒に覚える（brain #-408）
+// テーマ記事の本と、目印「新着」の付いたふつうの本は、本棚の「新着」「まとめ更新」の印に使う新着の状態も一緒に覚える（brain #-408・#-415）
 function rememberProgress(bookId, detail) {
     if (!ENCRYPTED) return;
     const book = currentBookData.find(b => b['ID'] === bookId);
-    saveProgress(bookId, computeProgress(detail.chapterData, detail.pageData).overall, isThemeBook(book) ? themeNewsOf(detail.pageData) : null);
+    const news = isThemeBook(book) ? themeNewsOf(detail.pageData) : (book?.['新着'] ? pageNewsOf(detail.pageData) : null);
+    saveProgress(bookId, computeProgress(detail.chapterData, detail.pageData).overall, news);
 }
 
 // [RD-SHELF] テーマ記事の本の新着（brain #-408）。books.encの欄「新着」（book_data.pyのtheme_newsが書く）と同じ形：
@@ -148,14 +149,21 @@ function themeNewsOf(pageData) {
     };
 }
 
+// [RD-SHELF] ふつうの本（週1のニュースの本など）の新着（brain #-415）。book_data.pyのpage_newsと同じ形：
+// 記事＝未読のページがあるか／最後の記事＝最後のページのID（まとめは使わない）
+function pageNewsOf(pageData) {
+    const pages = getSortedPages(pageData);
+    return { '記事': pages.some(p => !p['既読']), 'まとめ': false, '最後の記事': pages.at(-1)?.['ID'] || '', 'まとめの更新': '' };
+}
+
 function isThemeBook(book) {
     return !!book && book['種別'] === 'newspaper-theme';
 }
 
-// 本棚のカードに出す印：'新着'／'まとめ更新'／''。この端末で開いた版がbooks.encの目印と同じ版（最後の記事・まとめの更新が同じ）なら
+// 本棚のカードに出す印：'新着'／'まとめ更新'／''（テーマの本と、books.encに目印「新着」があるふつうの本。brain #-415）。この端末で開いた版がbooks.encの目印と同じ版（最後の記事・まとめの更新が同じ）なら
 // この端末で読んだ結果（未送信を含む）を、違えば（朝の追記・まとめの書き直しのあと、まだ開いていない）目印を使う
 function themeShelfMark(book) {
-    if (!isThemeBook(book)) return '';
+    if (!isThemeBook(book) && !book['新着']) return '';
     const mark = book['新着'];
     const local = loadProgress(book['ID'])?.news;
     const sameVersion = mark && local && mark['最後の記事'] === local['最後の記事'] && mark['まとめの更新'] === local['まとめの更新'];
@@ -940,7 +948,7 @@ function appendShelfCards(grid, shelfBooks) {
     }
 }
 
-// 本棚カードの小さな印：テーマ記事の新着・まとめ更新／端末に保存済み／更新あり（GitHubの方が新しい）／未送信あり
+// 本棚カードの小さな印：テーマ記事・ニュースの本の新着・まとめ更新／端末に保存済み／更新あり（GitHubの方が新しい）／未送信あり
 function shelfBadgesHtml(book) {
     const bookId = book['ID'];
     const badges = [];

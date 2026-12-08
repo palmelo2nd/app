@@ -1,6 +1,6 @@
 // [RD-BOOK] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — 本文・図版の写しの置き場（IndexedDB。2026-12-06、brain #-351）
-import { cacheGet, cacheSet, cacheRemove, cacheKeys } from './cacheStore.js?v=15';
+import { cacheGet, cacheSet, cacheRemove, cacheKeys } from './cacheStore.js?v=16';
 // キーはbooks.md用（id='books'）／本ごとのファイル用（id=書籍ID）で共用できるよう汎用化している。
 
 const TOKEN_KEY = 'book_pat_token';
@@ -65,7 +65,7 @@ export function loadProgress(id) {
     }
 }
 
-// (2) インプット: 書籍ID, {total, read}, テーマの本の新着（任意。book.jsのthemeNewsOf）  (3) メイン — localStorage書き込み  (4) アウトプット — なし
+// (2) インプット: 書籍ID, {total, read}, テーマの本・目印「新着」のある本の新着（任意。book.jsのthemeNewsOf・pageNewsOf）  (3) メイン — localStorage書き込み  (4) アウトプット — なし
 export function saveProgress(id, overall, news = null) {
     const v = { total: overall.total, read: overall.read };
     if (news) v.news = news;
