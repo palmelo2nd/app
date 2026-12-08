@@ -5,10 +5,10 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { formatJpDatetime } from '../modules/task.js?v=88';
-import { getCalendarStatusClass } from '../modules/calendar.js?v=88';
-import { parseExceptions, getDefaultType } from '../modules/workCalendar.js?v=88';
-import { getGanttMarker, getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=88';
+import { formatJpDatetime } from '../modules/task.js?v=89';
+import { getCalendarStatusClass } from '../modules/calendar.js?v=89';
+import { parseExceptions, getDefaultType } from '../modules/workCalendar.js?v=89';
+import { getGanttMarker, getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=89';
 
 /**
  * (2) インプット: ctx = {

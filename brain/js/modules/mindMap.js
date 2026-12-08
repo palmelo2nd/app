@@ -4,7 +4,7 @@
 
 // (1) インポート
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { getRowKind, isRecurringChildRow } from './task.js?v=88';
+import { getRowKind, isRecurringChildRow } from './task.js?v=89';
 
 // ステータス → Mermaidのノードに付けるクラス（色はcss/style.cssの .mm-map 以下）
 const STATUS_CLASS = {

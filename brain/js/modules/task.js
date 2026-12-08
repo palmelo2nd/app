@@ -104,6 +104,33 @@ export function filterMainDataByCategory(mainData, category) {
     return mainData.filter(r => r['カテゴリ'] === category);
 }
 
+/**
+ * 選んだカテゴリの行と、その祖先の行（カテゴリは問わない）のIDの集合を返す。「すべて」ならnull（絞り込まない）。
+ * ツリー・プロジェクト管理表用（2026-12-08、brain #-404）。入れ物の行をカテゴリ「分類」に置いても、
+ * 「自分」などを選んだときに根・分野の行が落ちて枝ごと見えなくならないようにする（マインドマップと同じ考え方）。
+ */
+export function collectCategoryIdsWithAncestors(mainData, category) {
+    if (category === 'すべて') return null;
+    const byId = new Map(mainData.map(r => [String(r['ID']), r]));
+    const keep = new Set();
+    for (const row of mainData) {
+        if (row['カテゴリ'] !== category) continue;
+        let cur = row;
+        while (cur && !keep.has(String(cur['ID']))) {
+            keep.add(String(cur['ID']));
+            cur = byId.get(String(cur['親ID'] || ''));
+        }
+    }
+    return keep;
+}
+
+/** 選んだカテゴリの行と、その祖先の行を返す（「すべて」なら全件の複製）。 */
+export function filterMainDataByCategoryWithAncestors(mainData, category) {
+    const keep = collectCategoryIdsWithAncestors(mainData, category);
+    if (!keep) return [...mainData];
+    return mainData.filter(r => keep.has(String(r['ID'])));
+}
+
 // ===== IDの採番 =====
 // 新しい行のIDは必ず nextMainId で決める（2026-11-11に、各所に重複していた「最大ID+1」を一本化した）。
 // 「最大ID+1」だけだと、いちばん新しいタスクを削除した直後に同じIDが別のタスクへ付き、古いIDを指していた参照（1日タスクの#IDなど）が

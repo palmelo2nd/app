@@ -5,8 +5,8 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { formatJpDatetime, getChildren as getChildrenM, wouldCreateCycle as wouldCreateCycleM, isRecurringParentRow } from '../modules/task.js?v=88';
-import { detachDayPlanRefs } from '../modules/calendar.js?v=88';
+import { formatJpDatetime, getChildren as getChildrenM, wouldCreateCycle as wouldCreateCycleM, isRecurringParentRow, collectCategoryIdsWithAncestors } from '../modules/task.js?v=89';
+import { detachDayPlanRefs } from '../modules/calendar.js?v=89';
 
 /**
  * (2) インプット: ctx = {
@@ -28,17 +28,23 @@ export function createProjectAdminView(ctx) {
     let project2AdminDrilldown = new Map();
     let project2AdminDeletePending = null;      // プロジェクト管理表で「削除」を押して再割り当て/未割り当ての選択待ちになっている行ID
 
+    /** カテゴリの絞り込み：その行と祖先を残す（分類の入れ物の行も、選んだカテゴリの行の祖先なら残す。2026-12-08、brain #-404）。 */
+    function filterByCategoryWithAncestors(rows) {
+        const keep = collectCategoryIdsWithAncestors(getMainData(), getCategory());
+        return keep ? rows.filter(r => keep.has(String(r['ID']))) : rows;
+    }
+
     /** プロジェクト管理表用：他行から親IDとして参照されている「最上位（ルート）」の行を全件返す（繰返しテンプレートは除く）。 */
     function getProject2AllParentRowsForAdmin() {
         let rows = getMainData().filter(r => !r['親ID'] && isParentRowFast(r['ID']) && !isRecurringParentRow(r));
-        if (getCategory() !== 'すべて') rows = rows.filter(r => r['カテゴリ'] === getCategory());
+        rows = filterByCategoryWithAncestors(rows);
         return rows;
     }
 
     /** プロジェクト管理表の「統合先」「削除時の再割り当て先」の選択肢用：階層を問わず全プロジェクト（子を持つ行）を返す（繰返しテンプレートは除く）。 */
     function getProject2AllProjectRowsFlat() {
         let rows = getMainData().filter(r => isParentRowFast(r['ID']) && !isRecurringParentRow(r));
-        if (getCategory() !== 'すべて') rows = rows.filter(r => r['カテゴリ'] === getCategory());
+        rows = filterByCategoryWithAncestors(rows);
         return rows;
     }
 
