@@ -1,6 +1,6 @@
 // [RD-BOOK] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート — 本文・図版の写しの置き場（IndexedDB。2026-12-06、brain #-351）
-import { cacheGet, cacheSet, cacheRemove, cacheKeys } from './cacheStore.js?v=13';
+import { cacheGet, cacheSet, cacheRemove, cacheKeys } from './cacheStore.js?v=14';
 // キーはbooks.md用（id='books'）／本ごとのファイル用（id=書籍ID）で共用できるよう汎用化している。
 
 const TOKEN_KEY = 'book_pat_token';

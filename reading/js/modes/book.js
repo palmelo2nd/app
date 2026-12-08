@@ -4,16 +4,16 @@
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=13';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=13';
-import * as offline from '../modules/offline.js?v=13';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=13';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=13';
+} from '../modules/storage.js?v=14';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=14';
+import * as offline from '../modules/offline.js?v=14';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=14';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=14';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=13';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=13';
+} from '../modules/dataModel.js?v=14';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=14';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -857,7 +857,7 @@ function renderShelf() {
     renderOfflineShelfList();
 }
 
-const SHELF_CATEGORIES = ['新聞', '学習', '調査と情報収集', '記録'];
+const SHELF_CATEGORIES = ['新聞', 'テーマ記事', '学習', '調査と情報収集', '記録']; // テーマ記事は2026-12-08、brain #-406（1テーマ1冊）
 const SHELF_COLLAPSED_KEY = 'book_shelf_collapsed';
 
 function shelfCategoryRank(cat) {
