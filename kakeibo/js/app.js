@@ -1,11 +1,11 @@
 // 家計簿（kakeibo）本体。2026-12-07、brain #219。計画書：app_data/docs/kakeibo/261207_家計簿アプリ第1段.md
-// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 4
-// 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期 ／ [KB-RECEIPT] レシートの読み取り
-import * as gh from './modules/github.js?v=4';
-import * as st from './modules/storage.js?v=4';
-import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=4';
-import * as rc from './modules/receipt.js?v=4';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=4';
+// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 5
+// 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期 ／ [KB-RECEIPT] レシートの読み取り ／ [KB-SEARCH] 検索
+import * as gh from './modules/github.js?v=5';
+import * as st from './modules/storage.js?v=5';
+import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=5';
+import * as rc from './modules/receipt.js?v=5';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=5';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 家計簿は family_data に固定（app_data_repo には従わない）
@@ -36,6 +36,8 @@ const state = {
     typeFilter: st.loadTypeFilter(),   // [KB-KIND] カレンダーとグラフの絞り込み（すべて／日常／一時）
     sync: { state: 'idle', msg: '' },
     flushing: false,
+    search: { q: '' },        // [KB-SEARCH] 検索の言葉（編集から戻っても残す）
+    loadFailed: new Set(),     // 読み込めなかった年（検索で知らせる）
     receipt: { status: rc.loadStatus(), entry: null, data: null, list: null, idx: 0, done: [], rows: null, img: null, busy: false },   // [KB-RECEIPT]
 };
 
@@ -98,7 +100,7 @@ async function ensureYear(year) {
     if (state.years.has(year)) return state.years.get(year);
     if (loadYearFromCache(year)) return state.years.get(year);
     if (state.token) {
-        try { await fetchYear(year); } catch (e) { console.warn(e); state.years.set(year, []); }
+        try { await fetchYear(year); state.loadFailed.delete(year); } catch (e) { console.warn(e); state.loadFailed.add(year); state.years.set(year, []); }
     } else state.years.set(year, []);
     return state.years.get(year);
 }
@@ -231,10 +233,10 @@ async function refresh() {
 // ===== 画面の切り替え =====
 
 function render() {
-    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
-    for (const v of ['input', 'calendar', 'graph', 'settings', 'receipt']) $(`#view-${v}`).hidden = v !== state.view;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.view === (state.view === 'search' ? 'calendar' : state.view)));
+    for (const v of ['input', 'calendar', 'graph', 'settings', 'receipt', 'search']) $(`#view-${v}`).hidden = v !== state.view;
     renderHead();
-    ({ input: renderInput, calendar: renderCalendar, graph: renderGraph, settings: renderSettings, receipt: renderReceipt })[state.view]();
+    ({ input: renderInput, calendar: renderCalendar, graph: renderGraph, settings: renderSettings, receipt: renderReceipt, search: renderSearch })[state.view]();
 }
 
 function go(view) {
@@ -257,13 +259,22 @@ function renderHead() {
             render();
         });
     } else if (state.view === 'calendar') {
-        head.innerHTML = `<button class="nav" id="cal-prev">◁</button><div class="title">${state.cal.y}年${pad(state.cal.m)}月</div><button class="nav" id="cal-next">▷</button>`;
+        head.innerHTML = `<button class="nav" id="cal-prev">◁</button><div class="title">${state.cal.y}年${pad(state.cal.m)}月</div><button class="nav" id="cal-next">▷</button><button class="nav search-btn" id="cal-search" aria-label="検索"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>`;
+        $('#cal-search').onclick = () => go('search');
         $('#cal-prev').onclick = () => { shiftMonth(state.cal, -1); state.cal.sel = null; render(); };
         $('#cal-next').onclick = () => { shiftMonth(state.cal, 1); state.cal.sel = null; render(); };
     } else if (state.view === 'graph') {
         head.innerHTML = `<div class="seg wide">${['支出', '収入', '年間支出', '年間収入'].map(t =>
             `<button type="button" data-tab="${t}" class="${state.graph.tab === t ? 'on' : ''}">${t}</button>`).join('')}</div>`;
         head.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.graph.tab = b.dataset.tab; state.graph.cat = null; render(); });
+    } else if (state.view === 'search') {
+        head.innerHTML = `<button class="nav" id="sr-back">◁</button><input type="search" id="sr-q" class="search-input" placeholder="メモ・科目・金額で探す" enterkeyhint="search" autocomplete="off">`;
+        const q = $('#sr-q');
+        q.value = state.search.q;
+        q.oninput = () => { state.search.q = q.value; renderSearch(); };
+        q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
+        $('#sr-back').onclick = () => go('calendar');
+        if (!state.search.q) setTimeout(() => q.focus(), 0);
     } else if (state.view === 'receipt') {
         head.innerHTML = '<button class="nav" id="rc-back">◁</button><div class="title">レシートの確認</div><span class="nav-space"></span>';
         $('#rc-back').onclick = () => {
@@ -398,7 +409,7 @@ function bindTypeFilter(root) {
 
 // ===== 明細の一覧（カレンダー・グラフの科目で共用） =====
 
-function itemListHtml(items) {
+function itemListHtml(items, withYear = false) {
     if (!items.length) return '<div class="empty">明細はありません</div>';
     const sorted = [...items].sort((a, b) => b['日付'].localeCompare(a['日付']));
     let html = '', cur = '';
@@ -406,7 +417,7 @@ function itemListHtml(items) {
         if (it['日付'] !== cur) {
             cur = it['日付'];
             const d = new Date(cur + 'T00:00:00');
-            html += `<div class="band">${cur.slice(5, 7)}月${cur.slice(8)}日(${'日月火水木金土'[d.getDay()]})</div>`;
+            html += `<div class="band">${withYear ? `${cur.slice(0, 4)}年` : ''}${cur.slice(5, 7)}月${cur.slice(8)}日(${'日月火水木金土'[d.getDay()]})</div>`;
         }
         const inc = it['区分'] === '収入';
         html += `<div class="item ${inc ? 'income' : ''}" data-id="${esc(it.id)}" data-year="${cur.slice(0, 4)}">
@@ -418,6 +429,35 @@ function itemListHtml(items) {
 
 function bindItemList(root) {
     root.querySelectorAll('.item[data-id]').forEach(el => el.onclick = () => startEdit(el.dataset.year, el.dataset.id));
+}
+
+// ===== [KB-SEARCH] 検索（全期間の明細をメモ・科目・金額の一部で探す） =====
+
+/** 言葉に合う明細か（金額は「3,261」「3261」「¥3261」どれでも） */
+function matchItem(it, q) {
+    const words = q.toLowerCase();
+    if ((it['メモ'] || '').toLowerCase().includes(words) || (it['科目'] || '').toLowerCase().includes(words)) return true;
+    const digits = q.replace(/[,，円¥￥\s]/g, '');
+    return /^\d+$/.test(digits) && String(it['金額']).includes(digits);
+}
+
+function renderSearch() {
+    const view = $('#view-search');
+    const years = state.yearList.length ? state.yearList : [String(state.cal.y)];
+    const missing = years.filter(y => !state.years.has(y));
+    if (missing.length) {
+        view.innerHTML = '<div class="empty">読み込み中…</div>';
+        Promise.all(missing.map(y => ensureYear(y))).then(() => state.view === 'search' && renderSearch());
+        return;
+    }
+    const q = state.search.q.trim();
+    const failed = years.filter(y => state.loadFailed.has(y));
+    const warn = failed.length ? `<div class="sync err">${failed.join('・')}年は読み込めませんでした（その年は探していません）</div>` : '';
+    if (!q) { view.innerHTML = `${warn}<div class="empty">メモ・科目・金額の一部を入れてください</div>`; return; }
+    const items = years.flatMap(y => state.years.get(y)).filter(it => matchItem(it, q));
+    const t = totals(items);
+    view.innerHTML = `${warn}<div class="search-sum">${items.length}件<span>支出 ${yen(t.expense)}</span><span>収入 ${yen(t.income)}</span></div>${itemListHtml(items, true)}`;
+    bindItemList(view);
 }
 
 // ===== [KB-CAL] カレンダー =====

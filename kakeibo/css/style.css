@@ -154,3 +154,10 @@ button, input, select { font-family: inherit; }
 .rc-row .row .seg.small + .seg.small { margin-left: 8px; }
 .rc-del { margin-left: 8px; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 2px 9px; font-size: 14px; color: var(--muted); cursor: pointer; }
 .rc-row .row label { width: 5.5em; }
+
+/* [KB-SEARCH] 検索 */
+.head .search-btn { position: absolute; right: 6px; display: flex; align-items: center; }
+.head .search-btn svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+.head .search-input { flex: 1; min-width: 0; font-size: 16px; padding: 7px 10px; border: none; border-radius: 6px; }
+.search-sum { display: flex; gap: 14px; align-items: baseline; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+.search-sum span { font-weight: normal; color: var(--muted); }

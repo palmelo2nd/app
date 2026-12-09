@@ -5,7 +5,7 @@
 // 確認の画面で登録・捨てるを選ぶと、画像と結果を消す。消し終わるまでは id を端末に覚えて、一覧から外す。
 // 2026-12-09（brain #-423）：1枚の写真に複数のレシートを写してよい。結果は「レシート」の配列で、確認の画面で1枚ずつ登録する。
 // 途中まで登録した写真は、済んだレシートの番号を端末に覚えて（kakeibo_receipt_progress）、開き直したら続きから出す。
-import * as gh from './github.js?v=4';
+import * as gh from './github.js?v=5';
 
 const INBOX = 'kakeibo/receipts/inbox';
 const RESULTS = 'kakeibo/receipts/results';
