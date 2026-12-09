@@ -36,7 +36,7 @@
 - office：PCの定期処理OfficeStatusPush（`office/tools/office_status.py`、常駐）が案件の台帳から`status.json`を、天気・チャレンジ・やりたいこと（`schedule.py --yaritai`）・判断待ち（台帳とworkファイル）・お金の実績（readingのd02の判定の表、`stock/score_history.csv`の最新の行）・本棚（`research/調査`の確認済みでないもの）から`portal.json`をGitHub APIで書く（2026-12-02、brain #-254・#-265）。秘書への依頼はofficeアプリが`office/依頼.json`に書き、秘書が拾って済みにする（#-265）
 - shogi：編集部が本のKIFを`~/.claude/scripts/book/shogi_note_add.mjs`で暗号化したノートとして足す（`[SG-CRYPT]`）
 - opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く
-- kakeibo：アプリがレシートの画像を`family_data/kakeibo/receipts/inbox/`に置き、PCの定期処理KakeiboReceipt（`kakeibo/tools/receipt_worker.py`、1分ごと）が`claude -p`で読んで`receipts/results/<id>.json`をgitでpushする。アプリが確認のあとに両方消す（2026-12-07、brain #219、`[KB-RECEIPT]`）。科目の一覧は`categories.json`から読む
+- kakeibo：アプリがレシートの画像を`family_data/kakeibo/receipts/inbox/`に置き、PCの定期処理KakeiboReceipt（`kakeibo/tools/receipt_worker.py`、1分ごと）が`claude -p`で読んで`receipts/results/<id>.json`をgitでpushする。アプリが確認のあとに両方消す（2026-12-07、brain #219、`[KB-RECEIPT]`。2026-12-09、#-423で1枚の写真に複数のレシート＝結果は`レシート`の配列）。科目の一覧は`categories.json`から読む
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
 - stock：GitHub Actions（`.github/workflows/`）が株価を取得し`stock_data`へ書く。ローカル専用のnotebookもある（`[ST-PRICE]`・`[ST-IRBANK]`）
 

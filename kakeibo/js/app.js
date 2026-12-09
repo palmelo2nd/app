@@ -1,11 +1,11 @@
 // 家計簿（kakeibo）本体。2026-12-07、brain #219。計画書：app_data/docs/kakeibo/261207_家計簿アプリ第1段.md
-// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 3
+// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 4
 // 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期 ／ [KB-RECEIPT] レシートの読み取り
-import * as gh from './modules/github.js?v=3';
-import * as st from './modules/storage.js?v=3';
-import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=3';
-import * as rc from './modules/receipt.js?v=3';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=3';
+import * as gh from './modules/github.js?v=4';
+import * as st from './modules/storage.js?v=4';
+import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=4';
+import * as rc from './modules/receipt.js?v=4';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=4';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 家計簿は family_data に固定（app_data_repo には従わない）
@@ -36,7 +36,7 @@ const state = {
     typeFilter: st.loadTypeFilter(),   // [KB-KIND] カレンダーとグラフの絞り込み（すべて／日常／一時）
     sync: { state: 'idle', msg: '' },
     flushing: false,
-    receipt: { status: rc.loadStatus(), entry: null, data: null, rows: null, img: null, busy: false },   // [KB-RECEIPT]
+    receipt: { status: rc.loadStatus(), entry: null, data: null, list: null, idx: 0, done: [], rows: null, img: null, busy: false },   // [KB-RECEIPT]
 };
 
 // ===== 共通の小物 =====
@@ -612,7 +612,7 @@ function bindReceiptBar() {
 function closeReceipt() {
     const r = state.receipt;
     if (r.img) URL.revokeObjectURL(r.img);
-    Object.assign(r, { entry: null, data: null, rows: null, img: null, busy: false });
+    Object.assign(r, { entry: null, data: null, list: null, idx: 0, done: [], rows: null, img: null, busy: false });
 }
 
 function receiptLabel(id) {
@@ -639,7 +639,9 @@ function renderReceipt() {
         return;
     }
     if (!r.data) { view.innerHTML = '<div class="empty">読み込み中…</div>'; return; }
-    const d = r.data;
+    const d = r.list[r.idx];
+    const many = r.list.length > 1;
+    const dup = sameEntries(d);
     const sum = r.rows.reduce((s, x) => s + (Number(String(x['金額']).replace(/[^\d]/g, '')) || 0), 0);
     const catOptions = (kind, cur) => {
         const list = (state.cats?.[kind] || []).map(c => c.name);
@@ -648,10 +650,14 @@ function renderReceipt() {
     };
     view.innerHTML = `
       ${r.img ? `<div class="rc-img"><img src="${r.img}" alt="レシート"></div>` : '<div class="empty">画像はありません</div>'}
+      ${r.data['注意'] ? `<p class="rc-note rc-note-img">${esc(r.data['注意'])}</p>` : ''}
       <div class="panel rc-head">
+        ${many ? `<div class="rc-step">この写真のレシート ${r.idx + 1}／${r.list.length}枚目${r.done.length ? `（${r.done.length}枚済み）` : ''}</div>` : ''}
         <div><b>${esc(d['お店'] || '（お店の名前なし）')}</b>　${esc(d['日付'] || '')}</div>
         <div>合計 ${yen(d['合計'] || 0)}　<span class="${d['合計'] && sum !== d['合計'] ? 'rc-ng' : 'rc-ok'}">明細の和 ${yen(sum)}</span></div>
         ${d['注意'] ? `<p class="rc-note">${esc(d['注意'])}</p>` : ''}
+        ${dup.length ? `<p class="rc-note">似た明細がもうあります（二重の登録に気をつけてください）：${dup.map(x =>
+            `${esc(x['日付'].slice(5).replace('-', '/'))} ${esc(x['科目'])} ${esc(x['メモ'])} ${yen(x['金額'])}`).join('、')}</p>` : ''}
         ${(d['品目'] || []).length ? `<details><summary>品目（${d['品目'].length}件）</summary><div class="rc-items">${d['品目'].map(i =>
             `<div><span>${esc(i['名前'])}<small>${esc(i['科目'])}</small></span><span>${yen(i['金額'] || 0)}</span></div>`).join('')}</div></details>` : ''}
       </div>
@@ -669,7 +675,8 @@ function renderReceipt() {
       <div class="actions">
         <button class="btn-link" id="rc-add">＋行を足す</button>
         <button class="btn-main" id="rc-save" ${r.busy ? 'disabled' : ''}>${r.rows.length}件を登録</button>
-        <button class="btn-danger" id="rc-discard" ${r.busy ? 'disabled' : ''}>このレシートを捨てる</button>
+        ${many ? `<button class="btn-sub" id="rc-skip" ${r.busy ? 'disabled' : ''}>このレシートは登録しない</button>` : ''}
+        <button class="btn-danger" id="rc-discard" ${r.busy ? 'disabled' : ''}>${many ? '写真ごと捨てる' : 'このレシートを捨てる'}</button>
       </div>`;
     const readRows = () => view.querySelectorAll('.rc-row').forEach(el => {
         const x = r.rows[+el.dataset.i];
@@ -696,8 +703,13 @@ function renderReceipt() {
         render();
     };
     $('#rc-save').onclick = () => { readRows(); registerReceipt(); };
+    const skip = $('#rc-skip');
+    if (skip) skip.onclick = () => nextReceipt('登録しないで次へ進みました');
     $('#rc-discard').onclick = () => {
-        if (!confirm('このレシートの画像と読み取り結果を消します（明細には入れません）。よろしいですか？')) return;
+        const left = r.list.length - r.done.length;
+        const msg = many ? `この写真の画像と読み取り結果を消します（まだ登録していない${left}枚は明細に入れません）。よろしいですか？`
+            : 'このレシートの画像と読み取り結果を消します（明細には入れません）。よろしいですか？';
+        if (!confirm(msg)) return;
         finishReceipt('捨てました');
     };
 }
@@ -716,14 +728,51 @@ async function openReceipt(entry) {
         if (r.entry !== entry) { if (img) URL.revokeObjectURL(img); return; }
         r.data = data;
         r.img = img;
-        r.rows = (data['明細案'] || []).map(x => ({ ...x }));
-        if (!r.rows.length) r.rows.push({ '日付': data['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': data['お店'] || '', '金額': '', '種別': '日常' });
+        r.list = rc.receiptsOf(data, today);
+        r.done = rc.loadProgress(entry.id).filter(i => i < r.list.length);
+        r.idx = r.list.findIndex((_, i) => !r.done.includes(i));
+        if (r.idx < 0) { r.done = []; r.idx = 0; }
+        await loadReceiptRows();
     } catch (e) {
         console.warn(e);
         alert(`読み込めませんでした：${e.message}`);
         closeReceipt();
     }
     if (state.view === 'receipt') render();
+}
+
+/** いまのレシートの明細案を、直せる行にする（その年の明細も読んでおく：二重の登録の確かめ用） */
+async function loadReceiptRows() {
+    const r = state.receipt;
+    const d = r.list[r.idx];
+    r.rows = (d['明細案'] || []).map(x => ({ ...x }));
+    if (!r.rows.length) r.rows.push({ '日付': d['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': d['お店'] || '', '金額': d['合計'] || '', '種別': '日常' });
+    if (/^\d{4}/.test(d['日付'] || '')) await ensureYear(d['日付'].slice(0, 4)).catch(e => console.warn(e));
+}
+
+/** 似た明細がもうあるか：同じ日で同じお店（メモ）か同じ金額、または同じ年で同じお店かつ同じ金額（日付の読み違いに備えて） */
+function sameEntries(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d['日付'] || '')) return [];
+    const items = state.years.get(d['日付'].slice(0, 4)) || [];
+    const shop = String(d['お店'] || '').trim();
+    const sameShop = x => shop && String(x['メモ'] || '').trim() === shop;
+    const sameAmount = x => d['合計'] && Number(x['金額']) === Number(d['合計']);
+    return items.filter(x => x['日付'] === d['日付'] ? (sameShop(x) || sameAmount(x)) : (sameShop(x) && sameAmount(x)));
+}
+
+/** いまのレシートを済みにして次へ。全部済んだら画像と結果を消す */
+async function nextReceipt(msg) {
+    const r = state.receipt;
+    r.done = [...new Set([...r.done, r.idx])];
+    const next = r.list.findIndex((_, i) => !r.done.includes(i));
+    if (next < 0) { finishReceipt(msg); return; }
+    rc.saveProgress(r.entry.id, r.done);
+    r.idx = next;
+    r.busy = false;
+    await loadReceiptRows();
+    toast(`${msg}（次は${next + 1}枚目）`);
+    render();
+    $('.rc-head')?.scrollIntoView();
 }
 
 function registerReceipt() {
@@ -739,7 +788,7 @@ function registerReceipt() {
     r.busy = true;
     Promise.all([...new Set(ops.map(o => o.year))].map(y => ensureYear(y))).then(() => {
         commit(ops);
-        finishReceipt(`${ops.length}件を登録しました`);
+        nextReceipt(`${ops.length}件を登録しました`);
     });
 }
 

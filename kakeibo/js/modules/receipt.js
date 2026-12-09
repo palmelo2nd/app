@@ -3,16 +3,19 @@
 // アプリは画像を縮めて family_data/kakeibo/receipts/inbox/<id>.jpg に置くだけ。読み取りはPCの定期処理
 // （tools/receipt_worker.py、1分ごと）が Claude Code で行い、receipts/results/<id>.json に明細案を書く。
 // 確認の画面で登録・捨てるを選ぶと、画像と結果を消す。消し終わるまでは id を端末に覚えて、一覧から外す。
-import * as gh from './github.js?v=3';
+// 2026-12-09（brain #-423）：1枚の写真に複数のレシートを写してよい。結果は「レシート」の配列で、確認の画面で1枚ずつ登録する。
+// 途中まで登録した写真は、済んだレシートの番号を端末に覚えて（kakeibo_receipt_progress）、開き直したら続きから出す。
+import * as gh from './github.js?v=4';
 
 const INBOX = 'kakeibo/receipts/inbox';
 const RESULTS = 'kakeibo/receipts/results';
-const LONG_SIDE = 1200;
+const LONG_SIDE = 2000;   // 複数のレシートを1枚に写しても品目が読めるように（2026-12-09、1,200pxから）
 const QUALITY = 0.7;
 const CHECK_INTERVAL = 5 * 60 * 1000;   // 一覧の確認は5分に1回まで
 const STATUS_KEY = 'kakeibo_receipt_status';
 const CHECKED_KEY = 'kakeibo_receipt_checked';
 const DONE_KEY = 'kakeibo_receipt_done';
+const PROGRESS_KEY = 'kakeibo_receipt_progress';   // { 画像のid: [登録・飛ばしたレシートの番号] }
 
 function getJSON(key, def) { try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch (_) { return def; } }
 function setJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { console.warn(e); } }
@@ -25,7 +28,7 @@ function newReceiptId() {
     return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${rand}`;
 }
 
-/** 写真を白黒・長い辺1,200pxのJPEGに縮め、base64で返す（Safariは ctx.filter が効かないので画素で白黒にする） */
+/** 写真を白黒・長い辺2,000pxのJPEGに縮め、base64で返す（Safariは ctx.filter が効かないので画素で白黒にする） */
 export async function shrinkImage(file) {
     const url = URL.createObjectURL(file);
     try {
@@ -115,6 +118,24 @@ export async function loadResult(token, owner, repo, entry) {
     return JSON.parse(r.content);
 }
 
+/**
+ * 結果のレシートの一覧。古い形（画像1枚＝レシート1枚で、日付などが直下にある）も1枚として扱う。
+ * レシートが無ければ（読めなかった）、手で入力するための空のレシートを1枚返す。
+ */
+export function receiptsOf(data, today) {
+    const list = Array.isArray(data?.['レシート']) ? data['レシート'] : (data && ('明細案' in data || '日付' in data) ? [data] : []);
+    if (list.length) return list;
+    return [{ '日付': today, 'お店': '', '合計': 0, '品目': [], '明細案': [], '注意': '' }];
+}
+
+/** 途中まで登録した写真の、済んだレシートの番号 */
+export function loadProgress(id) { return getJSON(PROGRESS_KEY, {})[id] || []; }
+export function saveProgress(id, done) {
+    const all = getJSON(PROGRESS_KEY, {});
+    if (done && done.length) all[id] = done; else delete all[id];
+    setJSON(PROGRESS_KEY, all);
+}
+
 /** 画像を表示用のURLにする（無ければ null） */
 export async function loadImageUrl(token, owner, repo, entry) {
     if (!entry.image) return null;
@@ -144,6 +165,7 @@ export async function remove(token, owner, repo, entry) {
     if (!done.includes(entry.id)) setJSON(DONE_KEY, [...done, entry.id]);
     const s = loadStatus();
     saveStatus({ waiting: s.waiting.filter(w => w.id !== entry.id), ready: s.ready.filter(r => r.id !== entry.id) });
+    saveProgress(entry.id, null);
     try {
         await removeFiles(token, owner, repo, entry);
         setJSON(DONE_KEY, getJSON(DONE_KEY, []).filter(id => id !== entry.id));

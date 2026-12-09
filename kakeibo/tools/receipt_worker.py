@@ -7,6 +7,7 @@
   画像を作業用のフォルダに写し、`claude -p --model sonnet`（道具はReadだけ）を1回起こしてまとめて読む →
   結果を receipts/results/<id>.json に書いて commit・push
 - 画像は消さない（アプリが確認のあとに画像と結果を消す）。結果のある画像は次から読まない
+- 1枚の写真に複数のレシートが写っていれば、レシートごとに分けて結果の「レシート」に並べる（2026-12-09、brain #-423）
 - 同じ画像で3回続けて失敗したら、「読み取れませんでした」の結果を書く（アプリで手入力に切り替えられるように）
 - 二重起動を防ぐ印・記録は %LOCALAPPDATA%/kakeibo_receipt/（running・state.json・receipt.log・work/）
 使い方：python -I receipt_worker.py [--now]（--now は1分待たずにすぐ読む。試すとき用）
@@ -106,6 +107,8 @@ def categories():
 def build_prompt(files, cats):
     names = "\n".join(f"- {f.name}" for f in files)
     return f"""このフォルダにあるレシートの画像を、Readで1枚ずつ見て、家計簿の明細の案を作ってください。
+1枚の画像に複数のレシートが写っていることがあります。そのときは撮り直しを求めず、写っているレシートを1枚ずつ
+（左から右、上から下の順に）分けて読み取ってください。
 
 画像：
 {names}
@@ -120,13 +123,18 @@ def build_prompt(files, cats):
 - 明細案：品目を科目ごとにまとめた明細。各科目の金額の和が、支払った合計とちょうど同じになるようにする
   （外税・値引き・端数は、金額の大きい科目に寄せて合わせる）。メモはお店の名前。区分は「支出」、種別は「日常」
 - 読めなかったところ・自信の無いところは「注意」に短く書く（無ければ空の文字列）
-- レシートでない画像・読めない画像は、明細案を空にして「注意」に理由を書く
+- 品目が小さくて読めないときも、日付・お店・合計が読めれば、合計の全額を一番ありそうな科目1件にした明細案を作り、
+  「注意」に「品目は読めませんでした」と書く
+- 1枚の画像に写ったレシートどうしや、ほかの画像のレシートと同じもの（日付・お店・合計が同じ）は、両方に残したうえで「注意」に書く
+- レシートでない画像・読めない画像は、レシートを空の配列にして、画像の「注意」に理由を書く
 
-答えは次のJSONだけを返してください（前後に文章を付けない）。画像のファイル名（拡張子を除く）をidにします。
-{{"receipts": [{{"id": "…", "日付": "YYYY-MM-DD", "お店": "…", "合計": 0,
-  "品目": [{{"名前": "…", "金額": 0, "科目": "…"}}],
-  "明細案": [{{"日付": "YYYY-MM-DD", "区分": "支出", "科目": "…", "メモ": "…", "金額": 0, "種別": "日常"}}],
-  "注意": ""}}]}}
+答えは次のJSONだけを返してください（前後に文章を付けない）。画像のファイル名（拡張子を除く）をidにし、
+画像1枚につき1つ、その画像に写っているレシートを「レシート」に並べます。
+{{"images": [{{"id": "…", "注意": "",
+  "レシート": [{{"日付": "YYYY-MM-DD", "お店": "…", "合計": 0,
+    "品目": [{{"名前": "…", "金額": 0, "科目": "…"}}],
+    "明細案": [{{"日付": "YYYY-MM-DD", "区分": "支出", "科目": "…", "メモ": "…", "金額": 0, "種別": "日常"}}],
+    "注意": ""}}]}}]}}
 """
 
 
@@ -174,16 +182,18 @@ def read_with_claude(images):
     cost = outer.get("total_cost_usd")
     log(f"claude 完了（{len(files)}枚、{outer.get('duration_ms', 0) // 1000}秒、目安{cost}ドル）")
     data = extract_json(outer.get("result") or "")
-    return {str(x.get("id")): x for x in data.get("receipts", [])}
+    return {str(x.get("id")): x for x in data.get("images", data.get("receipts", []))}
 
 
-def normalize(rid, raw):
-    """結果の形をそろえ、明細案の和と合計が合うかを確かめる"""
-    def num(v):
-        try:
-            return int(round(float(str(v).replace(",", "").replace("円", ""))))
-        except Exception:
-            return 0
+def num(v):
+    try:
+        return int(round(float(str(v).replace(",", "").replace("円", ""))))
+    except Exception:
+        return 0
+
+
+def normalize_receipt(raw):
+    """レシート1枚の形をそろえ、明細案の和と合計が合うかを確かめる"""
     date = str(raw.get("日付") or "")
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
         date = now_str("%Y-%m-%d")
@@ -200,10 +210,22 @@ def normalize(rid, raw):
     note = str(raw.get("注意") or "")
     if rows and total and sum(r["金額"] for r in rows) != total:
         note = (note + " " if note else "") + f"明細案の和（{sum(r['金額'] for r in rows):,}円）が合計（{total:,}円）と合いません"
-    return {"id": rid, "日付": date, "お店": shop, "合計": total,
+    return {"日付": date, "お店": shop, "合計": total,
             "品目": [{"名前": str(i.get("名前") or ""), "金額": num(i.get("金額")), "科目": str(i.get("科目") or "")}
                     for i in raw.get("品目") or []],
-            "明細案": rows, "注意": note, "読み取り日時": now_str()}
+            "明細案": rows, "注意": note}
+
+
+def normalize(rid, raw):
+    """画像1枚の結果：{id, レシート: [...], 注意, 読み取り日時}（2026-12-09、brain #-423で1枚に複数のレシートへ）
+    古い形（画像1枚＝レシート1枚で、日付などが直下にある）が返ってきても、レシート1枚として包む"""
+    receipts = raw.get("レシート")
+    if isinstance(receipts, list):
+        note = str(raw.get("注意") or "")
+    else:
+        receipts, note = [raw], ""
+    return {"id": rid, "レシート": [normalize_receipt(x) for x in receipts if isinstance(x, dict)],
+            "注意": note, "読み取り日時": now_str()}
 
 
 def write_results(results):
@@ -260,7 +282,7 @@ def main():
             else:
                 fails[rid] = fails.get(rid, 0) + 1
                 if fails[rid] >= MAX_FAIL:
-                    results[rid] = {"id": rid, "日付": now_str("%Y-%m-%d"), "お店": "", "合計": 0, "品目": [], "明細案": [],
+                    results[rid] = {"id": rid, "レシート": [],
                                     "注意": f"読み取れませんでした（{error or '結果にありません'}）。手で入力してください",
                                     "読み取り日時": now_str()}
                     fails.pop(rid, None)

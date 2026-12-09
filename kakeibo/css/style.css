@@ -145,6 +145,9 @@ button, input, select { font-family: inherit; }
 .rc-ok { color: var(--muted); }
 .rc-ng { color: var(--danger); font-weight: 600; }
 .rc-note { color: #9c4221 !important; background: #fce4d6; border-radius: 6px; padding: 6px 8px; }
+.rc-note-img { margin: 10px 16px 0; }
+.rc-head { scroll-margin-top: 64px; }
+.rc-step { color: var(--theme-dark); font-weight: 600; }
 .rc-items { max-height: 240px; overflow-y: auto; margin-top: 6px; }
 .rc-items div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid #eef0f3; }
 .rc-items small { color: var(--muted); margin-left: 6px; }
