@@ -20,6 +20,7 @@
 | skillmap・opnote | 両親との取り組み（save向け） | `save_data/skillmap/`・`save_data/opnote/` | SM・ON |
 | world・japan | 地図（worldは読み取り専用。japanは段階Bから行ったことのある場所を書く） | コード側`data/`（`tools/build_data.py`で作る）。japanの記録は`app_data/japan/visits.json`（app_data固定、2026-12-08、brain #-417） | WD・JP |
 | hobby | 趣味ハブ（読み取り専用） | `app_data/hobby/`（情報部が書く） | HB |
+| bodymap | 人体マップ（今のメニューが効く筋肉を人体図の色で見る。読み取り専用） | `app_data/bodymap/menu.json`（app_data固定。メニューを変えた部署がd03と一緒に直す）。図はコード側 | BM |
 | office | オフィスの作業風景・作業のポータル・各アプリの入口 | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く）、`office/依頼.json`（アプリが書き、秘書が拾う）、`index/apps.json`（読むだけ） | OF |
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |
@@ -40,6 +41,7 @@
 - kakeibo：アプリがレシートの画像を`family_data/kakeibo/receipts/inbox/`に置き、PCの定期処理KakeiboReceipt（`kakeibo/tools/receipt_worker.py`、1分ごと）が`claude -p`で読んで`receipts/results/<id>.json`をgitでpushする。アプリが確認のあとに両方消す（2026-12-07、brain #219、`[KB-RECEIPT]`。2026-12-09、#-423で1枚の写真に複数のレシート＝結果は`レシート`の配列）。科目の一覧は`categories.json`から読む
 - soudan：アプリが質問を`talks/<id>.json`に書き、PCの常駐処理SoudanWorker（`soudan/tools/soudan_worker.py`、20秒ごと）が`claude -p`で答えてGitHub APIで書き戻す。人を選んだ相談は、アプリが書いた`people/<id>.md`を読んで合わせる（2026-12-10、brain #-443・#-445、`[SD-WORKER]`・`[SD-PEOPLE]`）
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
+- bodymap：筋トレ・ストレッチのメニュー（readingのd03）を変えた部署が、`app_data/bodymap/menu.json`も一緒に直す（2026-12-10、brain #-446。d03は文章なので自動では読まない）
 - stock：GitHub Actions（`.github/workflows/`）が株価を取得し`stock_data`へ書く。ローカル専用のnotebookもある（`[ST-PRICE]`・`[ST-IRBANK]`）
 
 ## 3. 共通の仕組み

@@ -1,6 +1,6 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 27
-import { loadToken, saveToken, activate } from './modules/storage.js?v=27';
+// 現在のバージョン: 28
+import { loadToken, saveToken, activate } from './modules/storage.js?v=28';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -35,6 +35,7 @@ const APPS = [
     { id: 'world',  name: 'World',  desc: '世界地図' },
     { id: 'japan',  name: 'Japan',  desc: '日本地図' },
     { id: 'hobby',  name: '趣味ハブ', desc: '将棋など、趣味の最新情報と日程' },
+    { id: 'bodymap', name: '人体マップ', desc: '筋トレ・ストレッチが効く筋肉を人体図で見る' },
     { id: 'office', name: 'オフィス', desc: '各部署の作業のようす（作業風景）' },
     { id: 'shogi',  name: '将棋検討', desc: '戦法ごとの研究ノート・棋譜・評価値', offline: true },
     { id: 'soudan', name: '相談', desc: 'スマホ・PCの使い方などをClaudeに聞く（家のPCが答える）', offline: true },

@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=20';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=20';
+import { fetchFile, putFile } from './modules/github.js?v=21';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=21';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -49,6 +49,7 @@ const APP_NAMES = {
     brain: 'Brain', stock: 'Stock', cook: 'Cook', reading: 'Reading', memory: 'Memory', kanzi: 'Kanzi', diary: 'Diary',
     note: 'Note', typing: '文字入力', flickflock: 'ふりっくふろっく', skillmap: 'スキルマップ', opnote: '操作ノート',
     chat: 'Chat', world: 'World', japan: 'Japan', hobby: '趣味ハブ', office: 'オフィス', shogi: '将棋検討', soudan: '相談',
+    bodymap: '人体マップ',
 };
 const APP_PLACE = {
     brain: '壁のカレンダー', reading: '本棚', stock: '金庫', note: 'ファイルキャビネット', diary: '社長の机の手帳',
