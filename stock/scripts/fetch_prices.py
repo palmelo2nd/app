@@ -182,12 +182,12 @@ def main():
     parser.add_argument("--offset", type=int, default=0, help="--master指定時、対象銘柄一覧の何件目から処理するか（0始まり）")
     parser.add_argument("--limit", type=int, default=None, help="--master指定時、対象銘柄一覧を何件処理するか（省略時は末尾まで）")
     parser.add_argument("--start-date", default="2013-01-01", help="取得開始日（YYYY-MM-DD）。--period未指定時に使用")
-    parser.add_argument("--end-date", default=None, help="取得終了日（YYYY-MM-DD）。--period未指定時のみ有効。省略時は現在まで取得（データ品質の欠損箇所だけを狙い撃ちで再取得する用途）")
+    parser.add_argument("--end-date", default=None, help="取得終了日（YYYY-MM-DD）。--period未指定時のみ有効。この日は含まない。省略時は現在まで取得（全銘柄の自動更新で、取引時間中の当日分を除くのに使う）")
     parser.add_argument("--period", default=None, help="相対期間指定（yfinance形式。例: 5d, 1mo）。指定時は--start-date/--end-dateより優先")
     parser.add_argument(
         "--mode", choices=["full", "update"], default="full",
         help="full: --period/--start-dateに従って取得（既定）。"
-             "update: 既存CSVがあればその最終日付（含む）〜今日を取得（--period/--start-dateは無視）。"
+             "update: 既存CSVがあればその最終日付（含む）〜今日（--end-date指定時はその前日）を取得（--period/--start-dateは無視）。"
              "最終日を含めるのは、前回保存時点で当日の途中価格だった可能性がある分を確定値へ上書きするため。"
              "既存CSVが無い銘柄はどちらのモードでも--start-dateから全期間取得する",
     )
@@ -233,7 +233,13 @@ def main():
                 # 途中価格だった最終日のデータを、確定値で上書きするため（fetch_close_pricesの
                 # docstring参照）。merge_pricesが重複日付を新データ優先で上書きするため安全。
                 last_date = existing_df.index.max()
-                new_df = fetch_close_prices(code, last_date.strftime("%Y-%m-%d"), None, ticker_overrides)
+                start = last_date.strftime("%Y-%m-%d")
+                if args.end_date and start >= args.end_date:
+                    # 手動実行などで--end-date以降の分まで保存済み。取得する期間が無いのでそのままにする
+                    print(f"取得済みのためスキップ: {code}（最終日 {start}）")
+                    succeeded += 1
+                    continue
+                new_df = fetch_close_prices(code, start, None, ticker_overrides, args.end_date)
                 called_api = True
             else:
                 new_df = fetch_close_prices(code, args.start_date, args.period, ticker_overrides, args.end_date)
