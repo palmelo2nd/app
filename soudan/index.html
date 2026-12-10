@@ -6,11 +6,12 @@
 <meta name="theme-color" content="#1e2a38">
 <title>相談</title>
 <!-- 「?v=N」はキャッシュバスティング用。css・js・js内のimportをすべて同じ値で上げる -->
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 <div class="app">
   <header class="head">
+    <select id="person" aria-label="人"></select>
     <select id="room" aria-label="ルーム"></select>
     <button type="button" class="head-btn" id="btn-new">新しい相談</button>
     <button type="button" class="head-btn" id="btn-list">過去の相談</button>
@@ -20,6 +21,7 @@
 
   <main id="view-talk" class="talk"></main>
   <main id="view-list" class="page" hidden></main>
+  <main id="view-person" class="page" hidden></main>
   <main id="view-settings" class="page" hidden></main>
 
   <form class="composer" id="composer">
@@ -32,6 +34,6 @@
     <p class="hint">パスワードや暗証番号は書かないでください</p>
   </form>
 </div>
-<script type="module" src="js/app.js?v=1"></script>
+<script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>

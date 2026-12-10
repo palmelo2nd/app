@@ -23,7 +23,7 @@
 | office | オフィスの作業風景・作業のポータル・各アプリの入口 | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く）、`office/依頼.json`（アプリが書き、秘書が拾う）、`index/apps.json`（読むだけ） | OF |
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |
-| soudan | 相談（ルームごとにClaudeへ聞くチャット。答えるのは家のPC） | `app_data/soudan/`（app_data固定。アプリとPCの両方が書く） | SD |
+| soudan | 相談（ルームと人ごとにClaudeへ聞くチャット。答えるのは家のPC） | `app_data/soudan/`（app_data固定。アプリとPCの両方が書く） | SD |
 | diary・typing・flickflock・chat | CLAUDE.mdなし（READMEを見る） | `app_data_repo`に従う（chatは未整理） | — |
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
 
@@ -38,7 +38,7 @@
 - shogi：編集部が本のKIFを`~/.claude/scripts/book/shogi_note_add.mjs`で暗号化したノートとして足す（`[SG-CRYPT]`）
 - opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く
 - kakeibo：アプリがレシートの画像を`family_data/kakeibo/receipts/inbox/`に置き、PCの定期処理KakeiboReceipt（`kakeibo/tools/receipt_worker.py`、1分ごと）が`claude -p`で読んで`receipts/results/<id>.json`をgitでpushする。アプリが確認のあとに両方消す（2026-12-07、brain #219、`[KB-RECEIPT]`。2026-12-09、#-423で1枚の写真に複数のレシート＝結果は`レシート`の配列）。科目の一覧は`categories.json`から読む
-- soudan：アプリが質問を`talks/<id>.json`に書き、PCの常駐処理SoudanWorker（`soudan/tools/soudan_worker.py`、20秒ごと）が`claude -p`で答えてGitHub APIで書き戻す（2026-12-10、brain #-443、`[SD-WORKER]`）
+- soudan：アプリが質問を`talks/<id>.json`に書き、PCの常駐処理SoudanWorker（`soudan/tools/soudan_worker.py`、20秒ごと）が`claude -p`で答えてGitHub APIで書き戻す。人を選んだ相談は、アプリが書いた`people/<id>.md`を読んで合わせる（2026-12-10、brain #-443・#-445、`[SD-WORKER]`・`[SD-PEOPLE]`）
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
 - stock：GitHub Actions（`.github/workflows/`）が株価を取得し`stock_data`へ書く。ローカル専用のnotebookもある（`[ST-PRICE]`・`[ST-IRBANK]`）
 

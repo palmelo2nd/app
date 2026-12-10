@@ -11,13 +11,18 @@ async function call(token, path, options = {}, accept = 'application/vnd.github+
     return res;
 }
 
-/** (4) アウトプット: { data, sha } | null（ファイルが無い） */
-export async function readJSON(token, path) {
+/** (4) アウトプット: { data: 文字, sha } | null（ファイルが無い） */
+export async function readText(token, path) {
     const res = await call(token, path);
     if (!res) return null;
     const j = await res.json();
     const bytes = Uint8Array.from(atob(j.content.replace(/\n/g, '')), c => c.charCodeAt(0));
-    return { data: JSON.parse(new TextDecoder().decode(bytes)), sha: j.sha };
+    return { data: new TextDecoder().decode(bytes), sha: j.sha };
+}
+
+export async function readJSON(token, path) {
+    const got = await readText(token, path);
+    return got && { data: JSON.parse(got.data), sha: got.sha };
 }
 
 export async function writeBase64(token, path, content, sha, message) {
@@ -25,24 +30,28 @@ export async function writeBase64(token, path, content, sha, message) {
     return (await res.json()).content.sha;
 }
 
-export function writeJSON(token, path, data, sha, message) {
-    const bytes = new TextEncoder().encode(JSON.stringify(data, null, 1) + '\n');
+export function writeText(token, path, text, sha, message) {
+    const bytes = new TextEncoder().encode(text);
     let bin = '';
     for (const b of bytes) bin += String.fromCharCode(b);
     return writeBase64(token, path, btoa(bin), sha, message);
 }
 
+export const writeJSON = (token, path, data, sha, message) => writeText(token, path, JSON.stringify(data, null, 1) + '\n', sha, message);
+
 /**
  * 読み直す→change(今の中身 | null)で直す→書く。ぶつかったら（409・422）やり直す。change が null を返したら書かない。
  * PC側（soudan_worker.py）も同じファイルに書くので、手元の写しで上書きしない
  */
-export async function updateJSON(token, path, change, message) {
+export const updateJSON = (token, path, change, message) => update(readJSON, writeJSON, token, path, change, message);
+export const updateText = (token, path, change, message) => update(readText, writeText, token, path, change, message);
+async function update(read, write, token, path, change, message) {
     for (let attempt = 0; ; attempt++) {
-        const cur = await readJSON(token, path);
+        const cur = await read(token, path);
         const next = change(cur ? cur.data : null);
         if (!next) return cur;
         try {
-            return { data: next, sha: await writeJSON(token, path, next, cur?.sha, message) };
+            return { data: next, sha: await write(token, path, next, cur?.sha, message) };
         } catch (e) {
             if (![409, 422].includes(e.status) || attempt >= 3) throw e;
         }

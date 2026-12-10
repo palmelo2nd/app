@@ -1,6 +1,6 @@
 // [SD-TALK] 相談のデータの形と、返事の表示（Markdownの一部→HTML）。画面・通信には触らない。2026-12-10、brain #-443
 // (1) インポート — なし
-// 相談：{ id, ルーム, 題名, 作成, 発言: [{ id, 誰（本人／Claude）, 本文, 画像: [id], 日時, 返信先, 種別, 状況, モデル }] }
+// 相談：{ id, 人（無ければ指定なし）, ルーム, 題名, 作成, 発言: [{ id, 誰（本人／Claude）, 本文, 画像: [id], 日時, 返信先, 種別, 状況, モデル, メモの候補 }] }
 // 形を変えたら tools/soudan_worker.py も合わせる
 
 export const DEFAULT_SETTINGS = {
@@ -23,8 +23,8 @@ export function newId() {
 }
 
 /** 発言を足す（同じidがあれば足さない＝送り直しで二重にならない）。cur が null なら新しい相談 */
-export function withMessage(cur, talkId, roomId, message) {
-    const talk = cur || { id: talkId, 'ルーム': roomId, '題名': (message['本文'] || '写真の相談').replace(/\s+/g, ' ').slice(0, 30), '作成': message['日時'], '発言': [] };
+export function withMessage(cur, talkId, personId, roomId, message) {
+    const talk = cur || { id: talkId, ...(personId ? { '人': personId } : {}), 'ルーム': roomId, '題名': (message['本文'] || '写真の相談').replace(/\s+/g, ' ').slice(0, 30), '作成': message['日時'], '発言': [] };
     if (talk['発言'].some(m => m.id === message.id)) return null;
     return { ...talk, '発言': [...talk['発言'], message] };
 }

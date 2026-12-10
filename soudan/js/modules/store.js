@@ -1,6 +1,6 @@
 // [SD-SYNC] 端末の写し（IndexedDB）とトークン。localStorageは全アプリで約5MBを分け合うので、相談と写真はIndexedDBに置く
 // (1) インポート — なし。2026-12-10、brain #-443
-// キー：talk:<id>＝{ data, sha }、image:<id>＝Blob、settings＝設定
+// キー：talk:<id>＝{ data, sha }、image:<id>＝Blob、settings＝設定、people＝人のメモ [{ id, data, sha }]
 
 let dbPromise = null;
 function db() {
@@ -31,7 +31,7 @@ export async function talks() {
 }
 
 const TOKEN_KEY = 'soudan_pat_token';   // 入口（index_my・office）が書き込む
-const LAST_KEY = 'soudan_last';         // 前回見ていた { room, talk }
+const LAST_KEY = 'soudan_last';         // 前回見ていた { person, room, talk }
 const ls = fn => { try { return fn(); } catch { return null; } };
 export const loadToken = () => ls(() => localStorage.getItem(TOKEN_KEY)) || '';
 export const saveToken = t => ls(() => localStorage.setItem(TOKEN_KEY, t));
