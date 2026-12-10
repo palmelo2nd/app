@@ -20,7 +20,7 @@
 | skillmap・opnote | 両親との取り組み（save向け） | `save_data/skillmap/`・`save_data/opnote/` | SM・ON |
 | world・japan | 地図（worldは読み取り専用。japanは段階Bから行ったことのある場所を書く） | コード側`data/`（`tools/build_data.py`で作る）。japanの記録は`app_data/japan/visits.json`（app_data固定、2026-12-08、brain #-417） | WD・JP |
 | hobby | 趣味ハブ（読み取り専用） | `app_data/hobby/`（情報部が書く） | HB |
-| bodymap | 人体マップ（今のメニューが効く筋肉を人体図の色で見る。筋肉の名前・基礎知識も。読み取り専用） | `app_data/bodymap/menu.json`（app_data固定。メニューを変えた部署がd03と一緒に直す）。図はコード側 | BM |
+| bodymap | 人体マップ（今のメニューが効く筋肉を人体図の色で見る。筋肉・臓器の名前と基礎知識も。読み取り専用） | `app_data/bodymap/menu.json`（app_data固定。メニューを変えた部署がd03と一緒に直す）。図はコード側 | BM |
 | office | オフィスの作業風景・作業のポータル・各アプリの入口 | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く）、`office/依頼.json`（アプリが書き、秘書が拾う）、`index/apps.json`（読むだけ） | OF |
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |

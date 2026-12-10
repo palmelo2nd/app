@@ -1,5 +1,5 @@
 // [BM-LOAD] メニューから筋肉ごとの合計・色の段を出す計算（2026-12-10、brain #-446・#-450）。画面には触らない
-import { MUSCLES, HIDDEN } from './muscles.js?v=2';
+import { MUSCLES, HIDDEN } from './muscles.js?v=3';
 
 export const MUSCLE_BY_ID = Object.fromEntries(MUSCLES.map(m => [m.id, m]));
 export const ASSIST = 0.5;   // 補助の筋肉の重み（仮の目安）
