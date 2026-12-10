@@ -23,6 +23,7 @@
 | office | オフィスの作業風景・作業のポータル・各アプリの入口 | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く）、`office/依頼.json`（アプリが書き、秘書が拾う）、`index/apps.json`（読むだけ） | OF |
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |
+| soudan | 相談（ルームごとにClaudeへ聞くチャット。答えるのは家のPC） | `app_data/soudan/`（app_data固定。アプリとPCの両方が書く） | SD |
 | diary・typing・flickflock・chat | CLAUDE.mdなし（READMEを見る） | `app_data_repo`に従う（chatは未整理） | — |
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
 
@@ -37,6 +38,7 @@
 - shogi：編集部が本のKIFを`~/.claude/scripts/book/shogi_note_add.mjs`で暗号化したノートとして足す（`[SG-CRYPT]`）
 - opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く
 - kakeibo：アプリがレシートの画像を`family_data/kakeibo/receipts/inbox/`に置き、PCの定期処理KakeiboReceipt（`kakeibo/tools/receipt_worker.py`、1分ごと）が`claude -p`で読んで`receipts/results/<id>.json`をgitでpushする。アプリが確認のあとに両方消す（2026-12-07、brain #219、`[KB-RECEIPT]`。2026-12-09、#-423で1枚の写真に複数のレシート＝結果は`レシート`の配列）。科目の一覧は`categories.json`から読む
+- soudan：アプリが質問を`talks/<id>.json`に書き、PCの常駐処理SoudanWorker（`soudan/tools/soudan_worker.py`、20秒ごと）が`claude -p`で答えてGitHub APIで書き戻す（2026-12-10、brain #-443、`[SD-WORKER]`）
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
 - stock：GitHub Actions（`.github/workflows/`）が株価を取得し`stock_data`へ書く。ローカル専用のnotebookもある（`[ST-PRICE]`・`[ST-IRBANK]`）
 
@@ -44,7 +46,7 @@
 
 - **オフラインファースト**：GitHub API＋LocalStorageの二重化（LocalStorageは全アプリで約5MBを分け合うので、大きい写しや未送信はIndexedDBへ。readingの写しと日記の未送信は2026-12-06に移した、brain #-351）。各アプリの`js/modules/github.js`・`storage.js`が持つ（アプリごとに中身が違う。複製ではなく別物として扱う）
 - **キャッシュバスティング**：`?v=N`。アプリごとに関係するファイルの値をそろえて+1。`tools/check_version.py`がpre-pushで確かめる（警告だけ）
-- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi・kakeibo（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
+- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
 - **キャッシュ名**：Cache Storage・localStorageのキーは`<アプリ名>-`／`<アプリ名>_`で始め、「キャッシュ更新」は自分の分だけ消す（`app/CLAUDE.md`の2節）
 - **見た目**：`DESIGN.md`
 
@@ -55,8 +57,8 @@
 | 部品 | 置き場 | 使うアプリ | 直すとき |
 |---|---|---|---|
 | 未送信の積み方（端末に当てて積む→読み直してidで当てる→保存、409・422はやり直す） | 各アプリの`js/app.js`の同期の節（複製） | kakeibo（`[KB-SYNC]`、年ごとのCSVに1件ずつ）・japan（`[JP-SYNC]`、visits.jsonにまとめて。ぶつかりは両方残す`js/modules/visits.js`） | 片方を直したら、もう片方に要るか確かめる |
-| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi・kakeibo | 全部の`sw.js`の`?v=N`を上げる |
-| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary・kakeibo（ほぼ同じ）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
+| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan | 全部の`sw.js`の`?v=N`を上げる |
+| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary・kakeibo・soudan（ほぼ同じ）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
 | 図の全画面・拡大 | `reading/js/modules/diagramZoom.js`・`brain/js/views/diagramZoom.js`（複製） | reading・brain | 両方を合わせて直す |
 | 暗号化（book_dataの形式） | `reading/js/modules/crypto.js`・`shogi/js/modules/crypto.js`（複製。PythonはBook側`~/.claude/scripts/book/book_crypto.py`） | reading・shogi | 形式を変えるときは両方とPython側を合わせる。shogiの`keycheck.json`はbook_dataの写し |
 | 3者マージ | 各アプリの`js/modules/merge.js` | brain・note・memory（それぞれ別の作り） | brainはBrainSyncのPython版も合わせる |

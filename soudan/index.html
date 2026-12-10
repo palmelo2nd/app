@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1e2a38">
+<title>相談</title>
+<!-- 「?v=N」はキャッシュバスティング用。css・js・js内のimportをすべて同じ値で上げる -->
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <select id="room" aria-label="ルーム"></select>
+    <button type="button" class="head-btn" id="btn-new">新しい相談</button>
+    <button type="button" class="head-btn" id="btn-list">過去の相談</button>
+    <button type="button" class="head-btn" id="btn-settings">設定</button>
+  </header>
+  <div class="notice" id="notice" hidden></div>
+
+  <main id="view-talk" class="talk"></main>
+  <main id="view-list" class="page" hidden></main>
+  <main id="view-settings" class="page" hidden></main>
+
+  <form class="composer" id="composer">
+    <div class="preview" id="preview" hidden></div>
+    <div class="composer-row">
+      <label class="photo-btn">写真<input type="file" id="photo" accept="image/*" hidden></label>
+      <textarea id="text" rows="1" placeholder="質問を入力"></textarea>
+      <button type="submit" class="send" id="send">送信</button>
+    </div>
+    <p class="hint">パスワードや暗証番号は書かないでください</p>
+  </form>
+</div>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
