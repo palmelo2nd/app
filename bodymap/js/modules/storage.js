@@ -1,7 +1,7 @@
 // [BM-DATA] 端末内の保存（localStorage）。キーはすべて bodymap_ で始める（2026-12-10、brain #-446）
 
 const TOKEN_KEY = 'bodymap_pat_token';
-const CACHE_KEY = 'bodymap_cache_menu';
+const CACHE_KEY = 'bodymap_cache_menu2';   // 2＝筋肉の名前で書く形（2026-12-10、v2）。前の形の写しは使わない
 const LAYER_KEY = 'bodymap_layer';
 
 function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }

@@ -1,10 +1,11 @@
-// [BM-VIEW] 人体マップ（2026-12-10、brain #-446）。今のメニューが効く筋肉を人体図の色で見る読み取り専用のアプリ。
+// [BM-VIEW] 人体マップ（2026-12-10、brain #-446）。今のメニューが効く筋肉と、筋肉の基礎知識を人体図で見る読み取り専用のアプリ。
 // データは app_data/bodymap/menu.json（メニューを変えた部署がd03と一緒に直す）。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { FIGURE } from './modules/figure.js?v=1';
-import { PART_NAMES, summarize } from './modules/load.js?v=1';
-import { fetchFile } from './modules/github.js?v=1';
-import { loadToken, saveToken, loadCache, saveCache, loadLayer, saveLayer } from './modules/storage.js?v=1';
+import { FIGURE } from './modules/figure.js?v=2';
+import { MUSCLES, HIDDEN, LINES } from './modules/muscles.js?v=2';
+import { MUSCLE_BY_ID, summarize } from './modules/load.js?v=2';
+import { fetchFile } from './modules/github.js?v=2';
+import { loadToken, saveToken, loadCache, saveCache, loadLayer, saveLayer } from './modules/storage.js?v=2';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 document.getElementById('app-version-badge').textContent = CURRENT_VERSION ? `v${CURRENT_VERSION}` : '';
@@ -12,12 +13,13 @@ document.getElementById('app-version-badge').textContent = CURRENT_VERSION ? `v$
 const OWNER = 'palmelo2nd';
 const REPO = 'app_data';   // my専用なので固定
 const DATA_PATH = 'bodymap/menu.json';
-const LAYERS = ['筋トレ', 'ストレッチ'];   // 次の版で、筋肉の基礎知識・臓器・病気を足す
+const KNOWLEDGE = '筋肉';   // 筋肉の名前・基礎知識のレイヤー（[BM-MUSCLE]）
+const LAYERS = ['筋トレ', 'ストレッチ', KNOWLEDGE];   // 次の版で、臓器・病気を足す
 
 let data = null;            // { 更新日, メニュー: [...] }
 let layer = LAYERS.includes(loadLayer()) ? loadLayer() : LAYERS[0];
-let pinned = null;          // 押した部位
-let hovered = null;         // カーソルを合わせている部位
+let pinned = null;          // 押した筋肉のid
+let hovered = null;         // カーソルを合わせている筋肉のid
 let picked = null;          // 一覧で押したメニュー（逆引き）
 
 const view = document.getElementById('map-view');
@@ -66,16 +68,17 @@ async function load(token) {
 
 const menusOfLayer = () => data.メニュー.filter(m => m.レイヤー === layer);
 
-// 部位の色のクラス。逆引き中は、そのメニューの部位だけを塗る
-function partClass(slug, sum) {
+// 筋肉の色のクラス。逆引き中は、そのメニューの筋肉だけを塗る
+function partClass(id, sum, pick) {
+    if (layer === KNOWLEDGE) return `tint${MUSCLE_BY_ID[id].色}`;
     if (picked) {
-        const main = (picked.主 || []).includes(slug);
-        if (!main && !(picked.補助 || []).includes(slug)) return 'lv0';
+        const p = pick.parts[id];
+        if (!p) return 'lv0';
         if (layer === 'ストレッチ') return 'stretch';
-        if (picked.軽い運動) return 'light';
-        return main ? 'lv3' : 'lv1';
+        if (p.light) return 'light';
+        return p.items[0].役 === '主' ? 'lv3' : 'lv1';
     }
-    const p = sum.parts[slug];
+    const p = sum.parts[id];
     if (!p) return 'lv0';
     if (layer === 'ストレッチ') return 'stretch';
     return p.level ? `lv${p.level}` : p.light ? 'light' : 'lv0';
@@ -83,31 +86,54 @@ function partClass(slug, sum) {
 
 function figureHtml(side, label) {
     const { viewBox, parts } = FIGURE[side];
-    const shapes = parts.map(p => {
-        const name = PART_NAMES[p.slug];
-        return `<g${name ? ` class="part" data-part="${p.slug}"` : ' class="other"'}>${p.d.map(d => `<path d="${d}"/>`).join('')}</g>`;
-    }).join('');
+    const shapes = parts.flatMap(p => p.d.map((d, i) => {
+        const id = LINES[side][`${p.slug}:${i}`];
+        return `<path d="${d}"${id ? ` class="part" data-part="${id}"` : ' class="other"'}/>`;
+    })).join('');
     return `<figure><svg viewBox="${viewBox}" role="img" aria-label="人体図（${label}）">${shapes}</svg><figcaption>${label}</figcaption></figure>`;
 }
 
 function legendHtml() {
     const item = (cls, text) => `<span class="key"><span class="swatch ${cls}"></span>${text}</span>`;
+    if (layer === KNOWLEDGE) return '<div class="legend">色は筋肉の区切りを見分けるためのものです</div>';
     if (layer === 'ストレッチ') return `<div class="legend">${item('stretch', '今のメニューの対象')}${item('lv0', 'なし')}</div>`;
     if (picked) return `<div class="legend">${picked.軽い運動 ? item('light', '軽い運動') : item('lv3', '主に効く') + item('lv1', '補助')}</div>`;
     return `<div class="legend">${item('lv4', '10以上')}${item('lv3', '7〜9')}${item('lv2', '4〜6')}${item('lv1', '1〜3')}${item('light', '軽い運動')}${item('lv0', 'なし')}</div>`;
 }
 
+// 効いているメニューの一覧
+function itemsHtml(items, itemLayer) {
+    const role = i => i.軽い運動 ? ['light', '軽い運動'] : itemLayer === 'ストレッチ' ? ['stretch', itemLayer === layer ? '対象' : 'ストレッチ'] : i.役 === '主' ? ['main', '主'] : ['assist', '補助'];
+    return items.map(i => { const [cls, text] = role(i); return `<li><span class="role ${cls}">${text}</span>${escapeHtml(i.名前)}${i.奥 ? `<span class="deep">（奥の${escapeHtml(i.奥)}）</span>` : ''}</li>`; }).join('');
+}
+
+// 筋肉の名前・場所・働き。奥の筋肉にも使う
+function factsHtml(m) {
+    const row = (label, text) => text ? `<div><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>` : '';
+    const source = url => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${url.includes('wikipedia.org') ? 'ウィキペディア' : url.includes('ncbi.nlm.nih.gov/books') ? 'StatPearls（英語）' : '論文（英語）'}</a>`;
+    return `<dl>${row('場所', m.場所)}${row('働き', m.働き)}${row('補足', m.補足)}</dl><p class="sub">出典：${m.出典.map(source).join('、')}</p>`;
+}
+
+function muscleHtml(id) {
+    const m = MUSCLE_BY_ID[id];
+    const menus = ['筋トレ', 'ストレッチ'].map(l => itemsHtml(summarize(data.メニュー, l).parts[id]?.items || [], l)).join('');
+    const deep = HIDDEN.filter(h => h.入れる先 === id);
+    return `<h2>${escapeHtml(m.名前)}<span class="total">${escapeHtml(m.読み)}</span></h2>
+      ${m.おおよそ ? '<p class="sub">図の場所はおおよそです。</p>' : ''}${factsHtml(m)}
+      <h3>今のメニュー</h3>${menus ? `<ul>${menus}</ul>` : '<p>ありません</p>'}
+      ${deep.length ? `<h3>奥の筋肉（表面から見えません）</h3>${deep.map(h => `<details><summary>${escapeHtml(h.名前)}<span class="total">${escapeHtml(h.読み)}</span></summary>${factsHtml(h)}</details>`).join('')}` : ''}`;
+}
+
 function infoHtml(sum) {
-    const slug = hovered || pinned;
-    if (slug) {
-        const p = sum.parts[slug];
-        const head = `<h2>${escapeHtml(PART_NAMES[slug])}${p?.total ? `<span class="total">週 ${p.total}セット分</span>` : ''}</h2>`;
-        if (!p) return `${head}<p class="sub">今の${layer}のメニューにはありません。</p>`;
-        const role = i => i.軽い運動 ? ['light', '軽い運動'] : layer === 'ストレッチ' ? ['stretch', '対象'] : i.役 === '主' ? ['main', '主'] : ['assist', '補助'];
-        return `${head}<ul>${p.items.map(i => { const [cls, text] = role(i); return `<li><span class="role ${cls}">${text}</span>${escapeHtml(i.名前)}</li>`; }).join('')}</ul>`;
+    const id = hovered || pinned;
+    if (layer === KNOWLEDGE) return id ? muscleHtml(id) : '<p class="sub">筋肉にカーソルを合わせるか押すと、名前・場所・働きが出ます。下の一覧からも選べます。</p>';
+    if (id) {
+        const p = sum.parts[id];
+        return `<h2>${escapeHtml(MUSCLE_BY_ID[id].名前)}${p?.total ? `<span class="total">週 ${p.total}セット分</span>` : ''}<button class="link" data-knowledge="${id}">この筋肉の説明</button></h2>
+          ${p ? `<ul>${itemsHtml(p.items, layer)}</ul>` : `<p class="sub">今の${layer}のメニューにはありません。</p>`}`;
     }
     if (picked) {
-        const names = key => (picked[key] || []).map(s => escapeHtml(PART_NAMES[s] || s)).join('、');
+        const names = key => (picked[key] || []).map(escapeHtml).join('、');
         const label = layer === 'ストレッチ' || picked.軽い運動 ? '対象' : '主に効く';
         return `<h2>${escapeHtml(picked.名前)}${picked.週の目標セット ? `<span class="total">週の目標 ${escapeHtml(picked.週の目標セット)}セット</span>` : ''}</h2>
           <p>${label}：${names('主')}</p>${picked.補助?.length ? `<p>補助：${names('補助')}</p>` : ''}${picked.補足 ? `<p class="sub">${escapeHtml(picked.補足)}</p>` : ''}`;
@@ -115,32 +141,54 @@ function infoHtml(sum) {
     return '<p class="sub">筋肉にカーソルを合わせるか押すと、効いているメニューが出ます。</p>';
 }
 
+// 図の下（右）の一覧。「筋肉」のレイヤーでは筋肉、ほかではメニュー
+function listHtml() {
+    if (layer === KNOWLEDGE) {
+        const groups = [...new Set(MUSCLES.map(m => m.分類))];
+        return `<h2>筋肉の一覧<span class="total">${MUSCLES.length}（首から脚まで、下へスクロール）</span></h2><div class="muscle-list">${groups.map(g => `<h3>${g}</h3><div class="menus">${MUSCLES.filter(m => m.分類 === g).map(m => `<button data-muscle="${m.id}">${escapeHtml(m.名前)}</button>`).join('')}</div>`).join('')}</div>`;
+    }
+    return `<h2>メニュー</h2>
+        <div class="menus">${menusOfLayer().map((m, i) => `<button data-menu="${i}">${escapeHtml(m.名前)}</button>`).join('') || '<p class="sub">メニューがありません。</p>'}</div>
+        <p class="sub">押すと、そのメニューの筋肉だけが光ります。もう一度押すと全体に戻ります。</p>`;
+}
+
 // 色・説明・凡例だけを書き換える（図は作り直さない。カーソルを動かすたびに呼ぶため）
 function paint() {
     const sum = summarize(data.メニュー, layer);
-    view.querySelectorAll('[data-part]').forEach(g => {
-        const slug = g.dataset.part;
-        g.setAttribute('class', `part ${partClass(slug, sum)}${slug === (hovered || pinned) ? ' focus' : ''}`);
+    const pick = picked && summarize([picked], layer);
+    view.querySelectorAll('[data-part]').forEach(path => {
+        const id = path.dataset.part;
+        path.setAttribute('class', `part ${partClass(id, sum, pick)}${id === (hovered || pinned) ? ' focus' : ''}`);
     });
     view.querySelector('#info').innerHTML = infoHtml(sum);
     view.querySelector('#legend').innerHTML = legendHtml();
     view.querySelectorAll('[data-menu]').forEach(b => b.setAttribute('aria-pressed', String(menusOfLayer()[b.dataset.menu] === picked)));
+    view.querySelectorAll('[data-muscle]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.muscle === pinned)));
 }
 
-// 押した場所の部位。細い筋肉を指で押しやすいよう、真下に無ければ近くを探す
+// 押した場所の筋肉。細い筋肉を指で押しやすいよう、真下に無ければ近くを探す
 function partAt(x, y) {
     for (const r of [0, 6, 12]) {
         for (let i = 0; i < (r ? 8 : 1); i++) {
             const a = i * Math.PI / 4;
-            const slug = document.elementFromPoint(x + r * Math.cos(a), y + r * Math.sin(a))?.closest('[data-part]')?.dataset.part;
-            if (slug) return slug;
+            const id = document.elementFromPoint(x + r * Math.cos(a), y + r * Math.sin(a))?.closest('[data-part]')?.dataset.part;
+            if (id) return id;
         }
     }
     return null;
 }
 
+function changeLayer(next, id = null) {
+    layer = next;
+    saveLayer(layer);
+    pinned = id;
+    hovered = picked = null;
+    render();
+}
+
 function render() {
     const { problems } = summarize(data.メニュー, layer);
+    const knowledge = layer === KNOWLEDGE;
     view.innerHTML = `
       <div class="seg" role="group" aria-label="レイヤー">${LAYERS.map(l => `<button data-layer="${l}" aria-pressed="${l === layer}">${l}</button>`).join('')}</div>
       ${problems.length ? `<div class="notice">${problems.map(escapeHtml).join('<br>')}</div>` : ''}
@@ -148,21 +196,27 @@ function render() {
         <div id="legend"></div>
         <div class="figures">${figureHtml('front', '前')}${figureHtml('back', '後ろ')}</div>
       </div><div>
-      <div class="panel" id="info" aria-live="polite"></div>
-      <div class="panel"><h2>メニュー</h2>
-        <div class="menus">${menusOfLayer().map((m, i) => `<button data-menu="${i}">${escapeHtml(m.名前)}</button>`).join('') || '<p class="sub">メニューがありません。</p>'}</div>
-        <p class="sub">押すと、そのメニューの筋肉だけが光ります。もう一度押すと全体に戻ります。</p></div></div></div>
+      <div class="panel${knowledge ? ' tall' : ''}" id="info" aria-live="polite"></div>
+      <div class="panel" id="list">${listHtml()}</div></div></div>
       <details class="panel"><summary>色の決め方と出典</summary>
         <p class="sub">筋トレの色は、週の目標セット数×（主1・補助0.5）の合計です。集まり具合の目安で、実際のきつさとは違います。首・肩の軽い運動は計算に入れず、筋トレの色がない場所だけ水色にしています。</p>
+        <p class="sub">奥にあって見えない筋肉に効くメニューは、すぐ上の筋肉に色を付けています。図の線と筋肉の対応は、解剖図と見比べて決めたもので、推測を含みます。</p>
+        <p class="sub">筋肉の説明は、一般的な知識をまとめたもので、健康の助言ではありません。出典は筋肉ごとに付けています。</p>
         <p class="sub">メニューの更新日：${escapeHtml(data.更新日 || '不明')}</p>
         <p class="sub">図：<a href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener">react-native-body-highlighter</a>（Copyright (c) 2022 ELABBASSI Hicham、<a href="LICENSE-figure.txt" target="_blank">MIT License</a>）</p></details>`;
 
-    view.querySelectorAll('[data-layer]').forEach(b => b.addEventListener('click', () => {
-        layer = b.dataset.layer;
-        saveLayer(layer);
-        pinned = hovered = picked = null;
-        render();
+    view.querySelectorAll('[data-layer]').forEach(b => b.addEventListener('click', () => changeLayer(b.dataset.layer)));
+    view.querySelectorAll('[data-muscle]').forEach(b => b.addEventListener('click', () => {
+        pinned = pinned === b.dataset.muscle ? null : b.dataset.muscle;
+        hovered = null;
+        paint();
+        view.querySelector('#info').scrollTop = 0;
+        if (pinned) view.querySelector('.figure-panel').scrollIntoView({ block: 'nearest' });
     }));
+    view.querySelector('#info').addEventListener('click', e => {
+        const id = e.target.closest('[data-knowledge]')?.dataset.knowledge;
+        if (id) changeLayer(KNOWLEDGE, id);
+    });
     view.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', () => {
         const m = menusOfLayer()[b.dataset.menu];
         picked = picked === m ? null : m;
@@ -171,17 +225,18 @@ function render() {
         if (picked) view.querySelector('.figure-panel').scrollIntoView({ block: 'nearest' });
     }));
     const figures = view.querySelector('.figures');
-    const hover = slug => { if (slug !== hovered) { hovered = slug; paint(); } };
+    const hover = id => { if (id !== hovered) { hovered = id; paint(); } };
     figures.addEventListener('pointermove', e => {
         if (e.pointerType === 'mouse') hover(e.target.closest('[data-part]')?.dataset.part || null);
     });
     figures.addEventListener('pointerleave', () => hover(null));
     figures.addEventListener('click', e => {
-        const slug = partAt(e.clientX, e.clientY);
-        pinned = slug === pinned ? null : slug;
+        const id = partAt(e.clientX, e.clientY);
+        pinned = id === pinned ? null : id;
         picked = null;
         paint();
-        if (slug) view.querySelector('#info').scrollIntoView({ block: 'nearest' });   // 低い画面では説明が下に隠れるため
+        view.querySelector('#info').scrollTop = 0;
+        if (id) view.querySelector('#info').scrollIntoView({ block: 'nearest' });   // 低い画面では説明が下に隠れるため
     });
     paint();
 }

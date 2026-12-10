@@ -1,12 +1,11 @@
-// [BM-LOAD] 部位の名前と、メニューから部位ごとの合計・色の段を出す計算（2026-12-10、brain #-446）。画面には触らない
+// [BM-LOAD] メニューから筋肉ごとの合計・色の段を出す計算（2026-12-10、brain #-446・#-450）。画面には触らない
+import { MUSCLES, HIDDEN } from './muscles.js?v=2';
 
-// 選べる部位（筋肉など）の日本語の名前。図にあってここに無いもの（頭・髪・手・足・ひざ）は押せない
-export const PART_NAMES = {
-    neck: '首', trapezius: '首〜肩の上・背中の中央（僧帽筋）', deltoids: '肩', chest: '胸', biceps: '力こぶ', triceps: '腕の裏',
-    forearm: '前腕', abs: '腹', obliques: '脇腹', 'upper-back': '背中の上と横', 'lower-back': '腰（背骨沿い）', gluteal: 'お尻',
-    quadriceps: '太もも前', hamstring: 'もも裏', adductors: '内もも', calves: 'ふくらはぎ', tibialis: 'すね', ankles: '足首',
-};
+export const MUSCLE_BY_ID = Object.fromEntries(MUSCLES.map(m => [m.id, m]));
 export const ASSIST = 0.5;   // 補助の筋肉の重み（仮の目安）
+
+// menu.jsonに書く筋肉の名前 → 色を付ける筋肉のid。奥の筋肉は「入れる先」に色を付ける
+const TARGET = new Map([...MUSCLES.map(m => [m.名前, m.id]), ...HIDDEN.map(m => [m.名前, m.入れる先])]);
 
 // 合計セット数 → 色の段（0〜4）。端数は切り上げる
 export function levelOf(total) {
@@ -18,7 +17,8 @@ export function levelOf(total) {
     return 4;
 }
 
-// (2) インプット: メニューの配列, レイヤー名  (4) アウトプット: { parts: {部位: {total, level, light, items}}, problems: [文字] }
+// (2) インプット: メニューの配列, レイヤー名
+// (4) アウトプット: { parts: {筋肉のid: {total, level, light, items}}, problems: [文字] }。itemsの「奥」は、奥の筋肉だけに効くときのその名前
 export function summarize(menus, layer) {
     const parts = {};
     const problems = [];
@@ -27,13 +27,19 @@ export function summarize(menus, layer) {
         const sets = Number(m.週の目標セット);
         const counted = layer === '筋トレ' && !light;
         if (counted && !(sets > 0)) problems.push(`「${m.名前}」の週の目標セットがありません`);
-        [['主', 1], ['補助', ASSIST]].forEach(([role, weight]) => (m[role] || []).forEach(slug => {
-            if (!Object.hasOwn(PART_NAMES, slug)) { problems.push(`「${m.名前}」の部位「${slug}」が図にありません`); return; }
-            const p = parts[slug] ||= { total: 0, level: 0, light: false, items: [] };
-            if (counted && sets > 0) p.total += sets * weight;
-            if (light) p.light = true;
-            p.items.push({ 名前: m.名前, 役: role, 軽い運動: light });
+        // 1つのメニューの中で同じ筋肉に重なったら（脊柱起立筋と奥の多裂筋など）、足さずに重いほうを1回だけ数える。「主」を先に見る
+        const hits = {};
+        ['主', '補助'].forEach(role => (m[role] || []).forEach(name => {
+            const id = TARGET.get(name);
+            if (!id) { problems.push(`「${m.名前}」の筋肉「${name}」が図にありません`); return; }
+            (hits[id] ||= { 役: role, names: [] }).names.push(name);
         }));
+        Object.entries(hits).forEach(([id, hit]) => {
+            const p = parts[id] ||= { total: 0, level: 0, light: false, items: [] };
+            if (counted && sets > 0) p.total += sets * (hit.役 === '主' ? 1 : ASSIST);
+            if (light) p.light = true;
+            p.items.push({ 名前: m.名前, 役: hit.役, 軽い運動: light, 奥: hit.names.includes(MUSCLE_BY_ID[id].名前) ? '' : hit.names.join('、') });
+        });
     });
     Object.values(parts).forEach(p => { p.level = levelOf(p.total); });
     return { parts, problems };
