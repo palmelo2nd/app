@@ -4,10 +4,10 @@
 // 目録は reading_offline_index に「shelf:<機能>」のキーで持つ（kind: 'shelf'。bookの本は「<リポジトリ名>:<書籍ID>」なので混ざらない）。
 // 3つとも読むだけなので、bookのような未送信・同期のしくみは無い。電波のある所で開いたら、変わったファイル（SHA比較）だけ差し替える。
 // 本文の図はmermaid（本文の文字）なので、保存した本文から描ける。描くための部品（CDN）は、保存のときに一度描いてreading-shellに残す。
-import * as offline from './offline.js?v=16';
-import { fetchFile, listDir } from './github.js?v=16';
-import { parseFrontMatter } from './dataModel.js?v=16';
-import { registerShellWorker } from './shell.js?v=16';
+import * as offline from './offline.js?v=17';
+import { fetchFile, listDir } from './github.js?v=17';
+import { parseFrontMatter } from './dataModel.js?v=17';
+import { registerShellWorker } from './shell.js?v=17';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'app_data';
@@ -15,7 +15,7 @@ const INDEX_GROUP = 'shelf';
 
 // 機能ごとのデータの置き場所（dream.js・rules.js・log.jsと、bookの「端末に保存した本」の一覧が使う）
 export const SHELF_CONFIGS = {
-    dream: { mode: 'dream', dir: 'reading/02_dream', listFile: 'dreams.md', listKey: 'dreamData', title: 'dream（目指す）' },
+    dream: { mode: 'dream', dir: 'reading/02_dream', listFile: 'dreams.md', listKey: 'dreamData', title: 'dream（目指す）', categories: ['資産形成'] },
     rules: { mode: 'rules', dir: 'reading/03_rules', listFile: 'shelf.md',  listKey: 'shelfData', title: 'rules（決まり）' },
     log:   { mode: 'log',   dir: 'reading/04_log',   listFile: 'shelf.md',  listKey: 'shelfData', title: 'log（記録）' },
 };

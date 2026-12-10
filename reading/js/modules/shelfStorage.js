@@ -4,7 +4,7 @@
 // トークンはbookと共通（book_pat_token）。旧dreamだけで入力していた端末は、初回だけ dream_pat_token を流用する。
 
 // 写しの置き場はIndexedDB（cacheStore.js。2026-12-06、brain #-351）。トークンはlocalStorageのまま
-import { cacheGet, cacheSet, cacheRemove } from './cacheStore.js?v=16';
+import { cacheGet, cacheSet, cacheRemove } from './cacheStore.js?v=17';
 
 const TOKEN_KEY = 'book_pat_token';
 const FALLBACK_TOKEN_KEY = 'dream_pat_token';

@@ -2,15 +2,15 @@
 // readingの「dream」「rules」「log」が共通で使う、棚（一覧）→目次付きページの読み取り専用ビューア。
 // 旧dreamアプリ（v2）を2026-11-17に移し、データの置き場所を引数で受け取るようにした（brain #1695）。
 // JS/CSSを変更した際は、index.html・js/app.js・各modeの?v=Nを同じ値に揃えること。
-import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=16';
-import { fetchFile } from '../modules/github.js?v=16';
-import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=16';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=16';
-import * as offline from '../modules/offline.js?v=16';
+import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=17';
+import { fetchFile } from '../modules/github.js?v=17';
+import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=17';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=17';
+import * as offline from '../modules/offline.js?v=17';
 import {
     getShelfEntry, getSavedText, saveShelf, refreshShelf, removeShelf, estimateShelfSize,
     shelfEntrySize, shelfFileCount, loadMermaid
-} from '../modules/shelfOffline.js?v=16';
+} from '../modules/shelfOffline.js?v=17';
 
 const OWNER = 'palmelo2nd';
 const REPO  = 'app_data';
@@ -22,6 +22,7 @@ let LIST_KEY = '';      // 一覧ファイルのJSONのキー（例: dreamData�
 let SHELF_TITLE = '';
 let CACHE_PREFIX = '';  // 端末内キャッシュのid接頭辞（機能ごとに分ける）
 let MODE = '';
+let CATEGORIES = [];     // 分類の見出しの並び（載っていない分類は後ろ、「その他」は最後）
 const dreamFilePath = (dreamId) => `${DIR}/${dreamId}.md`;
 
 let currentDreamData = [];   // dreams.md由来（一覧のみ）
@@ -235,12 +236,67 @@ function renderShelf() {
     content.innerHTML = `
         <h2 class="shelf-title">${escapeHtml(SHELF_TITLE)}</h2>
         <div class="offline-box" id="shelf-offline-box"></div>
-        <div class="shelf-grid" id="shelf-grid"></div>
+        <div id="shelf-groups"></div>
     `;
     renderShelfOfflineBox();
-    const grid = document.getElementById('shelf-grid');
+    const groupsEl = document.getElementById('shelf-groups');
 
+    // 分類が1つも無い一覧（rules・log）は、見出しを付けずに並べる
+    if (!currentDreamData.some(dream => dream['分類'])) {
+        const grid = document.createElement('div');
+        grid.className = 'shelf-grid';
+        groupsEl.appendChild(grid);
+        appendShelfCards(grid, currentDreamData);
+        return;
+    }
+
+    // 一覧の「分類」ごとに見出しで区切り、たためるようにする（bookの本棚と同じ見た目・動き。brain #-438）。
+    // 分類の無い項目は「その他」。分類の中は一覧の順
+    const collapsed = loadShelfCollapsed();
+    const groups = new Map();
     for (const dream of currentDreamData) {
+        const cat = dream['分類'] || 'その他';
+        if (!groups.has(cat)) groups.set(cat, []);
+        groups.get(cat).push(dream);
+    }
+    const cats = [...groups.keys()].sort((a, b) => shelfCategoryRank(a) - shelfCategoryRank(b));
+    for (const cat of cats) {
+        const items = groups.get(cat);
+        const section = document.createElement('details');
+        section.className = 'shelf-group';
+        section.open = !collapsed.includes(cat); // 最初はすべて開く。たたんだ状態は端末ごとに覚える
+        section.innerHTML = `<summary class="shelf-group-title">${escapeHtml(cat)}<span class="shelf-group-count">${items.length}冊</span></summary><div class="shelf-grid"></div>`;
+        section.addEventListener('toggle', () => saveShelfCollapsed(cat, !section.open));
+        groupsEl.appendChild(section);
+        appendShelfCards(section.querySelector('.shelf-grid'), items);
+    }
+}
+
+function shelfCategoryRank(cat) {
+    const i = CATEGORIES.indexOf(cat);
+    return i >= 0 ? i : (cat === 'その他' ? CATEGORIES.length + 1 : CATEGORIES.length);
+}
+
+// たたんだ分類の名前の配列。機能ごとに分ける（例：reading_shelf_collapsed_dream）
+const collapsedKey = () => `reading_shelf_collapsed_${MODE}`;
+
+function loadShelfCollapsed() {
+    try {
+        const v = JSON.parse(localStorage.getItem(collapsedKey()));
+        return Array.isArray(v) ? v : [];
+    } catch { return []; }
+}
+
+function saveShelfCollapsed(cat, isCollapsed) {
+    try {
+        const set = new Set(loadShelfCollapsed());
+        if (isCollapsed) set.add(cat); else set.delete(cat);
+        localStorage.setItem(collapsedKey(), JSON.stringify([...set]));
+    } catch { /* 保存できなくても表示は続ける */ }
+}
+
+function appendShelfCards(grid, items) {
+    for (const dream of items) {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'shelf-card';
@@ -409,7 +465,7 @@ document.addEventListener('keydown', (e) => {
 
 // 各mode（dream.js・rules.js・log.js）から、データの置き場所を渡して呼ぶ
 export function startShelf(config) {
-    ({ mode: MODE, dir: DIR, listFile: LIST_PATH, listKey: LIST_KEY, title: SHELF_TITLE } = config);
+    ({ mode: MODE, dir: DIR, listFile: LIST_PATH, listKey: LIST_KEY, title: SHELF_TITLE, categories: CATEGORIES = [] } = config);
     LIST_PATH = `${DIR}/${LIST_PATH}`;
     CACHE_PREFIX = `${MODE}_`;
     const saved = loadToken();

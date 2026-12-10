@@ -48,3 +48,4 @@ CLAUDE.mdから移した履歴（開発・不具合修正・用語変更など�
 - 2026-12-05: テーマへの振替（brain #-342）。テーマ記事に入った記事を、アーカイブからは全部、日経新聞からは上段以外を抜き（`book_data.py theme-prune`、`roll-archive`・`add-newspaper-edition`でも毎回）、テーマに入った記事はチェックがあってもアーカイブへ移さない。日経新聞の各日の1ページ目に振替の1行（欄`振替`）を出す。v12に
 - 2026-12-06: 本文・一覧・図版の写しをLocalStorageからIndexedDBへ移した（`js/modules/cacheStore.js`、brain #-351）。iPhoneのホーム画面のアプリで、readingの写し（`book_`3.9MB・旧dreamの`dream_`0.5MB）がLocalStorageの約5MBを埋め、日記が投稿できなくなったため。旧`dream_cache_`は消す。
 - 2026-12-08: テーマ記事を1テーマ1冊（20冊、`t01_`〜`t20_`、分類「テーマ記事」）に分けた（brain #-406、設計部 #-405）。テーマごとの進み・未読を本棚で見るため。`book_theme_split.py`でl17の記事・既読・サマリーを移し、l17を外した。`SHELF_CATEGORIES`に「テーマ記事」を足し（新聞の次）、分類「新聞」の中を 日経新聞→アーカイブ→新聞の切り抜き に並べ替え。`book_data.py`のtheme系のコマンドは第1引数を`book_data`のフォルダ（かbooks.enc）にし、テーマ名で本を引く。v14に
+- 2026-12-10: dreamの一覧を分類の見出しごとに開閉できるようにした（brain #-438、設計部 #-57）。`dreams.md`の`分類`を読む。分類の無いrules・logは今のまま。v17に
