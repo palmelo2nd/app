@@ -7,6 +7,7 @@
 - Claudeに渡す道具は Read・WebSearch・WebFetch だけ。--restricted で作業フォルダの外は読めない
 - app_dataの手元の写し（各部署が共有）には触らない
 - このファイルが書き換わったら自分で終わる（スケジューラが1分以内に新しい版で起動し直す）
+- office/ops/.env に SOUDAN_ANTHROPIC_KEY があればAPI（従量課金）で、無ければMaxの契約で答える（2026-12-10、brain #-444）
 - 記録は %LOCALAPPDATA%/soudan/（worker.log・state.json・work/）
 使い方：python -I soudan_worker.py [--once]（--once は1回だけ確かめて終わる。試すとき用）
 """
@@ -36,6 +37,7 @@ POLL_SEC = 20
 CLAUDE_TIMEOUT = 180
 MAX_FAIL = 2
 LIMIT_WAIT_MIN = 30      # Maxの枠切れのあと、やり直すまで
+MAX_USD = 0.5            # APIで答えるときの、1問の費用の上限（ドル）
 HISTORY = 10             # 渡す発言の数
 MAX_IMAGES = 6
 MODELS = ("sonnet", "haiku", "opus")
@@ -45,8 +47,11 @@ ID_RE = re.compile(r"^[\w-]{1,60}$")
 PLAN_LIMIT_RE = re.compile(r"(usage|session|weekly|5-hour|hit your|opus|sonnet)[^\n]{0,30}limit|limit reached", re.I)
 
 
+CREDIT_RE = re.compile(r"credit balance|usage limits|billing", re.I)   # APIの残高切れ・Consoleの支出上限
+
+
 class PlanLimit(Exception):
-    """Maxの利用枠を使い切っている"""
+    """Maxの利用枠、またはAPIのクレジットを使い切っている"""
 
 
 def now_str(fmt="%Y-%m-%dT%H:%M:%S"):
@@ -67,12 +72,19 @@ def log(msg):
     LOG_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def read_token():
+def read_env(name):
     for line in ENV_FILE.read_text(encoding="utf-8-sig").splitlines():
         k, _, v = line.partition("=")
-        if k.strip() == "OFFICE_STATUS_TOKEN":
+        if k.strip() == name:
             return v.strip().strip('"').strip("'")
-    raise RuntimeError(f"トークンがありません（{ENV_FILE}）")
+    return ""
+
+
+def read_token():
+    token = read_env("OFFICE_STATUS_TOKEN")
+    if not token:
+        raise RuntimeError(f"トークンがありません（{ENV_FILE}）")
+    return token
 
 
 # ===== GitHub =====
@@ -200,13 +212,24 @@ def find_claude():
     return str(Path(os.environ.get("APPDATA", "")) / "npm" / "claude.cmd")
 
 
+def claude_env(key):
+    """claudeに渡す環境変数。キーはこの子プロセスにだけ渡す（PCのほかのClaude CodeはMaxのまま）"""
+    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+    if key:
+        env["ANTHROPIC_API_KEY"] = key
+    return env
+
+
 def ask_claude(model, prompt):
+    key = read_env("SOUDAN_ANTHROPIC_KEY")   # 毎回読むので、入れ替えても再起動は要らない
     tools = "Read,WebSearch,WebFetch"
     # 指示は標準入力で渡す（claude.cmd経由だと、引数の改行で指示が切れるため）
     cmd = [find_claude(), "-p", "--model", model, "--output-format", "json", "--restricted", "--safe-mode",
            "--strict-mcp-config", "--no-session-persistence", "--permission-mode", "dontAsk",
            "--tools", tools, "--allowedTools", tools]
-    p = subprocess.Popen(cmd, cwd=str(WORK), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    if key:
+        cmd += ["--max-budget-usd", str(MAX_USD)]
+    p = subprocess.Popen(cmd, cwd=str(WORK), env=claude_env(key), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     try:
         out, err = p.communicate(prompt, timeout=CLAUDE_TIMEOUT)
@@ -221,10 +244,12 @@ def ask_claude(model, prompt):
         outer = {"is_error": True, "result": (err or out).strip()}
     text = str(outer.get("result") or "").strip()
     if p.returncode != 0 or outer.get("is_error") or not text:
-        if PLAN_LIMIT_RE.search(text):
-            raise PlanLimit(text[:200])
+        if key and CREDIT_RE.search(text):
+            raise PlanLimit("APIのクレジット")
+        if not key and PLAN_LIMIT_RE.search(text):
+            raise PlanLimit("Claudeの利用枠")
         raise RuntimeError(text[:200] or f"終了コード{p.returncode}")
-    log(f"claude 完了（{model}、{outer.get('duration_ms', 0) // 1000}秒、目安{outer.get('total_cost_usd')}ドル）")
+    log(f"claude 完了（{'API' if key else 'Max'}、{model}、{outer.get('duration_ms', 0) // 1000}秒、目安{outer.get('total_cost_usd')}ドル）")
     return text
 
 
@@ -298,8 +323,8 @@ def handle(state, talk_id):
         state["count"] -= 1
         state["wait_until"] = time.time() + LIMIT_WAIT_MIN * 60
         again = dt.datetime.fromtimestamp(state["wait_until"]).strftime("%H:%M")
-        log(f"利用枠切れ：{e}")
-        set_note(talk_id, q["id"], f"Claudeの利用枠を使い切っています。{again}ごろにやり直します")
+        log(f"枠切れ：{e}")
+        set_note(talk_id, q["id"], f"{e}を使い切っています。{again}ごろにやり直します")
         return False
     except Exception as e:
         n = state["fails"].get(q["id"], 0) + 1

@@ -4,7 +4,7 @@
 
 ## 毎回守る決まり
 - 使う人をご本人以外へ広げない（契約のアカウントを他の人に使わせることになるため。広げるときは、つなぎ方から見直す）。メニューはindex_myだけ、データはapp_data固定（`app_data_repo`には従わない）
-- 答えるのは家のPCの`claude -p`（APIは使わない）。**Claudeに渡す道具はRead・WebSearch・WebFetchだけ、`--restricted`を外さない**。書き込みはスクリプトが行う。道具を足すときは、相談の文やWebページに紛れた指示で何ができてしまうかを先に考える
+- 答えるのは家のPCの`claude -p`。`SOUDAN_ANTHROPIC_KEY`があればAPI、無ければMaxの契約で答える（2026-12-10、brain #-444。`docs/worker.md`）。キーは子プロセスにだけ渡し、アプリやGitHubには置かない。APIで失敗してもMaxへ黙って切り替えない。**Claudeに渡す道具はRead・WebSearch・WebFetchだけ、`--restricted`を外さない**。書き込みはスクリプトが行う。道具を足すときは、相談の文やWebページに紛れた指示で何ができてしまうかを先に考える
 - 相談のファイルはアプリとPCの両方が書く。必ず読み直してから直し、409・422ならやり直す（手元の写しで上書きしない）
 - 相談の形・返事待ちの決まりは`js/modules/talk.js`（`waiting`）と`tools/soudan_worker.py`（`pending`）の2か所にある。片方を変えたら合わせる
 - localStorageのキーは`soudan_`、Cache Storageは`soudan-shell`、IndexedDBは`soudan`。「キャッシュ更新」は`soudan-`のキャッシュと自分のSWだけ消す
