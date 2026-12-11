@@ -1,22 +1,23 @@
 # [ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 """
 株価CSV（stock/prices/{code}.csv）のデータ品質チェックを行うスクリプト。
-yfinance側のアクセス制限・通信エラー等により、一部の期間が欠損したまま
-保存されていないかを検出する。
+一部の期間が欠損したまま保存されていないかなどを検出する。
 
 チェック項目:
 1. 終値が空の行が無いか（行はあるが値が欠けているケース）
 2. 重複した日付が無いか
 3. 日付が昇順に並んでいるか
-4. N225（日経平均。実際の取引日カレンダーの代わりに使う）と突き合わせて、
-   取引があった日なのにこの銘柄のデータが無い日が無いか（行そのものが欠けているケース）
+4. 1321（日経平均連動のETF。実際の取引日カレンダーの代わりに使う）と突き合わせて、
+   取引があった日なのにこの銘柄のデータが無い日が無いか（行そのものが欠けているケース）。
+   2021年11月以前（旧yfinance由来）だけを見る。それより後はSoftHompoの全銘柄入りの日別ファイルから作るため、
+   行が無い日＝その銘柄に取引が無かった日で、欠損ではない（2026-12-11、brain #-458。それまではN225と比べていた）
 
 「最終更新日が古すぎないか」のチェックは行わない（[4.1]「更新最終日」側の日付問題と
 観点が重複するため、2026-08-17にこちらから除外した）。
 
 旧実装は「連続する行の間隔が◯日を超えたら異常」という日数閾値の推測で欠損を検出していたが、
-ゴールデンウィーク等の正当な連休も一律に引っかかっていた。N225自体も同じ理由で休場するため、
-「N225にはデータがあるのに、この銘柄には無い日」だけを抽出すれば、正当な休場は自動的に除外できる。
+ゴールデンウィーク等の正当な連休も一律に引っかかっていた。1321も同じ理由で休場するため、
+「1321にはデータがあるのに、この銘柄には無い日」だけを抽出すれば、正当な休場は自動的に除外できる。
 
 --exclude-file で指定した証券コード（stock/delisted.csv想定）は検証対象から除外する。
 
@@ -25,7 +26,7 @@ yfinance側のアクセス制限・通信エラー等により、一部の期間
 import argparse
 import json
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -46,14 +47,18 @@ def load_excluded_codes(exclude_file: str | None) -> set[str]:
     return set(df["code"].dropna().astype(str).str.strip())
 
 
-def load_reference_dates(n225_path: Path) -> set:
-    """N225.csvの日付集合を、実際の取引日カレンダーの代わりとして返す。
+# この日以降はSoftHompo由来（rebuild_softhompo.pyのSTARTと揃える）
+NO_TRADE_ROWS_FROM = date(2021, 12, 1)
+
+
+def load_reference_dates(calendar_path: Path) -> set:
+    """1321.csvの日付集合（NO_TRADE_ROWS_FROMより前だけ）を、実際の取引日カレンダーの代わりとして返す。
     ファイルが無ければ（未取得の場合）空setを返し、呼び出し側でチェックをスキップできるようにする。
     """
-    if not n225_path.exists():
+    if not calendar_path.exists():
         return set()
-    df = pd.read_csv(n225_path, usecols=["date"], parse_dates=["date"])
-    return set(df["date"].dt.date)
+    df = pd.read_csv(calendar_path, usecols=["date"], parse_dates=["date"])
+    return {d for d in df["date"].dt.date if d < NO_TRADE_ROWS_FROM}
 
 
 def validate_file(path: Path, reference_dates: set) -> list[dict]:
@@ -87,8 +92,8 @@ def validate_file(path: Path, reference_dates: set) -> list[dict]:
     if not df["date"].is_monotonic_increasing:
         issues.append({"code": code, "type": "unsorted", "detail": "日付が昇順に並んでいません"})
 
-    # N225と突き合わせ、この銘柄が保有するデータ期間（最初〜最後の日付）の範囲内で、
-    # N225には取引日として存在するのにこの銘柄には行自体が無い日を欠損として検出する
+    # 1321と突き合わせ、この銘柄が保有するデータ期間（最初〜最後の日付）の範囲内で、
+    # 1321には取引日として存在するのにこの銘柄には行自体が無い日を欠損として検出する
     if reference_dates:
         code_dates = set(df["date"].dt.date)
         if code_dates:
@@ -98,7 +103,7 @@ def validate_file(path: Path, reference_dates: set) -> list[dict]:
             if missing_dates:
                 issues.append({
                     "code": code, "type": "missing_date",
-                    "detail": f"N225の取引日のうち{len(missing_dates)}日分のデータがありません（例: {missing_dates[0]}）",
+                    "detail": f"1321の取引日のうち{len(missing_dates)}日分のデータがありません（例: {missing_dates[0]}）",
                     "dates": [d.strftime("%Y-%m-%d") for d in missing_dates],
                 })
 
@@ -111,8 +116,8 @@ def main():
     parser.add_argument("--codes", default=None, help="検証対象の証券コード（カンマ区切り。省略時はディレクトリ内の全CSVを検証）")
     parser.add_argument("--exclude-file", default=None, help="除外する証券コード一覧CSV（code列。上場廃止銘柄など）")
     parser.add_argument(
-        "--n225-path", default=None,
-        help="取引日カレンダーとして使うN225.csvのパス（省略時は--dir配下のN225.csv）",
+        "--calendar-path", default=None,
+        help="取引日カレンダーとして使う株価CSVのパス（省略時は--dir配下の1321.csv）",
     )
     parser.add_argument("--report", default=None, help="検証結果をJSON形式で書き出すファイルパス（省略時は書き出さない）")
     args = parser.parse_args()
@@ -129,10 +134,10 @@ def main():
         print(f"検証対象のCSVが見つかりませんでした: {target_dir}", file=sys.stderr)
         sys.exit(1)
 
-    n225_path = Path(args.n225_path) if args.n225_path else target_dir / "N225.csv"
-    reference_dates = load_reference_dates(n225_path)
+    calendar_path = Path(args.calendar_path) if args.calendar_path else target_dir / "1321.csv"
+    reference_dates = load_reference_dates(calendar_path)
     if not reference_dates:
-        print(f"[WARN] N225の取引日カレンダーが読み込めませんでした（{n225_path}）。missing_dateチェックはスキップします", file=sys.stderr)
+        print(f"[WARN] 取引日カレンダーが読み込めませんでした（{calendar_path}）。missing_dateチェックはスキップします", file=sys.stderr)
 
     all_issues = []
     for path in files:

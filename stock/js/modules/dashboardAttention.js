@@ -18,13 +18,14 @@ function daysSince(dateText, today) {
  *     masterMap,        // Map<code, master.csvの行>
  *     dividendCodes,    // Set<code>（年間配当の計算に使える配当がある銘柄）
  *     today,            // 'YYYY-MM-DD'（JST）
+ *     priceStatus,      // stock/bulk_update_status.jsonの中身（無ければnull）
  *   }
  *   limits — { priceDays, holdingsDays, dividendDays }（この日数を超えたら出す）
  * (3) メイン: 株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する
  * (4) アウトプット: Array<{ key, title, codes, detail, mode }>（codesは該当銘柄、modeは移動先のデータタブのモード）
  */
 export function buildAttentionItems(data, limits) {
-    const { holdingsRows, latestPriceRows, dividendRows, scoresRows, masterMap, dividendCodes, today } = data;
+    const { holdingsRows, latestPriceRows, dividendRows, scoresRows, masterMap, dividendCodes, today, priceStatus } = data;
     const items = [];
     const add = (key, title, mode, codes = [], detail = '') => items.push({ key, title, mode, codes, detail });
     const heldCodes = [...new Set((holdingsRows || []).map(r => r.code).filter(Boolean))];
@@ -35,6 +36,14 @@ export function buildAttentionItems(data, limits) {
     const priceAge = daysSince(newestPrice, today);
     if (priceAge === null) add('price', '株価データがありません', 'price');
     else if (priceAge > limits.priceDays) add('price', `株価の更新が${priceAge}日止まっています`, 'price', [], `最新は${newestPrice}`);
+
+    // 株価の取得の失敗と知らせ（前の値のまま使い続けている）
+    if (priceStatus?.last_error) add('price-error', '株価を取得できませんでした', 'price', [], priceStatus.last_error);
+    const notes = priceStatus?.notes || [];
+    if (notes.length) add('price-note', '株価データの確認が必要です', 'price', [], notes.map(n => n.text).join('、'));
+    const pending = new Set(priceStatus?.pending_splits || []);
+    const pendingHeld = heldCodes.filter(c => pending.has(c));
+    if (pendingHeld.length) add('split-pending', '株式分割の比率が未確定です', 'price', pendingHeld, '分割前の株価は、翌月下旬に出る分割データで直します');
 
     // 保有銘柄を最後に更新した後に株価が急変 → 株式分割などで株数・取得単価が古い可能性
     const jumpMap = new Map((latestPriceRows || []).filter(r => r.jump_date).map(r => [r.code, r.jump_date]));

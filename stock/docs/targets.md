@@ -9,5 +9,7 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-01、brain #-
 
 ### master.csvに無いが継続更新したい対象は`stock/extra_targets.csv`で管理する（N225・未反映の新規上場銘柄）
 
+- **2026-12-11変更（brain #-458）:** 取得元をSoftHompoに替え、指数（N225）は対象から外した。`yf_ticker`列は使わない（列は残してある）。読むのは`scripts/fetch_softhompo.py`の`load_target_codes`。以下はyfinanceの頃の記録。
+
 - **Why（2026-08-17判断）:** bulk更新（`fetch_prices.py --master`）の対象は`master.csv`（JPX公式データから機械的に再生成される「作り直せるデータ」）だけを見て決まるため、①N225のような指数（そもそも銘柄ではなくmaster.csvには載らない）や、②新規上場銘柄でまだ`master.csv`に反映されていないもの（`build_stock_master.py`の実行頻度に依存する）は、`master.csv`を更新しない限り自動更新の対象に含められない。これらは「継続的に差分更新したい」という点で共通しており、`stock/delisted.csv`（更新を止めたい対象の除外リスト）とは正反対の「母集団に追加したい対象の登録リスト」として、別ファイルで管理する方針にした。
 - **How to apply:** `stock/extra_targets.csv`（列：`code, yf_ticker, note, updated_at`）。`scripts/fetch_prices.py`の`load_extra_targets`が読み込み、(a) `code_to_ticker`が使うティッカー上書き辞書（`yf_ticker`列。空欄なら`INDEX_TICKERS`の既定値→通常銘柄`{code}.T`の順で解決）と、(b) `--master`モード・`offset=0`のサブバッチにのみ合流させる追加コードリスト、の2つの用途に使う（`offset>0`では合流させないため重複取得を防止。`master.csv`側に後から反映されて重複しても、合流時に`dict.fromkeys`で除去するため実害は無い）。N225の`^N225`変換自体は`INDEX_TICKERS`にハードコードされたまま残しており、`extra_targets.csv`が空でもN225は動く（後方互換・ブートストラップ対策）。ブラウザ側（`js/app.js`の`extra-target-register-btn`）は`delisted-register-btn`と全く同じ操作感（`commitFile`で即コミット、仮登録の中間状態なし）で、`yf_ticker`列は空欄のまま登録する（東証の通常銘柄は上書き不要なため。特殊ティッカーが必要な場合はGitHub側でファイルを直接編集する想定）。

@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=43">
+    <link rel="stylesheet" href="css/style.css?v=44">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -603,29 +603,13 @@
             </div>
             </div>
 
-            <!-- 株価更新：yfinance由来の株価データ -->
+            <!-- 株価更新：SoftHompo由来の株価データ（2026-12-11にyfinanceから切り替え、brain #-458） -->
             <div id="dataupdate-price-panel" style="display:none">
-                <!-- 操作エリア：日常運用はここの2ボタンで完結する。いずれも進捗バー付き（2026-09-17、全銘柄更新から
-                     主要銘柄更新にも同じ仕組みを拡張。fetch-stock-prices-by-codes.ymlのコミットメッセージにoffset/countを
-                     含めるように変更し、fetch-stock-prices-bulk.ymlと同じtrackPricesWorkflowProgressで解析する）。
-                     主要銘柄更新：全ユーザーの保有銘柄∪高配当ラベル銘柄だけをピンポイントで最新化するショートカット
-                     （2026-09-10追加）。
-                     全銘柄更新：銘柄マスタ（master.csv）の全対象を一括更新（旧3.4「株価の更新」セクションを
-                     2026-09-17統合。fetch-stock-prices-bulk.ymlをoffset=0・mode=updateで起動する） -->
+                <!-- 操作エリア：全銘柄で1ファイルのため、銘柄を絞った更新は無い。fetch-stock-prices-bulk.ymlを起動する -->
                 <div class="update-form">
                     <p class="update-form-title">操作エリア</p>
-                    <button type="button" id="price-update-holdings-btn" class="run-btn">主要銘柄更新</button>
                     <button type="button" id="price-update-all-btn" class="run-btn">全銘柄更新</button>
-                    <div id="price-update-holdings-progress" class="progress-wrap" style="display:none">
-                        <progress id="price-update-holdings-bar" max="100" value="0"></progress>
-                        <span id="price-update-holdings-percent" class="progress-percent"></span>
-                    </div>
-                    <div id="price-update-all-progress" class="progress-wrap" style="display:none">
-                        <progress id="price-update-all-bar" max="100" value="0"></progress>
-                        <span id="price-update-all-percent" class="progress-percent"></span>
-                    </div>
-                    <p id="price-update-holdings-status" class="update-status">主要銘柄更新：全ユーザーの保有銘柄と、高配当ラベルを付けた銘柄の株価を最新にします。</p>
-                    <p id="price-update-all-status" class="update-status"></p>
+                    <p id="price-update-all-status" class="update-status">平日の朝に、前の営業日の終値が自動で入ります。取りに行くのは1日1回で、その日の分が済んでいれば何も変わりません。</p>
                 </div>
 
                 <!-- 現在の状態：株価データの鮮度を常時表示（詳細な検証結果は「チェック」実行後にこの下の内訳で確認する） -->
@@ -651,7 +635,7 @@
 
                     <div class="update-form-row">
                         <button type="button" id="extra-target-register-btn" class="run-btn">追加登録</button>
-                        <input type="text" id="extra-target-codes" placeholder="例: N225, 9999">
+                        <input type="text" id="extra-target-codes" placeholder="例: 1234, 5678">
                     </div>
                     <p id="extra-target-status" class="update-status"></p>
                 </div>
@@ -1049,7 +1033,7 @@
                         <label>期間（年）</label>
                         <input type="number" id="sim-years" value="10" min="1" max="10" step="1">
                     </div>
-                    <p class="placeholder-text">暦年（1〜12月）区切りで、今年（N225の最終データ日が属する年）を除いた過去N年分を対象にします。銘柄側もN225と同じ年範囲で揃えて計算します。</p>
+                    <p class="placeholder-text">暦年（1〜12月）区切りで、今年を除いた過去の年数分を対象にします。日経平均は連動するETF（1321）の値動きで見て、銘柄側も同じ年範囲で揃えて計算します。</p>
                 </div>
 
                 <details class="advanced-settings">
@@ -1077,7 +1061,7 @@
                             <label>下落局面の閾値</label>
                             <input type="number" id="sim-down-threshold" value="0" step="0.01">
                         </div>
-                        <p class="placeholder-text">N225の期間リターンがこの値未満の期間を「下落局面」とみなします（初期値0＝マイナスの期間）。βの相関・ボラ比の両方をこの下落局面だけに絞って算出します。</p>
+                        <p class="placeholder-text">日経平均（1321）の期間リターンがこの値未満の期間を「下落局面」とみなします（初期値0＝マイナスの期間）。βの相関・ボラ比の両方をこの下落局面だけに絞って算出します。</p>
                         <div class="update-form-row">
                             <label>リターン算出期間（週）</label>
                             <input type="number" id="sim-return-period-weeks" value="2" min="1" max="8" step="1">
@@ -1087,7 +1071,7 @@
                             <label>外れ値クリップ</label>
                             <input type="number" id="sim-vol-outlier-clip" value="0.5" step="0.05">
                         </div>
-                        <p class="placeholder-text">期間リターンの絶対値がこの値を超えたら丸めてからボラ比（標準偏差比）を計算します（銘柄・N225の両方に同じ値を適用します）。</p>
+                        <p class="placeholder-text">期間リターンの絶対値がこの値を超えたら丸めてからボラ比（標準偏差比）を計算します（銘柄・日経平均（1321）の両方に同じ値を適用します）。</p>
                     </div>
                 </details>
 
@@ -1415,6 +1399,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=43"></script>
+<script type="module" src="js/app.js?v=44"></script>
 </body>
 </html>

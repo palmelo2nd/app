@@ -5,6 +5,9 @@
 validate_prices.py（欠損・重複・日付間隔異常など行単位まで見る重いチェック）とは別に、
 「今、各銘柄が何日時点まで取得できているか」を一覧で確認する軽量な用途に特化している。
 
+--status-file（stock/bulk_update_status.json）を指定すると、最新の日別ファイルに載っているのに取引がない銘柄
+（no_trade_codes）を「要更新」から外す。取引がない日は行を足さないため、最終日が古くても止まっているわけではない。
+
 --report を指定すると、結果をJSON形式で書き出す（アプリのフロントエンドから読み込んで表示する用途）。
 """
 import argparse
@@ -52,10 +55,14 @@ def main():
         "--stale-days", type=int, default=DEFAULT_STALE_DAYS,
         help="最終日付からこれを超える日数が経っている銘柄を「要更新」とみなす",
     )
+    parser.add_argument("--status-file", default=None, help="株価更新の記録（stock/bulk_update_status.json）")
     parser.add_argument("--report", default=None, help="結果をJSON形式で書き出すファイルパス（省略時は書き出さない）")
     args = parser.parse_args()
 
     exclude_codes = load_excluded_codes(args.exclude_file)
+    no_trade_codes = set()
+    if args.status_file and Path(args.status_file).exists():
+        no_trade_codes = set(json.loads(Path(args.status_file).read_text(encoding="utf-8")).get("no_trade_codes", []))
 
     target_dir = Path(args.dir)
     if args.codes:
@@ -83,7 +90,7 @@ def main():
     now = datetime.now()
     latest_date = max(last_dates.values())
     oldest_last_date_code, oldest_last_date = min(last_dates.items(), key=lambda kv: kv[1])
-    stale_codes = [code for code, d in last_dates.items() if (now - d).days > args.stale_days]
+    stale_codes = [code for code, d in last_dates.items() if (now - d).days > args.stale_days and code not in no_trade_codes]
     distribution = Counter(d.strftime("%Y-%m-%d") for d in last_dates.values())
 
     # 日付ごとの該当銘柄コード一覧（フロントエンドでの内訳表示用）。コード順に並べておく

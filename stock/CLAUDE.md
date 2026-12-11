@@ -15,8 +15,8 @@
 |---|---|---|---|
 | `[ST-DATA]` | データファイルの分離（作り直せるデータ／積み上げるデータ、個人／共有） | `docs/data_files.md` | `js/app.js`・`js/modules/csv.js` |
 | `[ST-DIV]` | 配当履歴 | `docs/dividend.md` | `js/modules/brokerCsv.js`・`notebooks/C04_配当情報取得.ipynb` |
-| `[ST-TARGET]` | 更新の対象（上場廃止・master外の継続更新） | `docs/targets.md` | `scripts/build_stock_master.py`・`scripts/fetch_prices.py` |
-| `[ST-PRICE]` | 株価の取得・自動更新・品質チェック | `docs/prices.md` | `scripts/fetch_prices.py`・`scripts/bulk_schedule_guard.py`・`scripts/build_latest_prices.py`・`scripts/validate_prices.py`・`scripts/check_freshness.py`・`scripts/clean_missing_close.py`・`scripts/remove_price_dates.py`・`scripts/trim_old_years.py`・`../.github/workflows/fetch-stock-prices.yml`・`../.github/workflows/fetch-stock-prices-bulk.yml`・`../.github/workflows/fetch-stock-prices-by-codes.yml`・`../.github/workflows/validate-stock-prices.yml`・`../.github/workflows/check-price-freshness.yml`・`../.github/workflows/clean-missing-close.yml`・`../.github/workflows/remove-price-dates.yml` |
+| `[ST-TARGET]` | 更新の対象（上場廃止・master外の継続更新） | `docs/targets.md` | `scripts/build_stock_master.py`・`scripts/fetch_softhompo.py` |
+| `[ST-PRICE]` | 株価の取得・自動更新・品質チェック | `docs/prices.md` | `scripts/fetch_softhompo.py`・`scripts/softhompo.py`・`scripts/rebuild_softhompo.py`・`scripts/build_latest_prices.py`・`scripts/validate_prices.py`・`scripts/check_freshness.py`・`scripts/clean_missing_close.py`・`scripts/remove_price_dates.py`・`scripts/trim_old_years.py`・`../.github/workflows/fetch-stock-prices-bulk.yml`・`../.github/workflows/validate-stock-prices.yml`・`../.github/workflows/check-price-freshness.yml`・`../.github/workflows/clean-missing-close.yml`・`../.github/workflows/remove-price-dates.yml` |
 | `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | `notebooks/C01_IRBANK企業ID取得.ipynb`・`notebooks/C07_業績情報取得.ipynb` |
 | `[ST-SCORE]` | SIM・DEF・業績スコア | `docs/scores.md` | `js/modules/defensiveScore.js`・`js/modules/financialScore.js`・`js/modules/portfolioScore.js`・`js/modules/scoreConditions.js`・`js/modules/holdingsSummary.js` |
 | `[ST-UPLOAD]` | TOPのまとめてアップロード（中身で種類を判定し、保有銘柄・売買履歴・配当履歴を更新。計画書：`app_data/docs/stock/261209_まとめてアップロード.md`） | `README.md`（2. TOP） | `js/modules/brokerCsv.js`（`detectBrokerCsvKind`）・`js/app.js`（`importUploadedText`・`save*ToGitHub`） |
@@ -71,7 +71,7 @@
 
 - `workflow_dispatch`で手動起動し、実行時パラメータは`inputs`で受け取る（コード側からは`dispatchWorkflow`でPOSTする）。
 - 同じファイル（群）へ書き込む系のワークフローは、対象ファイルごとのconcurrencyグループ（例: `stock/prices/`書き込み系＝`stock-prices-write`、`stock/irbank.csv`書き込み系＝`stock-irbank-write`）を共有し、同時書き込みによるgit rebase競合を防ぐ（`cancel-in-progress: false`で先行実行を止めずキュー待ちさせる）。新しく書き込み先ファイルを増やす場合は、既存グループに混ぜず新しいグループ名を割り当てる（無関係な書き込み同士が互いを待つ無駄を避けるため）。
-- 大量データを扱うワークフローは一定件数（既存実装は200件。2026-11-02に20件から変更：1日約209回のコミットで履歴が膨らんだため。失敗しても--mode updateが翌晩に取り直す）のサブバッチ単位で都度コミット・pushし、途中で失敗しても成功分は失われないようにする。
+- （2026-12-11から該当なし。株価は1ファイルで全銘柄そろうため1回のコミットで済む）大量データを扱うワークフローは一定件数（既存実装は200件。2026-11-02に20件から変更：1日約209回のコミットで履歴が膨らんだため。失敗しても--mode updateが翌晩に取り直す）のサブバッチ単位で都度コミット・pushし、途中で失敗しても成功分は失われないようにする。
 - コードリポジトリ（`palmelo2nd/app`）・共通データリポジトリ（`palmelo2nd/stock_data`）の両方をcheckoutし、変更は共通データリポジトリ側にのみコミット・pushする。
 
 ---
@@ -117,7 +117,7 @@ brainアプリと異なり、stockは銘柄数×期間で合計データ量が�
 
 - 上場廃止銘柄は自動判定せず、人が確認して手動登録する（`stock/delisted.csv`） → `docs/targets.md`（`[ST-TARGET]`）
 
-- 株価取得は当日分も保存し、差分更新で直前1件を再取得して確定値に上書きする（2026-09-17、方針転換） → `docs/prices.md`（`[ST-PRICE]`）
+- 株価はSoftHompoの日別ファイルから平日の朝に1日1回取る。分割は当日に推定して直し、翌月の分割データで確かめる。yfinanceは使わない（Yahooの規約。2026-12-11） → `docs/prices.md`（`[ST-PRICE]`）
 
 - IRBANK企業ID取得（`notebooks/C01_IRBANK企業ID取得.ipynb`）はローカル（Jupyter）実行専用 → `docs/irbank.md`（`[ST-IRBANK]`）
 

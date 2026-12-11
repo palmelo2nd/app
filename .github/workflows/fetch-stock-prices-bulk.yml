@@ -1,95 +1,27 @@
 # [ST-PRICE] 機能の記号（資料はstock/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
-name: Fetch Stock Prices (Bulk from Master)
+name: Fetch Stock Prices (Bulk)
 
-# 銘柄マスタ（master.csv）を母集団に、指定した範囲（offset〜offset+limit）の株価を一括取得する。
-# 200件処理するごとに自動でコミット・プッシュするため、途中で失敗しても
-# それまでに取得できた分は失われない。
-#
-# 2026-09-18、自動実行（schedule）を追加した（時刻と重複の防ぎ方は下のscheduleのコメントを参照）。手動実行（workflow_dispatch）とは異なり
-# scheduleイベントには`inputs`が無いため、jobs.fetch.envのRUN_OFFSET等でイベント種別ごとに
-# 値を分岐させている（scheduleは常に「全件・mode=update」＝アプリの「全銘柄更新」ボタンと同じ処理）。
+# 全銘柄の終値を、SoftHompoの日別ファイル（全銘柄で1ファイル）から取って銘柄別のCSVへ足す。
+# 2026-12-11にyfinanceから切り替えた（brain #-458）。要否の判定・取得・分割の調整はfetch_softhompo.pyが行う。
 on:
-  workflow_dispatch:
-    inputs:
-      offset:
-        description: "銘柄マスタの何件目から処理するか（0始まり）"
-        required: true
-        default: "0"
-      limit:
-        description: "何件処理するか"
-        required: true
-        default: "200"
-      asset_types:
-        description: "対象とするasset_type（カンマ区切り）"
-        required: false
-        default: "内国株式,ETF・ETN"
-      mode:
-        description: "initial: 全期間取得（未取得銘柄向け）。update: 既存データの最終日付の翌日〜今日だけ差分取得"
-        required: true
-        type: choice
-        options:
-          - initial
-          - update
-        default: initial
+  workflow_dispatch: # アプリの「全銘柄更新」ボタン
   schedule:
-    # GitHubの定期実行は混み具合で2〜21時間遅れて始まる（2026-11〜12の実績。飛びは無し）。そのため、
-    # 大引け（15:30）後の夕方から3回予約し、guardジョブが「直近の取引日の分が未取得のときだけ」実行する
-    # （2026-12-11、brain #-433。それまではJST 1:00の1回だけで、遅れて取引時間中に走ることがあった）。
-    # 時刻はUTC。JST＝UTC＋9時間。3本ともJSTの月〜金（UTCと同じ曜日）。混みやすい毎時0分は避ける。
-    # 時刻を変更する場合は stock/docs/prices.md も更新すること。
-    - cron: '17 7 * * 1-5' # JST 16:17
-    - cron: '47 10 * * 1-5' # JST 19:47
-    - cron: '23 14 * * 1-5' # JST 23:23
+    # 前の営業日の分が翌営業日の朝（8時半ごろ）に出る。GitHubの定期実行は遅れ・失敗があるため3回予約し、
+    # その日の確認が済んでいれば何もしない（個人のサイトのため、取りに行くのは1日1回）。
+    # 時刻はUTC。JST＝UTC＋9時間。3本ともJSTの月〜金。時刻を変える場合は stock/docs/prices.md も更新すること。
+    - cron: '17 0 * * 1-5' # JST 9:17
+    - cron: '47 3 * * 1-5' # JST 12:47
+    - cron: '23 8 * * 1-5' # JST 17:23
 
-# stock/prices へ書き込む他のワークフロー（単体取得・品質チェック再取得）と同じグループ名にすることで、
-# GitHub Actions自身に排他制御させる。同じファイルへ同時にコミット・pushしようとして
-# git rebase時にコンテンツ競合が起き、ジョブが失敗する事例が実際にあったため
-# （2つのpush先が同じ銘柄・同じ日付の行を追記し、リベースで自動マージできなかった）。
-# cancel-in-progress: false なので、先行する実行を止めずに後続はキューで順番待ちする。
-# 全体ではなくfetchジョブに付ける。待てるのは1件だけで、後から来ると待っていた実行が取り消されるため、
-# guardで「実行しない」となる予約分を順番待ちに入れない。
+# stock/prices へ書き込む他のワークフローと同じグループ名にして、同時書き込みを防ぐ。
+concurrency:
+  group: stock-prices-write
+  cancel-in-progress: false
 
 jobs:
-  guard:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      run: ${{ steps.guard.outputs.run }}
-      end_date: ${{ steps.guard.outputs.end_date }}
-      covered_date: ${{ steps.guard.outputs.covered_date }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: stock/scripts
-      - name: 実行の要否と取得範囲を決める
-        id: guard
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
-        run: python3 stock/scripts/bulk_schedule_guard.py --event "${{ github.event_name }}"
-
   fetch:
-    needs: guard
-    if: needs.guard.outputs.run == 'true'
     runs-on: ubuntu-latest
-    concurrency:
-      group: stock-prices-write
-      cancel-in-progress: false
-    timeout-minutes: 340 # GitHub Actionsのジョブ上限（360分）に収まるよう余裕を持たせる
-    env:
-      # scheduleイベントにはinputsが無いため、workflow_dispatch以外は既定値にフォールバックする。
-      # RUN_LIMIT="10000"は銘柄マスタの実件数を十分に超える大きな値（load_codes_from_masterのスライスは
-      # 範囲外を指定しても単に末尾までを返すだけで安全なため、実件数を正確に数える必要が無い）。
-      RUN_OFFSET: ${{ github.event_name == 'workflow_dispatch' && inputs.offset || '0' }}
-      RUN_LIMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.limit || '10000' }}
-      RUN_ASSET_TYPES: ${{ github.event_name == 'workflow_dispatch' && inputs.asset_types || '内国株式,ETF・ETN' }}
-      RUN_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}
-      # 自動実行のときだけ入る。この日より前（この日は含まない）までを取得し、取引時間中の途中の値を避ける
-      RUN_END_DATE: ${{ needs.guard.outputs.end_date }}
-      COVERED_DATE: ${{ needs.guard.outputs.covered_date }}
+    timeout-minutes: 30
     steps:
       - name: コードリポジトリをチェックアウト
         uses: actions/checkout@v4
@@ -108,114 +40,34 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: 依存パッケージをインストール
-        run: pip install -r code-repo/stock/scripts/requirements.txt
+      # 失敗しても、失敗の記録（last_error）をコミットしてから最後のステップで失敗にする
+      - name: 終値を取得
+        id: fetch
+        continue-on-error: true
+        run: python code-repo/stock/scripts/fetch_softhompo.py --data-dir data-repo/stock
 
-      - name: Git ユーザー設定
-        working-directory: data-repo
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: 銘柄マスタから一括取得（200件のサブバッチごとにコミット）
-        run: |
-          OFFSET=$RUN_OFFSET
-          LIMIT=$RUN_LIMIT
-          SUB_BATCH=200
-          END=$((OFFSET + LIMIT))
-          REACHED_END=false
-          SUCCEEDED=0
-          FAILED=0
-          END_DATE_ARGS=()
-          if [ -n "$RUN_END_DATE" ]; then END_DATE_ARGS=(--end-date "$RUN_END_DATE"); fi
-
-          for (( start=OFFSET; start<END; start+=SUB_BATCH )); do
-            count=$SUB_BATCH
-            remaining=$((END - start))
-            if (( remaining < count )); then count=$remaining; fi
-
-            echo "=== サブバッチ処理中: offset=$start limit=$count ==="
-
-            # 1銘柄の失敗でスクリプトが非ゼロ終了しても、後続のコミット処理は必ず実行する（if文の条件式に
-            # 置くことでset -e〈GitHub Actionsのrunステップの既定〉による即時終了を避けている）。
-            # scheduleはRUN_LIMITに銘柄マスタの実件数を超える大きな値（既定10000）を渡すため、末尾で
-            # 対象コードが0件になった時点でこのサブバッチ処理自体が「対象の証券コードが0件でした」を
-            # 出力して終了する。それを検知したらここでループを終了し、無駄な空振りを続けない。
-            if OUTPUT=$(python code-repo/stock/scripts/fetch_prices.py \
-              --master "${{ github.workspace }}/data-repo/stock/master.csv" \
-              --asset-types "$RUN_ASSET_TYPES" \
-              --exclude-file "${{ github.workspace }}/data-repo/stock/delisted.csv" \
-              --extra-targets-file "${{ github.workspace }}/data-repo/stock/extra_targets.csv" \
-              --offset "$start" \
-              --limit "$count" \
-              --mode "$RUN_MODE" \
-              "${END_DATE_ARGS[@]}" \
-              --output-dir "${{ github.workspace }}/data-repo/stock/prices" 2>&1); then
-              echo "$OUTPUT"
-            else
-              echo "$OUTPUT"
-              if echo "$OUTPUT" | grep -q "対象の証券コードが0件でした"; then
-                echo "対象銘柄をすべて処理済みのため、ここで終了します（offset=$start以降は対象がありません）"
-                REACHED_END=true
-                break
-              fi
-              echo "一部の銘柄で取得に失敗しましたが、成功分のコミットは継続します"
-            fi
-
-            # 「完了: 成功 N件 / 失敗 M件」の行から件数を足し込む（最後に取得済みの記録を書くかの判断に使う）
-            OK=$(echo "$OUTPUT" | sed -n 's/^完了: 成功 \([0-9]*\)件.*/\1/p' | tail -n 1)
-            NG=$(echo "$OUTPUT" | sed -n 's/^完了: .*失敗 \([0-9]*\)件.*/\1/p' | tail -n 1)
-            SUCCEEDED=$((SUCCEEDED + ${OK:-0}))
-            FAILED=$((FAILED + ${NG:-0}))
-
-            cd data-repo
-            git add stock/prices
-            if git diff --cached --quiet; then
-              echo "変更なし（offset=$start〜$((start + count - 1))）"
-            else
-              git commit -m "chore: 株価データ一括更新（mode=$RUN_MODE, offset=${start}, count=${count}）"
-              # 他のワークフロー実行と同時にpushして拒否された場合に備え、pull --rebaseしてから再試行する
-              for i in 1 2 3 4 5; do
-                if git push; then
-                  break
-                fi
-                echo "pushに失敗しました。リモートの変更を取り込んで再試行します（${i}回目）"
-                git pull --rebase origin main
-              done
-            fi
-            cd ..
-          done
-
-          echo "合計: 成功 ${SUCCEEDED}件 / 失敗 ${FAILED}件"
-          # 全銘柄を最後まで処理し、9割以上取得できたときだけ「取得済み」とみなす（後の予約分が補えるように）
-          COMPLETE=false
-          if [ "$REACHED_END" = true ] && [ "$OFFSET" = 0 ] && [ "$RUN_MODE" = update ] \
-            && (( SUCCEEDED > 0 && SUCCEEDED >= FAILED * 9 )); then
-            COMPLETE=true
-          fi
-          echo "COMPLETE=$COMPLETE" >> "$GITHUB_ENV"
-
-      # 最新株価の一覧（アプリのラベル画面で全銘柄の配当利回りを出すのに使う。2026-11-01追加）。
-      # 全銘柄の株価を更新し終えた後に、各株価CSVの最終行だけを集めて1ファイルにする
       - name: 最新株価の一覧を作成してコミット
         run: |
-          python code-repo/stock/scripts/build_latest_prices.py             --dir "${{ github.workspace }}/data-repo/stock/prices"             --output "${{ github.workspace }}/data-repo/stock/latest_prices.csv"
+          python code-repo/stock/scripts/build_latest_prices.py \
+            --dir data-repo/stock/prices \
+            --splits data-repo/stock/price_splits.csv \
+            --output data-repo/stock/latest_prices.csv
           cd data-repo
-          if [ "$COMPLETE" = true ]; then
-            # guardが読む「どの取引日の分まで取得したか」の記録
-            printf '{"covered_date": "%s", "finished_at": "%s"}\n' "$COVERED_DATE" "$(TZ=Asia/Tokyo date +%Y-%m-%dT%H:%M:%S+09:00)" > stock/bulk_update_status.json
-            git add stock/bulk_update_status.json
-          fi
-          git add stock/latest_prices.csv
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add stock/prices stock/price_splits.csv stock/bulk_update_status.json stock/latest_prices.csv
           if git diff --cached --quiet; then
             echo "変更なし"
-          else
-            git commit -m "chore: 最新株価の一覧を更新"
-            for i in 1 2 3 4 5; do
-              if git push; then
-                break
-              fi
-              echo "pushに失敗しました。リモートの変更を取り込んで再試行します（${i}回目）"
-              git pull --rebase origin main
-            done
+            exit 0
           fi
+          git commit -q -m "chore: 株価データ更新（SoftHompo）"
+          for i in 1 2 3 4 5; do
+            if git push; then exit 0; fi
+            echo "pushに失敗しました。リモートの変更を取り込んで再試行します（${i}回目）"
+            git pull --rebase origin main
+          done
+          exit 1
+
+      - name: 取得に失敗していたら失敗にする（GitHubからメールで知らせる）
+        if: steps.fetch.outcome == 'failure'
+        run: exit 1
