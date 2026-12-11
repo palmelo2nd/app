@@ -48,9 +48,9 @@ def read_codes(path: Path, keep=lambda row: True) -> set[str]:
 
 
 def load_target_codes(data_dir: Path, asset_types: list[str]) -> set[str]:
-    """更新の対象＝master.csvの上場中（指定の種類）＋extra_targets.csv−delisted.csv。"""
+    """更新の対象＝master.csvの上場中（指定の種類）−delisted.csv＋extra_targets.csv（両方に登録された銘柄は更新する）。"""
     listed = read_codes(data_dir / "master.csv", lambda r: r["status"] == "listed" and r["asset_type"] in asset_types)
-    return (listed | read_codes(data_dir / "extra_targets.csv")) - read_codes(data_dir / "delisted.csv")
+    return (listed - read_codes(data_dir / "delisted.csv")) | read_codes(data_dir / "extra_targets.csv")
 
 
 def parse_links(html: str) -> dict:

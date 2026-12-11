@@ -14,6 +14,7 @@
 """
 import argparse
 import json
+import math
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -103,6 +104,11 @@ def main():
         # SoftHompoに載り始める前は旧データを残す（持株会社化などで途中からコードが変わった銘柄は、載り始めが2021年12月より後になる）
         # 2021年12月以降に上場した銘柄は残さない（旧データの上場前後に、実際の取引ではない値が入っていることがある）
         before = [(d, c) for d, c in old if d < series[0][0]] if old and old[0][0] < START else []
+        # 旧データの配当調整が壊れて0以下・無限大になっている日があれば、その日までは全部捨てる
+        broken = [i for i, (_, c) in enumerate(before) if not (math.isfinite(c) and c > 0)]
+        if broken:
+            print(f"  旧データが壊れているため{before[broken[-1]][0]}までを除く: {code}")
+            before = before[broken[-1] + 1:]
         factor, anchor = 1.0, ""
         if before:
             anchor = next((d for d, _ in series if old_map.get(d)), "")
