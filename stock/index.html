@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=42">
+    <link rel="stylesheet" href="css/style.css?v=43">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -82,19 +82,31 @@
                 </details>
             </div>
 
-            <!-- 資産サマリー：stock/holdings.csv（データリポジトリ）を所有者ごとに集計（株数×取得単価の合計＝総投資金額）。
-                 非表示チェックボックスは既定でON（金額を隠した状態）で開く。管理者だけに表示（js/app.jsのapplyRoleUI） -->
-            <div class="update-form" id="dashboard-summary-block">
-                <p class="update-form-title">資産サマリー（所有者別 総投資金額）</p>
+            <!-- [ST-TOP] 要対応・今の資産（2026-12-11、brain #-72）。どちらも管理者だけに表示（js/app.jsのapplyRoleUI）。
+                 金額は既定で隠す -->
+            <div id="dashboard-summary-block">
+            <div class="update-form">
+                <p class="update-form-title">要対応</p>
+                <ul id="attention-list" class="attention-list"></ul>
+                <p id="attention-status" class="update-status">トークンを入力し「TOP」タブを開くと確認します。</p>
+            </div>
+            <div class="update-form">
+                <p class="update-form-title">今の資産</p>
                 <button type="button" id="dashboard-reload-btn" class="run-btn run-btn--secondary">読込</button>
                 <div class="update-form-row">
-                    <label for="dashboard-hide-amounts">非表示</label>
+                    <label for="dashboard-hide-amounts">金額を隠す</label>
                     <input type="checkbox" id="dashboard-hide-amounts" checked>
                 </div>
+                <p id="dashboard-goal" class="dashboard-goal"></p>
                 <div class="table-wrapper">
                     <table id="dashboard-summary-table" class="data-table"></table>
                 </div>
                 <p id="dashboard-summary-status" class="update-status">トークンを入力し「TOP」タブを開くと集計します。</p>
+                <details class="advanced-settings">
+                    <summary>計算のしかた</summary>
+                    <p class="placeholder-text">評価額は「株数×最新の終値」です。年間配当は「株数×1株配当（予想があれば予想）」で、税引前の見込みです。達成率は、スコアタブで一番使っている計算条件（対象口座・候補ラベル・目標額）で計算するので、表の年間配当とは対象が違います。</p>
+                </details>
+            </div>
             </div>
         </div>
 
@@ -1403,6 +1415,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=42"></script>
+<script type="module" src="js/app.js?v=43"></script>
 </body>
 </html>

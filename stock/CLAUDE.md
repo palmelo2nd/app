@@ -20,6 +20,7 @@
 | `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | `notebooks/C01_IRBANK企業ID取得.ipynb`・`notebooks/C07_業績情報取得.ipynb` |
 | `[ST-SCORE]` | SIM・DEF・業績スコア | `docs/scores.md` | `js/modules/defensiveScore.js`・`js/modules/financialScore.js`・`js/modules/portfolioScore.js`・`js/modules/scoreConditions.js`・`js/modules/holdingsSummary.js` |
 | `[ST-UPLOAD]` | TOPのまとめてアップロード（中身で種類を判定し、保有銘柄・売買履歴・配当履歴を更新。計画書：`app_data/docs/stock/261209_まとめてアップロード.md`） | `README.md`（2. TOP） | `js/modules/brokerCsv.js`（`detectBrokerCsvKind`）・`js/app.js`（`importUploadedText`・`save*ToGitHub`） |
+| `[ST-TOP]` | TOPの要対応・今の資産（評価額・損益・年間配当・達成率。計画書：`app_data/docs/stock/261211_TOPの今の資産と要対応.md`） | `README.md`（2. TOP） | `js/modules/holdingsSummary.js`・`js/modules/dashboardAttention.js`・`js/app.js`（`loadDashboardSummary`） |
 | `[ST-CHART]` | チャート（自前描画） | `README.md` | `js/modules/chartGeometry.js` |
 
 ---
@@ -38,7 +39,7 @@
 
 ### 現在の modules 構成
 
-`storage.js`（トークンのLocalStorageキャッシュ）／`github.js`（GitHub API通信）／`csv.js`（CSVパース・書き出し）／`brokerCsv.js`（証券会社ネイティブCSVのパース）／`holdingsSummary.js`（保有銘柄の階層集計）／`defensiveScore.js`（SIMのディフェンシブ度スコア算出）／`portfolioScore.js`（スコアページのポートフォリオスコア算出）／`chartGeometry.js`（レーダーチャート・積み上げ棒グラフの座標計算）／`scoreConditions.js`（スコアタブの計算条件のCSV行⇔パラメータ変換）／`financialScore.js`（データタブ「業績」モードの業績スコア算出。2026-10-31追加）。
+`storage.js`（トークンのLocalStorageキャッシュ）／`github.js`（GitHub API通信）／`csv.js`（CSVパース・書き出し）／`brokerCsv.js`（証券会社ネイティブCSVのパース）／`holdingsSummary.js`（保有銘柄の階層集計）／`dashboardAttention.js`（TOPの要対応の判定）／`defensiveScore.js`（SIMのディフェンシブ度スコア算出）／`portfolioScore.js`（スコアページのポートフォリオスコア算出）／`chartGeometry.js`（レーダーチャート・積み上げ棒グラフの座標計算）／`scoreConditions.js`（スコアタブの計算条件のCSV行⇔パラメータ変換）／`financialScore.js`（データタブ「業績」モードの業績スコア算出。2026-10-31追加）。
 
 ### modules の関数構成（必須4段落）
 

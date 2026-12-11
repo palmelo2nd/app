@@ -7,29 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=42';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=43';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, listFilesRecursive, commitFile,
     getLatestWorkflowRun, getWorkflowRun, getLatestCommit
-} from './modules/github.js?v=42';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=42';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=42';
+} from './modules/github.js?v=43';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=43';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=43';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=42';
-import { summarizeHoldingsHierarchy } from './modules/holdingsSummary.js?v=42';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=42';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=42';
+} from './modules/brokerCsv.js?v=43';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=43';
+import { buildAttentionItems } from './modules/dashboardAttention.js?v=43';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=43';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=43';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=42';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=42';
+} from './modules/portfolioScore.js?v=43';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=43';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=42';
+} from './modules/scoreConditions.js?v=43';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -321,84 +322,191 @@ function applyRoleUI() {
     }
 }
 
-// ===== TOP：資産サマリー（所有者 → 口座区分 → 証券会社の階層集計） =====
-let dashboardSummaryHierarchy = []; // [{ owner, total, accounts: [{ account, total, brokers: [{ broker, total }] }] }]
+// ===== [ST-TOP] TOP：今の資産（所有者 → 口座区分 → 証券会社）と要対応（2026-12-11、brain #-72） =====
+// 計画書：app_data/docs/stock/261211_TOPの今の資産と要対応.md
+const ATTENTION_LIMITS = { priceDays: 5, holdingsDays: 30, dividendDays: 90 }; // この日数を超えたら「要対応」に出す
+const ATTENTION_CODES_MAX = 5; // 要対応の1項目に名前を出す銘柄数（残りは「ほかN銘柄」）
+let dashboardSummary = null;   // summarizeHoldingsの結果
+let dashboardGoal = null;      // { rate, conditionName }（目標達成率。計算条件が無ければnull）
+let dashboardLoadSeq = 0;      // 読み込みが重なったとき、古い方の結果を捨てるための番号
 
-/** stock/holdings.csv を読み込み、所有者→口座区分→証券会社の階層で総投資金額を集計して表示する。 */
+/** 保有銘柄と市場データを読み込み、TOPの「要対応」「今の資産」を描く。 */
 async function loadDashboardSummary() {
     const statusEl = document.getElementById('dashboard-summary-status');
+    const attentionEl = document.getElementById('attention-status');
     const token = getTokenValue();
     if (!token) { statusEl.textContent = 'トークンを入力してください。'; return; }
     if (!isAdminMode() && !getPwValue()) { statusEl.textContent = 'PWを入力してください。'; return; }
 
+    const seq = ++dashboardLoadSeq;
     statusEl.textContent = '集計中...';
+    attentionEl.textContent = '確認中...';
 
     try {
-        const text = await fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath());
-        const rows = text ? parseCsv(text) : [];
-        dashboardSummaryHierarchy = summarizeHoldingsHierarchy(rows);
+        const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText] = await Promise.all([
+            fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, LATEST_PRICES_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, SCORES_PATH),
+            fetchFileIfExists(token, OWNER, DATA_REPO, scoreConditionsPath()),
+            fetchFileIfExists(token, OWNER, DATA_REPO, LABELS_PATH),
+            fetchFile(token, OWNER, MARKET_REPO, MASTER_PATH),
+        ]);
+        if (seq !== dashboardLoadSeq) return;
+
+        const rowsOf = text => (text ? parseCsv(text) : []);
+        const rows = rowsOf(holdingsText);
+        const latestPriceRows = rowsOf(pricesText);
+        const dividendRows = rowsOf(dividendsText);
+        const masterMap = new Map(parseCsv(masterText).map(r => [r.code, r]));
+
+        // 1株配当はスコアタブと同じ採用ルール（予想優先。年度は昨年〜来年だけ）
+        const yearWindow = getDividendYearWindow();
+        const dividendPickMap = buildDividendPickMap(dividendRows);
+        const dividendMap = new Map([...dividendPickMap].filter(([, d]) => yearWindow.includes(d.year)).map(([code, d]) => [code, d.amount]));
+        const priceMap = new Map(latestPriceRows.filter(r => Number(r.close) > 0).map(r => [r.code, Number(r.close)]));
+
+        dashboardSummary = rows.length ? summarizeHoldings(rows, { priceMap, dividendMap }) : null;
+
+        // 目標達成率：一番使っている計算条件の対象口座・候補ラベル・目標額で計算する（スコアタブの達成率と同じ数字にするため。
+        // 絞り込みはprepareScoreSuggestionInputsと揃える）
+        dashboardGoal = null;
+        const conditionRow = pickMostUsedConditionRow(rowsOf(conditionsText));
+        if (conditionRow) {
+            const { targetSelection, candidateLabels, targetAnnualDividend } = paramsFromConditionRow(conditionRow);
+            if (targetAnnualDividend > 0) {
+                const targetRows = buildScoreTargetRows(rows, {
+                    nameMap: new Map(), dividendPickMap, realizedPnlMap: new Map(), defensiveScoreMap: new Map(),
+                    industryMap: new Map([...masterMap].map(([code, r]) => [code, r.industry33_name])),
+                }, { targetSelection, dividendYearWindow: yearWindow });
+                const labelCodes = new Set(buildLabelCandidatePool(rowsOf(labelsText), targetRows.map(r => r.code), candidateLabels));
+                const total = targetRows.filter(r => labelCodes.has(r.code)).reduce((sum, r) => sum + r.dividendAmount, 0);
+                dashboardGoal = { rate: total / targetAnnualDividend, conditionName: conditionRow.name };
+            }
+        }
 
         renderDashboardSummaryTable();
-        statusEl.textContent = rows.length === 0
-            ? '保有銘柄が登録されていません。'
-            : `${rows.length}件の保有銘柄から集計しました。`;
+        const newestPrice = latestPriceRows.reduce((max, r) => (r.date > max ? r.date : max), '');
+        const noPrice = dashboardSummary ? dashboardSummary.noPriceCodes : [];
+        statusEl.textContent = rows.length === 0 ? '保有銘柄が登録されていません。'
+            : `${rows.length}件を集計しました。株価は${newestPrice || '未取得'}の終値です。`
+              + (noPrice.length ? `株価がない${noPrice.length}銘柄（投資信託など）は、取得額のまま計算しています。` : '');
+
+        renderAttention(buildAttentionItems({
+            holdingsRows: rows, latestPriceRows, dividendRows, scoresRows: rowsOf(scoresText),
+            masterMap, dividendCodes: new Set(dividendMap.keys()), today: formatJstTimestamp().slice(0, 10),
+        }, ATTENTION_LIMITS), masterMap);
     } catch (error) {
+        if (seq !== dashboardLoadSeq) return;
         console.error(error);
         statusEl.textContent = `集計に失敗しました: ${error.message}`;
+        attentionEl.textContent = `確認に失敗しました: ${error.message}`;
     }
 }
 
-/** 資産サマリーの表に1行追加する（区分ラベル・金額・階層に応じたスタイル用クラス）。 */
-function appendDashboardSummaryRow(tbody, label, amount, formatYen, rowClass) {
-    const tr = document.createElement('tr');
-    tr.className = rowClass;
-    const labelTd = document.createElement('td');
-    labelTd.textContent = label;
-    const amountTd = document.createElement('td');
-    amountTd.textContent = formatYen(amount);
-    tr.append(labelTd, amountTd);
-    tbody.appendChild(tr);
+/** 要対応の一覧を描く。項目を押すと、直す画面（データタブの各モード）へ移る。 */
+function renderAttention(items, masterMap) {
+    const list = document.getElementById('attention-list');
+    list.replaceChildren(...items.map(item => {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'attention-item';
+        const title = document.createElement('span');
+        title.className = 'attention-item-title';
+        title.textContent = item.codes.length ? `${item.title}：${item.codes.length}銘柄` : item.title;
+        const names = item.codes.slice(0, ATTENTION_CODES_MAX).map(code => {
+            const name = masterMap.get(code)?.name || code;
+            return name.length > HOLDINGS_CODE_DISPLAY_MAX ? `${name.slice(0, HOLDINGS_CODE_DISPLAY_MAX)}…` : name;
+        });
+        const rest = item.codes.length - names.length;
+        const detail = document.createElement('span');
+        detail.className = 'attention-item-detail';
+        detail.textContent = [names.join('、') + (rest > 0 ? ` ほか${rest}銘柄` : ''), item.detail].filter(Boolean).join('。');
+        btn.append(title, detail);
+        btn.addEventListener('click', () => openAttentionTarget(item));
+        li.appendChild(btn);
+        return li;
+    }));
+    document.getElementById('attention-status').textContent = items.length
+        ? `${items.length}件あります。押すと、直す画面へ移ります。` : '要対応はありません。';
+}
+
+/** 要対応の項目から、直す画面を開く。DEF・業績は、未計算のコードを「証券コード」欄へ入れておく。 */
+function openAttentionTarget(item) {
+    renderStockView('dataupdate');
+    renderDataupdateMode(item.mode);
+    autoLoadDataupdateMode(item.mode);
+    const codeInput = { def: 'sim-codes', fin: 'fin-codes' }[item.key];
+    if (codeInput) document.getElementById(codeInput).value = item.codes.join(', ');
+    window.scrollTo(0, 0);
 }
 
 /**
- * 資産サマリーの表を描画する。所有者→口座区分→証券会社の順に行を並べ、各階層の小計を表示し、
- * 最後に全体の合計行を追加する。「非表示」チェックボックスがONの間は金額をマスクして表示する。
+ * 今の資産の表を描く。合計を先頭に、所有者→口座区分→証券会社の順に並べる。
+ * 「金額を隠す」がONの間は金額だけを伏せ、割合（損益率・利回り・達成率）は出す。
  */
 function renderDashboardSummaryTable() {
     const table = document.getElementById('dashboard-summary-table');
+    const goalEl = document.getElementById('dashboard-goal');
     if (!table) return;
 
     const hidden = document.getElementById('dashboard-hide-amounts')?.checked ?? true;
-    const formatYen = (amount) => hidden ? '●●●●●●' : `${Math.round(amount).toLocaleString('ja-JP')}円`;
+    const formatYen = amount => (hidden ? '●●●' : `${Math.round(amount).toLocaleString('ja-JP')}円`);
+    const formatPnl = amount => (hidden ? '●●●' : `${amount > 0 ? '+' : ''}${Math.round(amount).toLocaleString('ja-JP')}円`);
+    const formatPct = (part, whole, sign = false) => {
+        if (!(whole > 0)) return '-';
+        const pct = (part / whole) * 100;
+        return `${sign && pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    };
+
+    goalEl.textContent = dashboardGoal
+        ? `目標配当の達成率：${(dashboardGoal.rate * 100).toFixed(1)}%（計算条件「${dashboardGoal.conditionName}」）` : '';
 
     const thead = document.createElement('thead');
     const hRow = document.createElement('tr');
-    ['区分', '総投資金額'].forEach(col => { const th = document.createElement('th'); th.textContent = col; hRow.appendChild(th); });
+    const cols = ['区分', '評価額', '評価損益', '年間配当', '取得額'];
+    cols.forEach(col => { const th = document.createElement('th'); th.textContent = col; hRow.appendChild(th); });
     thead.appendChild(hRow);
 
     const tbody = document.createElement('tbody');
-    if (dashboardSummaryHierarchy.length === 0) {
+    const appendRow = (node, rowClass) => {
+        const tr = document.createElement('tr');
+        tr.className = rowClass;
+        const pnl = node.value - node.cost;
+        [
+            [node.label],
+            [formatYen(node.value)],
+            [formatPnl(pnl), formatPct(pnl, node.cost, true)],
+            [formatYen(node.dividend), `利回り ${formatPct(node.dividend, node.value)}`],
+            [formatYen(node.cost)],
+        ].forEach(([main, sub], i) => {
+            const td = document.createElement('td');
+            td.textContent = main;
+            if (i === 2 && Math.round(pnl) !== 0) td.className = pnl > 0 ? 'dashboard-pnl--plus' : 'dashboard-pnl--minus';
+            if (sub) {
+                const small = document.createElement('span');
+                small.className = 'dashboard-sub';
+                small.textContent = sub;
+                td.appendChild(small);
+            }
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    };
+
+    if (!dashboardSummary) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 2;
+        td.colSpan = cols.length;
         td.className = 'empty-cell';
         td.textContent = '保有銘柄が登録されていません';
         tr.appendChild(td);
         tbody.appendChild(tr);
     } else {
-        let grandTotal = 0;
-        dashboardSummaryHierarchy.forEach(ownerEntry => {
-            appendDashboardSummaryRow(tbody, ownerEntry.owner, ownerEntry.total, formatYen, 'dashboard-summary-row--owner');
-            grandTotal += ownerEntry.total;
-            ownerEntry.accounts.forEach(accountEntry => {
-                appendDashboardSummaryRow(tbody, accountEntry.account, accountEntry.total, formatYen, 'dashboard-summary-row--account');
-                accountEntry.brokers.forEach(brokerEntry => {
-                    appendDashboardSummaryRow(tbody, brokerEntry.broker, brokerEntry.total, formatYen, 'dashboard-summary-row--broker');
-                });
-            });
-        });
-
-        appendDashboardSummaryRow(tbody, '合計', grandTotal, formatYen, 'dashboard-summary-total-row');
+        const levelClasses = ['dashboard-summary-total-row', 'dashboard-summary-row--owner', 'dashboard-summary-row--account', 'dashboard-summary-row--broker'];
+        const walk = (node, level) => { appendRow(node, levelClasses[level]); node.children.forEach(child => walk(child, level + 1)); };
+        walk(dashboardSummary, 0);
     }
     table.replaceChildren(thead, tbody);
 }

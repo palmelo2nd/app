@@ -1,0 +1,81 @@
+// [ST-TOP] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
+// (1) インポート — なし（Web標準APIのみ使用）
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 'YYYY-MM-DD…'からtodayまでの日数。日付として読めなければnull。 */
+function daysSince(dateText, today) {
+    const from = Date.parse(String(dateText || '').slice(0, 10));
+    return Number.isFinite(from) ? Math.floor((Date.parse(today) - from) / DAY_MS) : null;
+}
+
+/**
+ * TOPの「要対応」に出す項目を作る（保有銘柄に関わるものだけ）。
+ *
+ * (2) インプット:
+ *   data — {
+ *     holdingsRows, latestPriceRows, dividendRows, scoresRows, // 各CSVのparseCsv結果
+ *     masterMap,        // Map<code, master.csvの行>
+ *     dividendCodes,    // Set<code>（年間配当の計算に使える配当がある銘柄）
+ *     today,            // 'YYYY-MM-DD'（JST）
+ *   }
+ *   limits — { priceDays, holdingsDays, dividendDays }（この日数を超えたら出す）
+ * (3) メイン: 株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する
+ * (4) アウトプット: Array<{ key, title, codes, detail, mode }>（codesは該当銘柄、modeは移動先のデータタブのモード）
+ */
+export function buildAttentionItems(data, limits) {
+    const { holdingsRows, latestPriceRows, dividendRows, scoresRows, masterMap, dividendCodes, today } = data;
+    const items = [];
+    const add = (key, title, mode, codes = [], detail = '') => items.push({ key, title, mode, codes, detail });
+    const heldCodes = [...new Set((holdingsRows || []).map(r => r.code).filter(Boolean))];
+    if (heldCodes.length === 0) return items;
+
+    // 株価の更新が止まっていないか（全銘柄の中で一番新しい日付で見る）
+    const newestPrice = (latestPriceRows || []).reduce((max, r) => (r.date > max ? r.date : max), '');
+    const priceAge = daysSince(newestPrice, today);
+    if (priceAge === null) add('price', '株価データがありません', 'price');
+    else if (priceAge > limits.priceDays) add('price', `株価の更新が${priceAge}日止まっています`, 'price', [], `最新は${newestPrice}`);
+
+    // 保有銘柄を最後に更新した後に株価が急変 → 株式分割などで株数・取得単価が古い可能性
+    const jumpMap = new Map((latestPriceRows || []).filter(r => r.jump_date).map(r => [r.code, r.jump_date]));
+    const splitCodes = new Set();
+    holdingsRows.forEach(r => {
+        const jump = jumpMap.get(r.code);
+        if (jump && r.updated_at && r.updated_at.slice(0, 10) < jump) splitCodes.add(r.code);
+    });
+    if (splitCodes.size) add('split', '株式分割の可能性（株数・取得単価の確認）', 'holdings', [...splitCodes]);
+
+    // 所有者×証券会社ごとの最終更新
+    const groups = new Map();
+    holdingsRows.forEach(r => {
+        const key = `${r.owner} ${r.broker}`;
+        const date = (r.updated_at || '').slice(0, 10);
+        if (!groups.has(key) || groups.get(key) < date) groups.set(key, date);
+    });
+    const oldGroups = [...groups].filter(([, date]) => { const d = daysSince(date, today); return d === null || d > limits.holdingsDays; });
+    if (oldGroups.length) {
+        add('holdings', `保有銘柄の更新が${limits.holdingsDays}日以上ありません`, 'holdings', [],
+            oldGroups.map(([key, date]) => `${key}（${date || '更新日なし'}）`).join('、'));
+    }
+
+    // 1株配当：計算に使えるものが無い／取得が古い
+    const fetchedAt = new Map();
+    (dividendRows || []).forEach(r => { if (!fetchedAt.has(r.code) || fetchedAt.get(r.code) < r.updated_at) fetchedAt.set(r.code, r.updated_at); });
+    const noDividend = heldCodes.filter(c => !dividendCodes.has(c));
+    if (noDividend.length) add('dividend-none', '1株配当がありません', 'dividend', noDividend, '年間配当は0円で計算しています。無配なら今年の分を0円で登録すると消えます');
+    const oldDividend = heldCodes.filter(c => dividendCodes.has(c) && daysSince(fetchedAt.get(c), today) > limits.dividendDays);
+    if (oldDividend.length) add('dividend-old', `1株配当が${limits.dividendDays}日以上前のものです`, 'dividend', oldDividend);
+
+    const noName = heldCodes.filter(c => !masterMap.get(c)?.name);
+    if (noName.length) add('name', '名称が未登録です', 'assetinfo', noName);
+
+    // スコア：株価が無い銘柄（投資信託など）はDEFを、国内株式以外は業績スコアを計算できないので数えない
+    const pricedCodes = new Set((latestPriceRows || []).map(r => r.code));
+    const scoreMap = new Map((scoresRows || []).map(r => [r.code, r]));
+    const noDef = heldCodes.filter(c => pricedCodes.has(c) && !scoreMap.get(c)?.defensive_score);
+    if (noDef.length) add('def', 'ディフェンシブ度が未計算です', 'def', noDef);
+    const noFin = heldCodes.filter(c => masterMap.get(c)?.asset_type === '内国株式' && !scoreMap.get(c)?.fin_score);
+    if (noFin.length) add('fin', '業績スコアが未計算です', 'fin', noFin);
+
+    return items;
+}

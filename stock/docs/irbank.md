@@ -2,6 +2,11 @@
 
 stockのCLAUDE.mdから切り出した機能別の資料（2026-12-01、brain #-223）。関係するコードの冒頭コメントにも同じ記号`[ST-IRBANK]`がある。
 
+### 規約により、ページの自動取得はしない（2026-12-11、brain #-72）
+
+- IRBANKの利用規約（2026-11-30更新、https://corp.irbank.net/terms/ の第9条2項・第13条6号）は、スクレイピングなど自動的手段でのデータ取得を量にかかわらず禁止している（違約金の定めあり）。例外は公式のIRBANK Connect（API・MCP）
+- このため、下の`C01`・`C04`・`C07`は**実行しない**。同じ方式の自動化も作らない。公式の取得手段に替えるまで、配当は「データ」タブの「1株配当の手動登録」で補う
+
 ### IRBANK企業ID取得（`notebooks/C01_IRBANK企業ID取得.ipynb`）はローカル（Jupyter）実行専用
 
 - **Why（2026-08-11判断）:** GitHub Actionsのランナーから`irbank.net`へアクセスすると、robots.txtで`Allow: /`とされている直URL（`https://irbank.net/{code}`）ですら一律403 Forbiddenが返ることを診断ログ付きで確認した（User-Agent変更では回避できず、同じページがローカルからの通常アクセスでは問題なく取得できたことから、IRBANK側がGitHub ActionsのデータセンターIPレンジをブロックしていると判断）。プロキシ・IP偽装等でこのブロックを回避する実装は行わない方針（サイト側のアクセス制御を尊重する）。当初は`scripts/fetch_irbank_ids.py`というCLIスクリプトとして実装したが、この機能はGitHub Actionsで動かせず`scripts/*.py`の役割（GitHub Actions上で実行するスクリプト）に合致しないため、[notebooks/*.ipynb](#notebooksipynbの規約)に一本化し、CLIスクリプトは削除した。
