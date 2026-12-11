@@ -7,29 +7,29 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=41';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=42';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, listFilesRecursive, commitFile,
     getLatestWorkflowRun, getWorkflowRun, getLatestCommit
-} from './modules/github.js?v=41';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=41';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=41';
+} from './modules/github.js?v=42';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=42';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=42';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=41';
-import { summarizeHoldingsHierarchy } from './modules/holdingsSummary.js?v=41';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=41';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=41';
+} from './modules/brokerCsv.js?v=42';
+import { summarizeHoldingsHierarchy } from './modules/holdingsSummary.js?v=42';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=42';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=42';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=41';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=41';
+} from './modules/portfolioScore.js?v=42';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=42';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=41';
+} from './modules/scoreConditions.js?v=42';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -118,9 +118,9 @@ const LABEL_REVIEW_HEADERS = [
 const LATEST_PRICES_PATH = 'stock/latest_prices.csv'; // 各銘柄の最新終値（scripts/build_latest_prices.pyが毎晩の株価更新後に作る。2026-11-01追加）
 // master.csvに載らない資産（投資信託・海外ETF等、JPX非上場の保有銘柄）の名称・業種を手動登録する
 // （積み上げるデータ。past/(chk済)_C06_1_(R4)銘柄情報の手動追記.ipynbのupdate_idmapを移植）
-const SCORES_PATH = 'stock/scores.csv'; // 銘柄選定用のスコア一覧。データ更新タブ（DEF）の「適用」で更新（積み上げるデータ。master.csvの再生成では消えない）
+const SCORES_PATH = 'stock/scores.csv'; // 銘柄選定用のスコア一覧。データ更新タブ（DEF）の「登録」で更新（積み上げるデータ。master.csvの再生成では消えない）
 // updated_atはdefensive_scoreの更新日時。fin_score（減点後の合計）・fin_ng（減点理由。列名はNGフラグだった名残）・fin_updated_atは業績モード（2026-10-31追加）の列。
-// DEF・業績の「適用」はそれぞれ自分の列だけを書き換え、相手の列は既存行の値をそのまま残す
+// DEF・業績の「登録」はそれぞれ自分の列だけを書き換え、相手の列は既存行の値をそのまま残す
 const SCORES_HEADERS = ['code', 'defensive_score', 'updated_at', 'fin_score', 'fin_ng', 'fin_updated_at'];
 const FINANCIALS_RECENT_PATH = 'stock/financials_recent.csv'; // 業績指標のアプリ用軽量版（横持ち）。notebooks/C07_業績情報取得.ipynbが生成
 // スコア履歴（推進系／防衛系の時系列比較・レーダーチャートの過去スナップショット用）。積み上げるデータ
@@ -284,6 +284,14 @@ document.getElementById('tab-dashboard')?.addEventListener('click', () => {
 const ADMIN_ONLY_TABS = ['info'];
 const ADMIN_ONLY_DATAUPDATE_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin'];
 
+// 所有者を入力する欄。既定値は全部同じ（管理者は「T」、それ以外は空欄）
+const OWNER_INPUT_IDS = ['upload-owner', 'holdings-owner', 'holdings-csv-owner', 'gains-owner', 'gains-csv-owner', 'dividend-owner', 'dividend-csv-owner'];
+
+/** 所有者の既定値を返す。 */
+function defaultOwner() {
+    return isAdminMode() ? 'T' : '';
+}
+
 /** PW欄の内容（管理者モードかどうか）に応じて、タブ・データ更新モードの表示/非表示を切り替える。 */
 function applyRoleUI() {
     const admin = isAdminMode();
@@ -298,9 +306,11 @@ function applyRoleUI() {
     });
     const summaryBlock = document.getElementById('dashboard-summary-block');
     if (summaryBlock) summaryBlock.style.display = admin ? '' : 'none';
-    // まとめてアップロードの所有者の既定値：管理者（マスターアカウント）は「T」、それ以外は空欄（2026-12-09、ご本人指定）
-    const uploadOwner = document.getElementById('upload-owner');
-    if (uploadOwner && !uploadOwner.value) uploadOwner.value = admin ? 'T' : '';
+    // 所有者の入力欄の既定値（2026-12-09 TOP、2026-12-11 全入力欄。ご本人指定）。手で入れた値は変えない
+    OWNER_INPUT_IDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.value) el.value = defaultOwner();
+    });
 
     if (!admin) {
         // 非表示にしたタブ・モードが選択中だった場合、一般ユーザーが使える先頭（データ更新／保有銘柄）へ寄せる
@@ -1284,9 +1294,9 @@ function renderValidationIssueGroups(container, issues) {
 }
 
 // ===== 保有・履歴：保有銘柄（stock/holdings.csv）の手入力登録 =====
-// 行単位で編集可能なテーブル（brainアプリの編集タブと同じ操作感: 一覧クリック→フォーム→新規/適用/削除）。
-// 「適用」「削除」の時点ではholdingsRows（メモリ上）だけが変わり、GitHubへは反映されない。
-// 「保存」を押した時点で初めてstock/holdings.csv（データリポジトリ）へコミットする。
+// 行単位で編集可能なテーブル（brainアプリの編集タブと同じ操作感: 一覧クリック→フォーム→新規/更新/削除）。
+// 「更新」「削除」の時点ではholdingsRows（メモリ上）だけが変わり、GitHubへは反映されない。
+// 「登録」を押した時点で初めてstock/holdings.csv（データリポジトリ）へコミットする。
 
 let holdingsRows = [];          // 保有銘柄一覧（メモリ上の編集対象）
 let holdingsLoaded = false;     // 一度でも読み込み（新規ファイルの場合は0件読み込み）が済んだか
@@ -1510,7 +1520,7 @@ function renderHoldingsDatalists() {
 function clearHoldingsForm() {
     selectedHoldingId = null;
     document.getElementById('holdings-edit-id').value = '';
-    document.getElementById('holdings-owner').value = 'Y';
+    document.getElementById('holdings-owner').value = defaultOwner();
     document.getElementById('holdings-broker').value = 'SBI';
     document.getElementById('holdings-account').value = '特定';
     document.getElementById('holdings-code').value = '';
@@ -1558,7 +1568,7 @@ async function loadHoldings() {
         renderHoldingsFilters();
         listStatusEl.textContent = text
             ? `${holdingsRows.length}件を読み込みました。`
-            : 'まだ保有銘柄が登録されていません（「保存」を押すとstock/holdings.csvが新規作成されます）。';
+            : 'まだ保有銘柄が登録されていません（「登録」を押すと保存されます）。';
     } catch (error) {
         console.error(error);
         listStatusEl.textContent = `読み込みに失敗しました: ${error.message}`;
@@ -1590,6 +1600,7 @@ document.getElementById('holdings-code')?.addEventListener('input', async () => 
 function readHoldingsFormFields() {
     const code   = document.getElementById('holdings-code').value.trim();
     const shares = document.getElementById('holdings-shares').value.trim();
+    if (!document.getElementById('holdings-owner').value.trim()) { alert('所有者を入力してください'); return null; }
     if (!code)   { alert('証券コードを入力してください'); return null; }
     if (!shares) { alert('株数を入力してください'); return null; }
 
@@ -1614,7 +1625,7 @@ function findDuplicateHoldingRow(fields) {
 
 // 「新規」：フォームの内容を、選択中の行とは関係なく常に新しい1件として一覧へ追加する。
 // 同一キー（所有者×証券会社×口座区分×コード）の行が既にある場合は、誤った二重登録を防ぐため確認を挟む
-// （「適用」で既存行を更新するつもりが「新規」を押してしまうミスを想定）。
+// （「更新」で既存行を更新するつもりが「新規」を押してしまうミスを想定）。
 document.getElementById('holdings-new-btn')?.addEventListener('click', () => {
     const fields = readHoldingsFormFields();
     if (!fields) return;
@@ -1622,7 +1633,7 @@ document.getElementById('holdings-new-btn')?.addEventListener('click', () => {
     const duplicate = findDuplicateHoldingRow(fields);
     if (duplicate && !confirm(
         `同じ所有者・証券会社・口座区分・コードの行が既にあります（ID: ${duplicate.id}）。\n` +
-        '既存行を更新したい場合は一覧からその行を選択し「適用」を使ってください。\n' +
+        '既存行を更新したい場合は一覧からその行を選択し「更新」を使ってください。\n' +
         'このまま別行として新規追加してよろしいですか？'
     )) return;
 
@@ -1633,10 +1644,10 @@ document.getElementById('holdings-new-btn')?.addEventListener('click', () => {
     renderHoldingsDatalists();
     renderHoldingsFilters();
     document.getElementById('holdings-list-status').textContent =
-        `${holdingsRows.length}件（未保存の変更があります。「保存」を押すとGitHubへ反映されます）。`;
+        `${holdingsRows.length}件（未登録の変更があります。「登録」を押すと保存されます）。`;
 });
 
-// 「適用」：一覧で選択中の行（holdings-edit-idに読み込み済み）を、フォームの内容で更新する。新規追加は行わない。
+// 「更新」：一覧で選択中の行（holdings-edit-idに読み込み済み）を、フォームの内容で更新する。新規追加は行わない。
 document.getElementById('holdings-apply-btn')?.addEventListener('click', () => {
     const editId = document.getElementById('holdings-edit-id').value;
     if (!editId) { alert('更新する行を一覧から選択してください（新しく登録する場合は「新規」ボタンを使ってください）'); return; }
@@ -1653,13 +1664,13 @@ document.getElementById('holdings-apply-btn')?.addEventListener('click', () => {
     renderHoldingsDatalists();
     renderHoldingsFilters();
     document.getElementById('holdings-list-status').textContent =
-        `${holdingsRows.length}件（未保存の変更があります。「保存」を押すとGitHubへ反映されます）。`;
+        `${holdingsRows.length}件（未登録の変更があります。「登録」を押すと保存されます）。`;
 });
 
 document.getElementById('holdings-delete-btn')?.addEventListener('click', () => {
     const editId = document.getElementById('holdings-edit-id').value;
     if (!editId) { alert('削除する行を一覧から選択してください'); return; }
-    if (!confirm('選択中の保有銘柄を削除します。よろしいですか？（この時点ではGitHubへは反映されません。反映するには「保存」を押してください）')) return;
+    if (!confirm('選択中の保有銘柄を削除します。よろしいですか？（「登録」を押すまで保存されません）')) return;
 
     holdingsRows = holdingsRows.filter(r => String(r.id) !== String(editId));
     holdingsDirty = true;
@@ -1667,7 +1678,7 @@ document.getElementById('holdings-delete-btn')?.addEventListener('click', () => 
     renderHoldingsDatalists();
     renderHoldingsFilters();
     document.getElementById('holdings-list-status').textContent =
-        `${holdingsRows.length}件（未保存の変更があります。「保存」を押すとGitHubへ反映されます）。`;
+        `${holdingsRows.length}件（未登録の変更があります。「登録」を押すと保存されます）。`;
 });
 
 document.getElementById('holdings-save-btn')?.addEventListener('click', async () => {
@@ -1675,7 +1686,7 @@ document.getElementById('holdings-save-btn')?.addEventListener('click', async ()
     const token = getTokenValue();
     if (!token) { alert('トークンを入力してください'); return; }
     if (!isAdminMode() && !getPwValue()) { alert('PWを入力してください'); return; }
-    if (!holdingsLoaded) { alert('先に一覧の「読込」を押してから保存してください（既存データを取りこぼして上書きするのを防ぐため）'); return; }
+    if (!holdingsLoaded) { alert('先に一覧の「読込」を押してから登録してください（既存データを取りこぼして上書きするのを防ぐため）'); return; }
 
     statusEl.textContent = '保存中...';
 
@@ -1694,7 +1705,7 @@ async function saveHoldingsToGitHub(token) {
     await commitFile(token, OWNER, DATA_REPO, holdingsPath(), DATA_REPO_BRANCH, content, 'chore: 保有銘柄を更新');
     holdingsDirty = false; // GitHubへ反映済みになったため、未保存扱いを解除する
     document.getElementById('holdings-list-status').textContent = `${holdingsRows.length}件を読み込みました。`;
-    return `保存しました（${holdingsRows.length}件）。`;
+    return `登録しました（${holdingsRows.length}件）。`;
 }
 
 /** 現在のholdingsRows（絞り込み前の全件）をCSVとしてダウンロードする（バックアップ・手元確認用）。
@@ -1805,7 +1816,7 @@ document.getElementById('holdings-csv-import-btn')?.addEventListener('click', as
             document.getElementById('holdings-csv-file').value = '';
             statusEl.textContent =
                 `${parsed.length}件を読み込み、一覧全体を置き換えました` +
-                `（未保存の変更があります。「登録」を押すとGitHubへ反映されます）。`;
+                `（未登録の変更があります。「登録」を押すと保存されます）。`;
         } catch (error) {
             console.error(error);
             statusEl.textContent = `取り込みに失敗しました: ${error.message}`;
@@ -1856,7 +1867,7 @@ document.getElementById('holdings-csv-import-btn')?.addEventListener('click', as
         document.getElementById('holdings-csv-file').value = '';
         statusEl.textContent =
             `${parsed.length}件を取り込みました（${owner} / ${broker}）。一覧全体: ${holdingsRows.length}件` +
-            `（未保存の変更があります。「登録」を押すとGitHubへ反映されます）。`;
+            `（未登録の変更があります。「登録」を押すと保存されます）。`;
     } catch (error) {
         console.error(error);
         statusEl.textContent = `取り込みに失敗しました: ${error.message}`;
@@ -2406,7 +2417,7 @@ document.getElementById('gains-csv-import-btn')?.addEventListener('click', async
             renderGainsPendingTable();
             document.getElementById('gains-csv-file').value = '';
             statusEl.textContent =
-                `${parsed.length}件を仮登録一覧に追加しました${replacedNote(removed)}。「登録」を押すとGitHubへ反映されます` +
+                `${parsed.length}件を仮登録しました${replacedNote(removed)}。「登録」を押すと保存されます` +
                 `（既存の履歴と重複する分は登録時に自動的にスキップされます）。`;
         } catch (error) {
             console.error(error);
@@ -2447,7 +2458,7 @@ document.getElementById('gains-csv-import-btn')?.addEventListener('click', async
 
         renderGainsPendingTable();
         document.getElementById('gains-csv-file').value = '';
-        statusEl.textContent = `${parsed.length}件を仮登録一覧に追加しました${replacedNote(removed)}。「登録」を押すとGitHubへ反映されます。`;
+        statusEl.textContent = `${parsed.length}件を仮登録しました${replacedNote(removed)}。「登録」を押すと保存されます。`;
     } catch (error) {
         console.error(error);
         statusEl.textContent = `取り込みに失敗しました: ${error.message}`;
@@ -2512,7 +2523,7 @@ async function saveGainsPendingToGitHub(token) {
 
     gainsPendingRows = [];
     renderGainsPendingTable();
-    const message = `保存しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
+    const message = `登録しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
     document.getElementById('gains-save-status').textContent = message;
     await loadRealizedGains();
     return message;
@@ -2920,7 +2931,7 @@ document.getElementById('dividend-csv-import-btn')?.addEventListener('click', as
             renderDividendPendingTable();
             document.getElementById('dividend-csv-file').value = '';
             statusEl.textContent =
-                `${parsed.length}件を仮登録一覧に追加しました${replacedNote(removed)}。「登録」を押すとGitHubへ反映されます` +
+                `${parsed.length}件を仮登録しました${replacedNote(removed)}。「登録」を押すと保存されます` +
                 `（既存の履歴と重複する分は登録時に自動的にスキップされます）。`;
         } catch (error) {
             console.error(error);
@@ -2965,7 +2976,7 @@ document.getElementById('dividend-csv-import-btn')?.addEventListener('click', as
 
         renderDividendPendingTable();
         document.getElementById('dividend-csv-file').value = '';
-        statusEl.textContent = `${parsed.length}件を仮登録一覧に追加しました${replacedNote(removed)}。「登録」を押すとGitHubへ反映されます。`;
+        statusEl.textContent = `${parsed.length}件を仮登録しました${replacedNote(removed)}。「登録」を押すと保存されます。`;
     } catch (error) {
         console.error(error);
         statusEl.textContent = `取り込みに失敗しました: ${error.message}`;
@@ -3022,7 +3033,7 @@ async function saveDividendPendingToGitHub(token) {
 
     dividendPendingRows = [];
     renderDividendPendingTable();
-    const message = `保存しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
+    const message = `登録しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
     document.getElementById('dividend-save-status').textContent = message;
     await loadDividendHistory();
     return message;
@@ -3280,7 +3291,7 @@ function renderIrbankNotFoundTable() {
             tr.appendChild(codeTd);
 
             const nameTd = document.createElement('td');
-            nameTd.textContent = row.name || '（master.csvに名称なし）';
+            nameTd.textContent = row.name || '（名称未登録）';
             tr.appendChild(nameTd);
 
             const linkTd = document.createElement('td');
@@ -3573,14 +3584,14 @@ document.getElementById('dividend-manual-register-btn')?.addEventListener('click
 // master.csvとは別ファイルにする理由: master.csvはJPX公式データから毎回作り直される派生データだが、
 // ラベルは人手で積み上げる再取得コストの高いデータのため（過去のirbank.csvと同じ判断。詳細はCLAUDE.md参照）。
 // 「追加」「削除」はどちらもlabelsRows（登録対象・GitHubへ送る内容）を更新するが、上部の「登録済み一覧」表示には
-// 反映しない（holdings.csvの手動入力と違い、編集中に何度でも上書きしうるため）。代わりに右側の「変更予定（未登録）」欄に
-// 内容を追記していき、「登録」でコミットが成功した時点で初めて登録済み一覧に反映・変更予定一覧をクリアする。
+// 反映しない（holdings.csvの手動入力と違い、編集中に何度でも上書きしうるため）。代わりに右側の「仮登録一覧（未登録）」欄に
+// 内容を追記していき、「登録」でコミットが成功した時点で初めて登録済み一覧に反映・仮登録一覧をクリアする。
 
 let labelsRows = [];             // ラベル一覧（メモリ上の編集対象。「登録」でこの内容をまるごとコミットする）
 let labelsLoaded = false;        // 一度でも読み込みが済んだか（未読み込みでの「登録」による取りこぼし上書きを防ぐ）
 let labelsBaseline = new Map();  // 直近の読込/登録時点でのcode→行。「削除」がGitHub上に既に存在するコード対象かどうかの判定に使う
 let pendingLabelChanges = [];    // 直近の読込/登録以降に「追加」「削除」した内容（表示専用。コードごとに最新の内容で上書き）
-// 業績スコア（stock/scores.csvのfin_*列。業績モードの「適用」で保存）。ラベルを付ける判断材料として検索時・一覧に表示する（表示専用。2026-11-01追加）。
+// 業績スコア（stock/scores.csvのfin_*列。業績モードの「登録」で保存）。ラベルを付ける判断材料として検索時・一覧に表示する（表示専用。2026-11-01追加）。
 // code -> { score: number, ng: string, updatedAt: string, rank: number }。fin_scoreが空欄の行（DEFのみの行）は入れない。
 // rankは業績スコアの高い順の順位（scores.csvに業績スコアがある全銘柄の中での順位。同点は同順位）
 let labelFinScoreMap = new Map();
@@ -3770,7 +3781,7 @@ async function renderLabelCandidateTable() {
         const baseDate = [...dateCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
         const olderCount = baseDate ? all.filter(r => r.priceDate && r.priceDate < baseDate).length : 0;
         note.textContent = all.length === 0
-            ? '業績スコアがありません（「業績」モードで計算・適用すると表示されます）。'
+            ? '業績スコアがありません（「業績」モードで計算・登録すると表示されます）。'
             : `${filtered.length}件中 ${shown.length}件を表示${filtered.length > shown.length ? `（並べ替え・絞り込み後の上位${LABEL_CANDIDATE_MAX_ROWS}件）` : ''}。`
               + (baseDate ? `利回りは${baseDate}の終値で計算${olderCount ? `（${olderCount}件はそれより前の終値。「株価日付」列を参照）` : ''}。` : '')
               + (all.some(r => r.splitSuspect) ? '⚠は配当データの取得後に株価が急変した銘柄（株式分割等で利回りが高く出ている可能性。行を選ぶと詳細）。' : '');
@@ -3931,7 +3942,7 @@ function renderLabelReviewItems(code) {
     const table = document.getElementById('label-review-items');
     const calc = labelReviewCalc;
     if (!calc) {
-        penaltyEl.textContent = '業績データ（financials_recent.csv）にこの銘柄が無いため、9項目の採点はありません。';
+        penaltyEl.textContent = '業績データにこの銘柄が無いため、9項目の採点はありません。';
         table.replaceChildren();
         return;
     }
@@ -3940,7 +3951,7 @@ function renderLabelReviewItems(code) {
         + (calc.penalty > 0 ? ` − 減点${calc.penalty}（${calc.ng.filter(s => s !== '配当データなし').join('／')}）` : '（減点なし）')
         + ` ＝ 合計 ${calc.total?.toFixed(1) ?? '－'}点`
         + (saved && Number.isFinite(calc.total) && Math.abs(saved.score - calc.total) >= 0.05
-            ? `\n※保存済みの業績スコア（${saved.score.toFixed(1)}点）と違います。データが更新されているため、業績モードで計算・適用し直すと揃います` : '');
+            ? `\n※保存済みの業績スコア（${saved.score.toFixed(1)}点）と違います。データが更新されているため、業績モードで計算・登録し直すと揃います` : '');
 
     const thead = document.createElement('thead');
     const hRow = document.createElement('tr');
@@ -4142,10 +4153,10 @@ document.getElementById('label-review-save')?.addEventListener('click', async (e
                     labelsBaseline = new Map(labelsRows.map(r => [r.code, r]));
                     labelMessage = '・高配当ラベルを付けました';
                 } catch (error) {
-                    // 点検の記録は済んでいるので、ラベルだけ「ラベル編集」の変更予定に残して手動で登録できるようにする
+                    // 点検の記録は済んでいるので、ラベルだけ「ラベル編集」の仮登録に残して手動で登録できるようにする
                     console.error(error);
                     pendingLabelChanges.push({ code, highDiv: true, perk: labelRow['L_優待'] === '1', usEtf: labelRow['L_米国ETF'] === '1', deleted: false });
-                    labelMessage = `。ただしラベルの保存に失敗しました（${error.message}）。「ラベル編集」の変更予定に残したので、下の「登録」を押してください`;
+                    labelMessage = `。ただしラベルの保存に失敗しました（${error.message}）。「ラベル編集」の仮登録一覧に残したので、下の「登録」を押してください`;
                     renderAttributesPendingTable();
                 }
             }
@@ -4256,7 +4267,7 @@ async function renderAttributesTable() {
     table.replaceChildren(thead, tbody);
 }
 
-/** 「変更予定（未登録）」テーブルを描画する。pendingLabelChanges（表示専用）の内容をそのまま出す。 */
+/** 「仮登録一覧（未登録）」テーブルを描画する。pendingLabelChanges（表示専用）の内容をそのまま出す。 */
 async function renderAttributesPendingTable() {
     const table = document.getElementById('attributes-pending-table');
     if (!table) return;
@@ -4279,7 +4290,7 @@ async function renderAttributesPendingTable() {
         const td = document.createElement('td');
         td.colSpan = cols.length;
         td.className = 'empty-cell';
-        td.textContent = '「追加」「削除」を押すと、ここに追記されます';
+        td.textContent = '仮登録はありません';
         tr.appendChild(td);
         tbody.appendChild(tr);
     } else {
@@ -4364,10 +4375,10 @@ async function loadLabels() {
         labelsRows = text ? parseCsv(text) : [];
         labelsLoaded = true;
         labelsBaseline = new Map(labelsRows.map(r => [r.code, r]));
-        pendingLabelChanges = []; // 再読込により未登録の変更予定は破棄される（labelsRows自体を読み込み直すため）
+        pendingLabelChanges = []; // 再読込により未登録の仮登録は破棄される（labelsRows自体を読み込み直すため）
         statusEl.textContent = text
             ? `${labelsRows.length}件を読み込みました。`
-            : 'まだラベルが登録されていません（「登録」を押すとstock/labels.csvが新規作成されます）。';
+            : 'まだラベルが登録されていません（「登録」を押すと保存されます）。';
         // 検索欄に既にコードが入力済みなら、読み込んだ内容でチェック状態を再反映する
         document.getElementById('attributes-code')?.dispatchEvent(new Event('input'));
         renderAttributesTable();
@@ -4435,7 +4446,7 @@ document.getElementById('attributes-code')?.addEventListener('input', async () =
 
 // 「追加」：入力中のコード（カンマ区切りで複数可）すべてに、同じラベル状態をlabelsRowsへ反映する
 // （GitHubへはまだ反映されない）。いずれかのラベルがONであることが前提（両方OFFでの削除は「削除」ボタンを使う）。
-// 上部の「登録済み一覧」はここでは更新せず、代わりに右側の「変更予定（未登録）」に今回の内容を追記する
+// 上部の「登録済み一覧」はここでは更新せず、代わりに右側の「仮登録一覧（未登録）」に今回の内容を追記する
 // （同じコードを再度「追加」した場合は最新の内容で上書き）。
 document.getElementById('attributes-add-btn')?.addEventListener('click', () => {
     if (!labelsLoaded) { alert('先に「読込」を押してから編集してください（既存データを取りこぼして上書きするのを防ぐため）'); return; }
@@ -4446,7 +4457,7 @@ document.getElementById('attributes-add-btn')?.addEventListener('click', () => {
     const highDiv = document.getElementById('attributes-label-high-div').checked;
     const perk = document.getElementById('attributes-label-perk').checked;
     const usEtf = document.getElementById('attributes-label-us-etf').checked;
-    if (!highDiv && !perk && !usEtf) { alert('「追加」はいずれかのラベルをONにしてから押してください（削除する場合は「削除」ボタンを使ってください）'); return; }
+    if (!highDiv && !perk && !usEtf) { alert('「仮登録」は、ラベルを1つ以上選んでから押してください（削除する場合は「削除」ボタンを使ってください）'); return; }
 
     const now = formatJstTimestamp();
 
@@ -4474,7 +4485,7 @@ document.getElementById('attributes-add-btn')?.addEventListener('click', () => {
 
 // 「削除」：入力中のコード（カンマ区切りで複数可）をlabelsRowsから取り除く（GitHubへはまだ反映されない）。
 // GitHub上に既に存在するコード（labelsBaseline）は「削除予定」として右側に残し、「登録」を押すまで確定しない。
-// まだ登録されていない（今回「追加」しただけの）コードは、追加自体を取り消して変更予定一覧からも消す。
+// まだ登録されていない（今回「仮登録」しただけの）コードは、追加自体を取り消して仮登録一覧からも消す。
 document.getElementById('attributes-delete-btn')?.addEventListener('click', () => {
     if (!labelsLoaded) { alert('先に「読込」を押してから編集してください（既存データを取りこぼして上書きするのを防ぐため）'); return; }
 
@@ -4492,7 +4503,7 @@ document.getElementById('attributes-delete-btn')?.addEventListener('click', () =
             const pendingEntry = { code, highDiv: false, perk: false, usEtf: false, deleted: true };
             if (pendingIdx !== -1) pendingLabelChanges[pendingIdx] = pendingEntry; else pendingLabelChanges.push(pendingEntry);
         } else if (pendingIdx !== -1) {
-            pendingLabelChanges.splice(pendingIdx, 1); // 未登録の追加を取り消すだけなので、変更予定一覧からも消す
+            pendingLabelChanges.splice(pendingIdx, 1); // 未登録の追加を取り消すだけなので、仮登録一覧からも消す
         }
     });
 
@@ -4506,17 +4517,17 @@ document.getElementById('attributes-save-btn')?.addEventListener('click', async 
     const statusEl = document.getElementById('attributes-save-status');
     const token = getTokenValue();
     if (!token) { alert('トークンを入力してください'); return; }
-    if (!labelsLoaded) { alert('先に一覧の「読込」を押してから保存してください（既存データを取りこぼして上書きするのを防ぐため）'); return; }
+    if (!labelsLoaded) { alert('先に一覧の「読込」を押してから登録してください（既存データを取りこぼして上書きするのを防ぐため）'); return; }
 
     statusEl.textContent = '保存中...';
 
     try {
         const content = stringifyCsv(labelsRows, LABEL_HEADERS);
         await commitFile(token, OWNER, DATA_REPO, LABELS_PATH, DATA_REPO_BRANCH, content, 'chore: 銘柄属性ラベルを更新');
-        statusEl.textContent = `保存しました（${labelsRows.length}件）。`;
+        statusEl.textContent = `登録しました（${labelsRows.length}件）。`;
         document.getElementById('attributes-list-status').textContent = `${labelsRows.length}件を読み込みました。`;
         labelsBaseline = new Map(labelsRows.map(r => [r.code, r]));
-        pendingLabelChanges = []; // 登録済み一覧に反映されたので、変更予定（未登録）一覧はクリアする
+        pendingLabelChanges = []; // 登録済み一覧に反映されたので、仮登録（未登録）一覧はクリアする
         document.getElementById('attributes-edit-status').textContent = '';
         renderAttributesTable();
         renderAttributesPendingTable();
@@ -4648,7 +4659,7 @@ async function deleteMasterFundRow(code) {
     const statusEl = document.getElementById('master-fund-list-status');
     const token = getTokenValue();
     if (!token) { alert('トークンを入力してください'); return; }
-    if (!confirm(`コード「${code}」をmaster.csvから削除しますか？`)) return;
+    if (!confirm(`コード「${code}」を登録済み一覧から削除しますか？`)) return;
 
     statusEl.textContent = '削除中...';
     try {
@@ -4849,7 +4860,7 @@ function clearMasterFundForm() {
     document.getElementById('master-fund-industry').value = '';
 }
 
-// 「候補に追加」：フォームの内容を登録候補一覧（masterFundPendingRows）へcodeキーで追加・上書きする
+// 「仮登録」：フォームの内容を登録候補一覧（masterFundPendingRows）へcodeキーで追加・上書きする
 // （まだmaster.csvへはコミットしない）。
 document.getElementById('master-fund-add-btn')?.addEventListener('click', () => {
     const statusEl = document.getElementById('master-fund-add-status');
@@ -4864,7 +4875,7 @@ document.getElementById('master-fund-add-btn')?.addEventListener('click', () => 
     masterFundPendingRows.push({ code, name, asset_type: assetType, industry33_name: industry, status, _delete: false });
     renderMasterFundPendingTable();
     clearMasterFundForm();
-    statusEl.textContent = `候補に追加しました（コード: ${code} / 候補件数: ${masterFundPendingRows.length}件）。`;
+    statusEl.textContent = `仮登録しました（コード: ${code} / 仮登録: ${masterFundPendingRows.length}件）。「登録」を押すと保存されます。`;
     document.getElementById('master-fund-code').focus();
 });
 
@@ -4876,7 +4887,7 @@ document.getElementById('master-fund-register-btn')?.addEventListener('click', a
     const statusEl = document.getElementById('master-fund-status');
     const token = getTokenValue();
     if (!token) { alert('トークンを入力してください'); return; }
-    if (masterFundPendingRows.length === 0) { alert('登録候補がありません（フォームから「候補に追加」してください）'); return; }
+    if (masterFundPendingRows.length === 0) { alert('仮登録がありません（フォームに入力して「仮登録」を押してください）'); return; }
 
     statusEl.textContent = '登録中...';
     try {
@@ -4921,7 +4932,7 @@ document.getElementById('master-fund-register-btn')?.addEventListener('click', a
 // 2026-08-22：下落局面相関・ボラ比を別々に重み付けする方式から、両者を統合した下方β（downside beta）1本に
 // よるスコアリングへ変更（購入金額加重平均でポートフォリオ全体のディフェンシブ度を出す用途に対し、加重平均が
 // 数学的に厳密に合成できる指標はβだけであるため）。MDD比・重みパラメータは完全に廃止した。
-// 「計算」自体は試算のみで何もコミットしない。「適用」を押した時点で初めてスコアをstock/scores.csvへ保存する
+// 「計算」自体は試算のみで何もコミットしない。「登録」を押した時点で初めてスコアをstock/scores.csvへ保存する
 // （銘柄選定用のスコアとして積み上げる。対象コードだけ更新・追加するマージ方式で、対象外の既存スコアは残す）。
 // 旧手動ラベル（REFERENCE_LABELS）は、保存先を持たない比較表示専用の参考データ（scores.csvには含めない）。
 // 2026-08-22：ディフェンシブ／オフェンシブの二値判定・判定しきい値の概念を廃止し、スコアの連続値のみで評価する
@@ -4979,7 +4990,7 @@ async function runSimCalculation() {
             fetchFileIfExists(token, OWNER, MARKET_REPO, `${PRICES_DIR}/N225.csv`),
             getMasterNameMap(token).catch(() => new Map()),
         ]);
-        if (codes.length === 0) { statusEl.textContent = '対象銘柄が0件です（証券コードを指定するか、labels.csvに高配当銘柄を登録してください）。'; return; }
+        if (codes.length === 0) { statusEl.textContent = '対象銘柄が0件です（証券コードを入れるか、高配当ラベルを付けてください）。'; return; }
         if (!n225Text) {
             statusEl.textContent = '日経平均（N225）の株価データがまだ取得されていません。「データ」タブ→詳細設定「株価取得（銘柄コードを直接指定）」で証券コードに N225 と入力して取得してから、再度お試しください。';
             return;
@@ -5052,7 +5063,7 @@ document.getElementById('sim-apply-btn')?.addEventListener('click', async (event
 
         const content = stringifyCsv([...scoresMap.values()], SCORES_HEADERS);
         await commitFile(token, OWNER, MARKET_REPO, SCORES_PATH, DATA_REPO_BRANCH, content, 'chore: ディフェンシブ度スコアを更新');
-        statusEl.textContent = `保存しました（今回更新・追加：${targets.length}件 / 合計：${scoresMap.size}件）。`;
+        statusEl.textContent = `登録しました（今回更新・追加：${targets.length}件 / 合計：${scoresMap.size}件）。`;
     } catch (error) {
         console.error(error);
         statusEl.textContent = `保存に失敗しました: ${error.message}`;
@@ -5246,7 +5257,7 @@ function renderSimTable() {
 // ===== 業績：業績スコア（高配当ラベル判定用。2026-10-31追加） =====
 // 旧#Python/250811_株式投資自動化/Python/01_Code/03_スコア化R1.ipynbの主要8項目スコアをルールから見直して移植したもの
 // （計算ロジックはjs/modules/financialScore.js）。入力はstock/financials_recent.csv（notebooks/C07_業績情報取得.ipynbが
-// 出力するアプリ用の軽量版）とstock/dividends.csv。DEFと同じく「計算」は試算のみで、「適用」を押した時点で
+// 出力するアプリ用の軽量版）とstock/dividends.csv。DEFと同じく「計算」は試算のみで、「登録」を押した時点で
 // stock/scores.csvの業績スコア列（fin_score・fin_ng・fin_updated_at）へ保存する（fin_scoreは減点後の合計、fin_ngは減点理由）。ラベルは自動では付けない
 // （スコアを見て「ラベル」モードで人が付ける方針。上場廃止を自動判定しないのと同じ考え方）。
 // 配当利回りはここでは評価しない（実際に買うときに別途スクリーニングする方針のため）。
@@ -5442,7 +5453,7 @@ function renderFinTable() {
 document.getElementById('fin-filter-no-ng')?.addEventListener('change', renderFinTable);
 document.getElementById('fin-filter-unlabeled')?.addEventListener('change', renderFinTable);
 
-// 業績：計算結果をstock/scores.csvの業績スコア列へ保存する。DEFの「適用」と同じく押下のたびに最新のscores.csvを
+// 業績：計算結果をstock/scores.csvの業績スコア列へ保存する。DEFの「登録」と同じく押下のたびに最新のscores.csvを
 // 取得してからマージし、defensive_score・updated_at（DEFの列）は既存行の値をそのまま残す。
 // 絞り込み（減点なしのみ等）は表示だけの機能のため、保存対象は計算した全銘柄（合計を算出できたもの）とする。
 document.getElementById('fin-apply-btn')?.addEventListener('click', async (event) => {
@@ -5468,7 +5479,7 @@ document.getElementById('fin-apply-btn')?.addEventListener('click', async (event
         const content = stringifyCsv([...scoresMap.values()], SCORES_HEADERS);
         await commitFile(token, OWNER, MARKET_REPO, SCORES_PATH, DATA_REPO_BRANCH, content, 'chore: 業績スコアを更新');
         labelFinScoreMap = buildLabelFinScoreMap([...scoresMap.values()]); // ラベル画面の表示にも反映する
-        statusEl.textContent = `保存しました（今回更新・追加：${targets.length}件 / 合計：${scoresMap.size}件）。`;
+        statusEl.textContent = `登録しました（今回更新・追加：${targets.length}件 / 合計：${scoresMap.size}件）。`;
     } catch (error) {
         console.error(error);
         statusEl.textContent = `保存に失敗しました: ${error.message}`;

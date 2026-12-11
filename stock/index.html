@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=41">
+    <link rel="stylesheet" href="css/style.css?v=42">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -107,12 +107,12 @@
 
             <!-- 更新対象の切り替え（保有銘柄／売買履歴／配当履歴／株価／企業ID／配当／ラベル／銘柄情報／DEF） -->
             <div class="view-toggle">
-                <button type="button" id="dataupdate-mode-holdings"  class="view-btn view-btn--active" data-mode="holdings">**保有銘柄</button>
-                <button type="button" id="dataupdate-mode-gains"     class="view-btn" data-mode="gains">**売買履歴</button>
-                <button type="button" id="dataupdate-mode-dividend_history" class="view-btn" data-mode="dividend_history">**配当履歴</button>
-                <button type="button" id="dataupdate-mode-price"     class="view-btn" data-mode="price">**株価</button>
-                <button type="button" id="dataupdate-mode-irbank"    class="view-btn" data-mode="irbank">**企業ID</button>
-                <button type="button" id="dataupdate-mode-dividend"  class="view-btn" data-mode="dividend">**配当</button>
+                <button type="button" id="dataupdate-mode-holdings"  class="view-btn view-btn--active" data-mode="holdings">保有銘柄</button>
+                <button type="button" id="dataupdate-mode-gains"     class="view-btn" data-mode="gains">売買履歴</button>
+                <button type="button" id="dataupdate-mode-dividend_history" class="view-btn" data-mode="dividend_history">配当履歴</button>
+                <button type="button" id="dataupdate-mode-price"     class="view-btn" data-mode="price">株価</button>
+                <button type="button" id="dataupdate-mode-irbank"    class="view-btn" data-mode="irbank">企業ID</button>
+                <button type="button" id="dataupdate-mode-dividend"  class="view-btn" data-mode="dividend">1株配当</button>
                 <button type="button" id="dataupdate-mode-labels"    class="view-btn" data-mode="labels">ラベル</button>
                 <button type="button" id="dataupdate-mode-assetinfo" class="view-btn" data-mode="assetinfo">銘柄情報</button>
                 <button type="button" id="dataupdate-mode-def"       class="view-btn" data-mode="def">DEF</button>
@@ -162,7 +162,7 @@
                 <p class="update-form-title" id="holdings-form-title">新規登録</p>
                 <div class="update-form-row">
                     <label>所有者</label>
-                    <input type="text" id="holdings-owner" list="holdings-owner-list" value="Y">
+                    <input type="text" id="holdings-owner" list="holdings-owner-list">
                     <datalist id="holdings-owner-list"></datalist>
                 </div>
                 <div class="update-form-row">
@@ -190,7 +190,7 @@
                 </div>
                 <input type="hidden" id="holdings-edit-id">
                 <button type="button" id="holdings-new-btn" class="run-btn run-btn--secondary">新規</button>
-                <button type="button" id="holdings-apply-btn" class="run-btn">適用</button>
+                <button type="button" id="holdings-apply-btn" class="run-btn">更新</button>
                 <button type="button" id="holdings-delete-btn" class="run-btn run-btn--danger">削除</button>
             </div>
 
@@ -199,7 +199,11 @@
                  出力データ構造をもとに実装予定）で、現状はどの証券会社を選んでも「準備中」の案内を表示する -->
             <div id="holdings-csv-panel" class="update-form" style="display:none">
                 <p class="update-form-title">CSV入力</p>
-                <p class="placeholder-text">証券会社ごとの出力CSVから取り込みます。取り込むと、選択した所有者・証券会社の既存データのみが置き換わります。「バックアップ復元」を選んだ場合は、CSV出力でダウンロードしたファイルをそのまま読み込み、一覧全体をファイルの内容で置き換えます（所有者の指定は不要です）。</p>
+                <p class="placeholder-text">選んだ所有者・証券会社の分だけを置き換えます。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">「バックアップ復元」は、「CSV出力」で保存したファイルで一覧全体を置き換えます（所有者の指定は不要です）。</p>
+                </details>
                 <div class="update-form-row">
                     <label>証券会社</label>
                     <select id="holdings-csv-broker">
@@ -210,7 +214,7 @@
                 </div>
                 <div class="update-form-row" id="holdings-csv-owner-row">
                     <label>所有者</label>
-                    <input type="text" id="holdings-csv-owner" list="holdings-owner-list" placeholder="例: Y">
+                    <input type="text" id="holdings-csv-owner" list="holdings-owner-list" placeholder="例: T">
                 </div>
                 <div class="update-form-row">
                     <label>CSVファイル</label>
@@ -329,7 +333,11 @@
                  「登録」を押すまでGitHubへは反映されない -->
             <div id="gains-csv-panel" class="update-form" style="display:none">
                 <p class="update-form-title">CSV入力</p>
-                <p class="placeholder-text">証券会社の実現損益CSVから取り込みます（エンコーディングは自動判定）。取り込んだ内容はいったん下の仮登録一覧に追加されるだけで、「登録」を押すまでGitHubへは反映されません。「バックアップ復元」を選んだ場合は、CSV出力でダウンロードしたファイルをそのまま仮登録一覧に積み込めます（所有者の指定は不要です。登録時の重複チェックにより、既存の履歴と重複する分は自動的にスキップされます）。</p>
+                <p class="placeholder-text">証券会社の実現損益CSVを、下の仮登録一覧に読み込みます。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">「登録」を押すまで保存されません。「バックアップ復元」は、「CSV出力」で保存したファイルを読み込みます（所有者の指定は不要です）。登録済みと重なる分は自動で飛ばします。</p>
+                </details>
                 <div class="update-form-row">
                     <label>種類</label>
                     <select id="gains-csv-kind">
@@ -349,18 +357,22 @@
                     <label>CSVファイル</label>
                     <input type="file" id="gains-csv-file" accept=".csv,.html,.htm,text/csv,text/html">
                 </div>
-                <button type="button" id="gains-csv-import-btn" class="run-btn">取り込む</button>
+                <button type="button" id="gains-csv-import-btn" class="run-btn">読込</button>
                 <p id="gains-csv-status" class="update-status"></p>
             </div>
 
             <!-- 仮登録一覧：まだGitHubに保存していない追加分（手動入力・CSV取込の両方がここに積まれる） -->
             <div class="update-form">
-                <p class="update-form-title">仮登録一覧（未保存）</p>
+                <p class="update-form-title">仮登録一覧（未登録）</p>
                 <div class="table-wrapper table-wrapper--limited">
                     <table id="gains-pending-table" class="data-table"></table>
                 </div>
                 <button type="button" id="gains-save-btn" class="run-btn">登録</button>
-                <p id="gains-save-status" class="update-status">仮登録一覧の内容を、既存の売買履歴に追記する形で`stock/realized_gains.csv`に保存します（証券会社・資産種別・コード・日付・損益に加え、同じ内容の出現順まで見て重複を判定するため、同日同銘柄の複数取引は保持したまま、期間が重複する再取込みだけを正しくスキップします）。</p>
+                <p id="gains-save-status" class="update-status">「登録」を押すと、売買履歴に追記します。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">登録済みと重なる分は自動で飛ばすので、期間が重なるCSVを読み込んでも二重になりません。同じ日・同じ銘柄の複数の取引は、それぞれ残ります。</p>
+                </details>
             </div>
 
             <!-- 集計・グラフ：銘柄別の実現損益合計（「読込」済みの一覧全体が対象。仮登録分は含まない）。
@@ -525,7 +537,11 @@
                  「登録」を押すまでGitHubへは反映されない -->
             <div id="dividend-csv-panel" class="update-form" style="display:none">
                 <p class="update-form-title">CSV入力</p>
-                <p class="placeholder-text">証券会社の配当CSVから取り込みます（エンコーディングは自動判定）。取り込んだ内容はいったん下の仮登録一覧に追加されるだけで、「登録」を押すまでGitHubへは反映されません。「バックアップ復元」を選んだ場合は、CSV出力でダウンロードしたファイルをそのまま仮登録一覧に積み込めます（所有者の指定は不要です。登録時の重複チェックにより、既存の履歴と重複する分は自動的にスキップされます）。</p>
+                <p class="placeholder-text">証券会社の配当CSVを、下の仮登録一覧に読み込みます。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">「登録」を押すまで保存されません。「バックアップ復元」は、「CSV出力」で保存したファイルを読み込みます（所有者の指定は不要です）。登録済みと重なる分は自動で飛ばします。</p>
+                </details>
                 <div class="update-form-row">
                     <label>証券会社</label>
                     <select id="dividend-csv-broker">
@@ -537,24 +553,28 @@
                 </div>
                 <div class="update-form-row" id="dividend-csv-owner-row">
                     <label>所有者</label>
-                    <input type="text" id="dividend-csv-owner" list="holdings-owner-list" placeholder="例: Y">
+                    <input type="text" id="dividend-csv-owner" list="holdings-owner-list" placeholder="例: T">
                 </div>
                 <div class="update-form-row">
                     <label>CSVファイル</label>
                     <input type="file" id="dividend-csv-file" accept=".csv,.html,.htm,text/csv,text/html">
                 </div>
-                <button type="button" id="dividend-csv-import-btn" class="run-btn">取り込む</button>
+                <button type="button" id="dividend-csv-import-btn" class="run-btn">読込</button>
                 <p id="dividend-csv-status" class="update-status"></p>
             </div>
 
             <!-- 仮登録一覧：まだGitHubに保存していない追加分（手動入力・CSV取込の両方がここに積まれる） -->
             <div class="update-form">
-                <p class="update-form-title">仮登録一覧（未保存）</p>
+                <p class="update-form-title">仮登録一覧（未登録）</p>
                 <div class="table-wrapper table-wrapper--limited">
                     <table id="dividend-pending-table" class="data-table"></table>
                 </div>
                 <button type="button" id="dividend-save-btn" class="run-btn">登録</button>
-                <p id="dividend-save-status" class="update-status">仮登録一覧の内容を、既存の配当履歴に追記する形で`stock/dividend_history.csv`に保存します（証券会社・資産種別・コード・日付・受取金額に加え、同じ内容の出現順まで見て重複を判定するため、同日同銘柄の複数回受取は保持したまま、期間が重複する再取込みだけを正しくスキップします）。</p>
+                <p id="dividend-save-status" class="update-status">「登録」を押すと、配当履歴に追記します。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">登録済みと重なる分は自動で飛ばすので、期間が重なるCSVを読み込んでも二重になりません。同じ日・同じ銘柄の複数の受取は、それぞれ残ります。</p>
+                </details>
             </div>
 
             <!-- 受取金額の推移：「読込」済みの一覧全体が対象（仮登録分は含まない）。年別／月別を切り替えて
@@ -592,7 +612,7 @@
                         <progress id="price-update-all-bar" max="100" value="0"></progress>
                         <span id="price-update-all-percent" class="progress-percent"></span>
                     </div>
-                    <p id="price-update-holdings-status" class="update-status">主要銘柄更新：全ユーザーの保有銘柄（stock/holdings.csv・stock/users/*/holdings.csv）と高配当ラベル銘柄（stock/labels.csv）の和集合の株価を最新まで差分取得します。</p>
+                    <p id="price-update-holdings-status" class="update-status">主要銘柄更新：全ユーザーの保有銘柄と、高配当ラベルを付けた銘柄の株価を最新にします。</p>
                     <p id="price-update-all-status" class="update-status"></p>
                 </div>
 
@@ -681,7 +701,7 @@
                  企業ID同様、IRBANKアクセスのためローカル（Jupyter）実行専用 -->
             <div id="dataupdate-dividend-panel" style="display:none">
                 <div class="update-form status-panel">
-                    <p class="update-form-title">現在の状態（配当情報）</p>
+                    <p class="update-form-title">現在の状態（1株配当）</p>
                     <div class="status-actions">
                         <button type="button" id="dividend-status-check-btn" class="run-btn">チェック</button>
                     </div>
@@ -689,7 +709,7 @@
                 </div>
 
                 <div class="update-form">
-                    <p class="update-form-title">配当情報の取得（ローカル実行）</p>
+                    <p class="update-form-title">1株配当の取得（ローカル実行）</p>
                     <p class="placeholder-text">
                         企業IDと同じ理由（IRBANKがGitHub ActionsのIPアドレスをブロックしているため）で、この機能はアプリ画面から実行できません。
                         自分のPC上で <code>notebooks/C04_配当情報取得.ipynb</code> をJupyterで開いて実行してください（詳細はCLAUDE.mdを参照）。
@@ -699,7 +719,7 @@
 
                 <!-- 銘柄別の配当履歴確認：証券コードを指定すると、その銘柄の年別配当（予想／実績）を一覧表示する -->
                 <div class="update-form">
-                    <p class="update-form-title">銘柄別の配当履歴</p>
+                    <p class="update-form-title">銘柄別の1株配当</p>
                     <div class="update-form-row">
                         <label>証券コード</label>
                         <input type="text" id="dividend-lookup-code" placeholder="例: 7203">
@@ -714,7 +734,7 @@
                      past/(chk済)_C06_1_(R4)銘柄情報の手動追記.ipynbのupdate_haitou_manualを移植。
                      自動取得と違い、入力値を常に優先して上書きする（確定値を予想で退行させない制約は適用しない） -->
                 <div class="update-form">
-                    <p class="update-form-title">配当情報の手動追記</p>
+                    <p class="update-form-title">1株配当の手動登録</p>
                     <p class="placeholder-text">IRBANKの対象外（投資信託・海外ETF等）や取得漏れの銘柄について、配当額を手動で登録・修正します。入力した内容が既存の値（自動取得分を含む）を常に上書きします。</p>
                     <div class="update-form-row">
                         <label>証券コード</label>
@@ -745,7 +765,11 @@
                  「追加」「削除」を押すまではメモリ上のlabelsRowsを書き換えるのみで、「登録」を押した時点で
                  一覧全体をstock/labels.csvへコミットする（保有銘柄と同じ操作感） -->
             <div id="dataupdate-labels-panel" style="display:none">
-            <p class="placeholder-text">高配当は「候補一覧」の行をクリックして開く「点検」で、確認・判断メモを残して付けます。優待・米国ETFなどは「ラベル編集」で証券コードを検索し、高配当・優待・米国ETFのラベルをON/OFFして「追加」（いずれかONの場合）または「削除」（すべてOFFの場合）で仮登録し、「登録」でまとめてGitHubへ反映します（NG認定等は今後追加予定）。証券コードはカンマ区切りで複数指定すると、同じ操作を一括で行えます。</p>
+            <p class="placeholder-text">高配当は「候補一覧」の行から「点検」で、優待・米国ETFは「ラベル編集」で付けます。</p>
+            <details class="advanced-settings">
+                <summary>説明</summary>
+                <p class="placeholder-text">「ラベル編集」では、証券コードを入れてラベルを選び、「仮登録」を押します。ラベルをすべて外すときは「削除」です。最後に「登録」でまとめて保存します。証券コードはカンマ区切りで複数入れられます。</p>
+            </details>
 
             <!-- 登録済み一覧：デフォルト閉のExpander。開くとstock/labels.csvの登録済み銘柄を一覧表示し、
                  フィルタ（高配当・優待のチェックON時のみ絞り込み）で絞り込める。行クリックで下の編集フォームへ読み込む -->
@@ -850,10 +874,10 @@
                 </details>
             </div>
 
-            <!-- ラベル編集：「追加」「削除」はどちらもlabelsRows（登録対象）を更新しつつ、その内容を右側の
-                 「変更予定（未登録）」に追記表示するのみで、「登録済み一覧」（stock/labels.csvの表示）には反映しない。
-                 「登録」でコミットが成功した時点で初めて登録済み一覧に反映し、変更予定一覧はクリアする。
-                 一覧（登録済み・変更予定どちらも）の行クリックでこのフォームへ読み込める -->
+            <!-- ラベル編集：「仮登録」「削除」はどちらもlabelsRows（登録対象）を更新しつつ、その内容を右側の
+                 「仮登録一覧（未登録）」に追記表示するのみで、「登録済み一覧」（stock/labels.csvの表示）には反映しない。
+                 「登録」でコミットが成功した時点で初めて登録済み一覧に反映し、仮登録一覧はクリアする。
+                 一覧（登録済み・仮登録どちらも）の行クリックでこのフォームへ読み込める -->
             <div class="update-form">
                 <p class="update-form-title">ラベル編集</p>
                 <div class="form-columns">
@@ -876,12 +900,12 @@
                             <label>米国ETF</label>
                             <input type="checkbox" id="attributes-label-us-etf">
                         </div>
-                        <button type="button" id="attributes-add-btn" class="run-btn">追加</button>
+                        <button type="button" id="attributes-add-btn" class="run-btn">仮登録</button>
                         <button type="button" id="attributes-delete-btn" class="run-btn run-btn--danger">削除</button>
                         <p id="attributes-edit-status" class="update-status"></p>
                     </div>
                     <div class="form-column">
-                        <p class="update-form-title">変更予定（未登録）</p>
+                        <p class="update-form-title">仮登録一覧（未登録）</p>
                         <div class="table-wrapper table-wrapper--limited">
                             <table id="attributes-pending-table" class="data-table"></table>
                         </div>
@@ -902,22 +926,22 @@
                  唯一の正の基準にする（JPX上場銘柄はJPX一覧由来の値、それ以外はsource=manual_fundとして手動登録した
                  値を同じ列にそのまま持つ）。asset_info.csvは元々0件登録（移行対象なし）だったため単純廃止でよい -->
             <div id="dataupdate-assetinfo-panel" style="display:none">
-                <p class="placeholder-text">master.csvに無い資産（投資信託・海外ETF等）のコード・名称・業種を、master.csvへ直接手動登録します。コード欄には、コード自体が銘柄名を兼ねる場合（投信等）はその名称をそのまま入力してください。</p>
+                <p class="placeholder-text">銘柄一覧に無い資産（投資信託・海外ETFなど）の名称・業種を登録します。投資信託は、コード欄にもファンド名を入れてください。</p>
 
                 <!-- データ品質チェック：保有銘柄のうちmaster.csvに名称が無いものを一覧表示する -->
                 <div class="update-form">
-                    <p class="update-form-title">名称未登録の保有銘柄チェック</p>
+                    <p class="update-form-title">名称未登録チェック（保有銘柄）</p>
                     <button type="button" id="master-fund-check-holdings-btn" class="run-btn run-btn--secondary">チェック</button>
                     <ul id="master-fund-check-holdings-list" class="status-distribution"></ul>
-                    <p id="master-fund-check-holdings-status" class="update-status">「チェック」を押すと、保有銘柄一覧（stock/holdings.csv）とmaster.csvを突き合わせます。一覧の項目をクリックすると下の登録フォームにコードが入力されます。</p>
+                    <p id="master-fund-check-holdings-status" class="update-status">名称が未登録の保有銘柄を探します。見つかった項目を押すと、下の登録フォームにコードが入ります。</p>
                 </div>
 
                 <!-- データ品質チェック：売買履歴（stock/realized_gains.csv）のうちmaster.csvに名称が無いコードを一覧表示する -->
                 <div class="update-form">
-                    <p class="update-form-title">名称未登録チェック（売買履歴基準）</p>
+                    <p class="update-form-title">名称未登録チェック（売買履歴）</p>
                     <button type="button" id="master-fund-check-btn" class="run-btn run-btn--secondary">チェック</button>
                     <ul id="master-fund-check-list" class="status-distribution"></ul>
-                    <p id="master-fund-check-status" class="update-status">「チェック」を押すと、売買履歴一覧（stock/realized_gains.csv）のコード列とmaster.csvを突き合わせます。一覧の項目をクリックすると下の登録フォームにコードが入力されます。</p>
+                    <p id="master-fund-check-status" class="update-status">名称が未登録の売買履歴の銘柄を探します。見つかった項目を押すと、下の登録フォームにコードが入ります。</p>
                 </div>
 
                 <!-- 候補への追加：投信等、master.csvに載らない資産のコード（ファンド名をそのまま使う想定）・名称・業種を
@@ -926,7 +950,7 @@
                      build_stock_master.pyの積み上げマージはsource=tse_data_j以外の行を消さないため、次回のJPX一覧
                      取り込みでも消えない -->
                 <div class="update-form">
-                    <p class="update-form-title">銘柄の手動登録（候補に追加）</p>
+                    <p class="update-form-title">銘柄の手動登録</p>
                     <div class="update-form-row">
                         <label>コード</label>
                         <input type="text" id="master-fund-code" placeholder="例: ○○ファンド（投信はファンド名をそのまま）">
@@ -953,11 +977,11 @@
                     <div class="update-form-row">
                         <label>ステータス</label>
                         <select id="master-fund-status-select">
-                            <option value="listed" selected>listed（上場中）</option>
-                            <option value="delisted">delisted（上場廃止等）</option>
+                            <option value="listed" selected>上場中</option>
+                            <option value="delisted">上場廃止など</option>
                         </select>
                     </div>
-                    <button type="button" id="master-fund-add-btn" class="run-btn run-btn--secondary">候補に追加</button>
+                    <button type="button" id="master-fund-add-btn" class="run-btn run-btn--secondary">仮登録</button>
                     <p id="master-fund-add-status" class="update-status"></p>
                 </div>
 
@@ -965,17 +989,17 @@
                      読み込んで編集し直せる（再度「候補に追加」で上書き）。「削除」チェックを付けた行は、まとめて登録した
                      際にmaster.csvから削除される（追加ではなく削除として扱う）。 -->
                 <div class="update-form">
-                    <p class="update-form-title">登録候補一覧（未コミット）</p>
+                    <p class="update-form-title">仮登録一覧（未登録）</p>
                     <div class="table-wrapper table-wrapper--limited">
                         <table id="master-fund-pending-table" class="data-table"></table>
                     </div>
                     <button type="button" id="master-fund-register-btn" class="run-btn">登録</button>
-                    <p id="master-fund-status" class="update-status">候補が0件の場合は登録できません。</p>
+                    <p id="master-fund-status" class="update-status">仮登録が0件のときは登録できません。</p>
                 </div>
 
                 <!-- 登録済み一覧：master.csvのうちsource=manual_fundの行のみ。デフォルト閉のExpander -->
                 <details class="advanced-settings">
-                    <summary>登録済み一覧（master.csvの手動登録分）</summary>
+                    <summary>登録済み一覧（手動登録分）</summary>
                     <div class="update-form">
                         <button type="button" id="master-fund-reload-btn" class="run-btn run-btn--secondary">読込</button>
                         <div class="table-wrapper table-wrapper--limited">
@@ -997,13 +1021,17 @@
                  無視することになり加重平均に使うと実態より悲観的な値になる）で完全に廃止した。
                  2026-08-24：旧「SIM」タブから「データ更新」タブのDEFモードへ移動した -->
             <div id="dataupdate-def-panel" style="display:none">
-                <p class="placeholder-text">株価の値動きを日経平均（N225）と比較し、下方β（下落局面に絞った相関×ボラ比）からディフェンシブ度スコア（0〜100、高いほど景気非連動）を試算します。パラメータを調整して「計算」を押すと、対象銘柄のスコア分布と、旧実装で手動ラベル付けしていた銘柄との比較を確認できます。「計算」だけでは何も保存されず、下部の「適用」を押した時点で初めて`stock/scores.csv`に保存されます。</p>
+                <p class="placeholder-text">株価の値動きから、ディフェンシブ度スコア（0〜100。高いほど景気に左右されにくい）を計算します。「登録」を押すまで保存されません。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">日経平均が下がった局面での連動のしかた（下方β＝相関×ボラ比）を使います。「計算」を押すと、スコアの分布と、以前に手で付けたラベルとの比較が見られます。</p>
+                </details>
 
                 <div class="update-form">
                     <p class="update-form-title">対象銘柄・期間</p>
                     <div class="update-form-row">
                         <label>証券コード</label>
-                        <input type="text" id="sim-codes" placeholder="空欄なら labels.csv の高配当銘柄(L_高配当=1)が対象。例: 7203, 9984">
+                        <input type="text" id="sim-codes" placeholder="空欄なら高配当ラベルの銘柄。例: 7203, 9984">
                     </div>
                     <div class="update-form-row">
                         <label>期間（年）</label>
@@ -1084,8 +1112,8 @@
                     <div class="table-wrapper table-wrapper--limited">
                         <table id="sim-table" class="data-table"></table>
                     </div>
-                    <button type="button" id="sim-apply-btn" class="run-btn">適用</button>
-                    <p id="sim-apply-status" class="update-status">スコアを算出できた銘柄（データ不足・エラーを除く）を、対象コードだけ更新・追加する形で`stock/scores.csv`に保存します（対象外の既存スコアは残ります）。</p>
+                    <button type="button" id="sim-apply-btn" class="run-btn">登録</button>
+                    <p id="sim-apply-status" class="update-status">「登録」を押すと、計算できた銘柄のスコアを保存します（ほかの銘柄のスコアは残ります）。</p>
                 </div>
             </div>
 
@@ -1094,7 +1122,7 @@
                  stock/financials_recent.csvとstock/dividends.csv。DEFモードと同じ「計算→分布・一覧で確認→適用でscores.csvへ保存」の流れ。
                  ラベル自体は自動で付けず、ここで見たスコアを参考に「ラベル」モードで人が付ける -->
             <div id="dataupdate-fin-panel" style="display:none">
-                <p class="placeholder-text">IRBANKから取得した業績（売上高・EPS・利益率・自己資本比率・営業CF・現金等・配当・配当性向・異常時耐性の9項目）から、高配当ラベルを付けるかの判断材料になる業績スコア（0〜100）を計算します。「計算」だけでは何も保存されず、下部の「適用」を押した時点で`stock/scores.csv`に保存されます。</p>
+                <p class="placeholder-text">IRBANKから取得した業績（売上高・EPS・利益率・自己資本比率・営業CF・現金等・配当・配当性向・異常時耐性の9項目）から、高配当ラベルを付ける目安になる業績スコア（0〜100）を計算します。「登録」を押すまで保存されません。</p>
                 <details class="advanced-settings">
                     <summary>採点ルール</summary>
                     <div class="update-form">
@@ -1137,8 +1165,8 @@
                     <div class="table-wrapper table-wrapper--limited">
                         <table id="fin-table" class="data-table"></table>
                     </div>
-                    <button type="button" id="fin-apply-btn" class="run-btn">適用</button>
-                    <p id="fin-apply-status" class="update-status">計算した全銘柄（絞り込みに関係なく）の合計スコア（減点後）と減点理由を、`stock/scores.csv`の業績スコア列（fin_score／fin_ng）に保存します。ディフェンシブ度スコアの列はそのまま残ります。</p>
+                    <button type="button" id="fin-apply-btn" class="run-btn">登録</button>
+                    <p id="fin-apply-status" class="update-status">「登録」を押すと、計算した全銘柄（絞り込みに関係なく）のスコアと減点理由を保存します。</p>
                 </div>
             </div>
         </div>
@@ -1370,11 +1398,11 @@
             <div class="update-form">
                 <button type="button" id="info-reload-btn" class="run-btn run-btn--secondary">再読込</button>
             </div>
-            <div id="info-content" class="markdown-body">IDを入力し、このタブを開くとREADME.mdの内容を表示します。</div>
+            <div id="info-content" class="markdown-body">トークンを入力し、このタブを開くとアプリの説明を表示します。</div>
         </div>
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=41"></script>
+<script type="module" src="js/app.js?v=42"></script>
 </body>
 </html>
