@@ -14,6 +14,7 @@
 | `[OF-PORTAL]` | 作業のポータル：社長と秘書の席・掲示板（天気・チャレンジ・お金の実績）・書類ケース・未決ボックス・本棚・片付けの確認待ち（portal.json・status.json） | `README.md`の「作業のポータル」 | `js/app.js`・`tools/office_status.py`の`build_portal`・`build_cleanup` |
 | `[OF-NOTICE]` | 掲示板の今日の通知（定期の要実施・gitの点検・曜日の定例・d02・情報収集・ニュース）とチャレンジの設定数 | `README.md`の「今日の通知」 | `tools/office_status.py`の`build_notice`・`notice_news`・`challenge_count`・`js/app.js`の`renderNotice` |
 | `[OF-TASKWATCH]` | 定期処理の見張り（未登録・無効・古い・失敗を今日の通知に出す。対象の表） | `README.md`の「定期処理の見張り」 | `tools/task_watch.py`（確かめは`tools/test_task_watch.py`）・`tools/office_status.py`の`notice_tasks`・`js/app.js`の`staleText` |
+| `[OF-STALL]` | 上限で止まったままの会話を今日の通知に出す（5時間枠は戻った時刻を過ぎてから・週の枠はすぐ） | `README.md`の「止まった会話の見張り」 | `tools/stall_watch.py`（確かめは`tools/test_stall_watch.py`）・`tools/office_status.py`の`notice_stalls` |
 | `[OF-APPS]` | オフィスの物から各アプリを開く（物との対応・案内板） | `README.md`の「アプリを開く物」 | `js/app.js`の`APP_PLACE`・`appProp` |
 | `[OF-ASK]` | 書類ケースのやりたいことから秘書へ依頼（依頼.json） | `README.md`の「秘書への依頼」 | `js/app.js`の`sendAsk`・`renderOpenSecretary`・`tools/office_status.py`の`build_secretary`・`js/modules/github.js`の`putFile` |
 | `[OF-TEXT]` | テキスト表示（上部のトグル、既定ON。絵の代わりに箇条書き） | `README.md`の「テキスト表示」 | `js/app.js`の`renderText`・`textSec`ほか`text`で始まる関数・`js/modules/storage.js`の`loadTextMode` |

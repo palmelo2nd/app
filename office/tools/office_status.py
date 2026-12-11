@@ -18,6 +18,7 @@
 2026-12-03 追加（brain #-292）：今日の通知（[OF-NOTICE]。定期の要実施・2時のgitの点検・曜日の定例・d02の入力待ち・月曜の情報収集）と、
   チャレンジの設定数（d03の目標一覧の項目数）も載せる
 2026-12-11 追加（brain #-461）：今日の通知に、定期処理の見張り（[OF-TASKWATCH]、task_watch.py）を足す
+2026-12-12 追加（brain #-463）：今日の通知に、上限で止まったままの会話（[OF-STALL]、stall_watch.py）を足す
 使い方：python -I office_status.py [--watch | --dry-run]
   （--watch は常駐して見張る。なしは1回だけ。--dry-run はまとめを表示するだけで書かない）
 """
@@ -581,9 +582,24 @@ def notice_tasks():
     return [{"種類": "定期処理", "本文": x} for x in _task_watcher.notices()]
 
 
+_stall_watcher = None
+
+
+def notice_stalls():
+    """[OF-STALL] 使用量の上限で止まったままの会話（brain #-463）。判定は stall_watch.py。"""
+    global _stall_watcher
+    if _stall_watcher is None:
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import stall_watch
+        _stall_watcher = stall_watch.Watcher(log=log)
+    return [{"種類": "会話", "本文": x} for x in _stall_watcher.notices()]
+
+
 def build_notice():
     out = []
-    for f in (notice_tasks, notice_routine, notice_periodic, notice_git, notice_d02, notice_info, notice_news):
+    for f in (notice_tasks, notice_stalls, notice_routine, notice_periodic, notice_git, notice_d02, notice_info, notice_news):
         try:
             out += f()
         except Exception as e:
