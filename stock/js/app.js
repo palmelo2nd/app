@@ -7,30 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=44';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=45';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=44';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=44';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=44';
+} from './modules/github.js?v=45';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=45';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=45';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=44';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=44';
-import { buildAttentionItems } from './modules/dashboardAttention.js?v=44';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=44';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=44';
+} from './modules/brokerCsv.js?v=45';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=45';
+import { buildAttentionItems } from './modules/dashboardAttention.js?v=45';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=45';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=45';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=44';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=44';
+} from './modules/portfolioScore.js?v=45';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=45';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=44';
+} from './modules/scoreConditions.js?v=45';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -234,7 +234,27 @@ STOCK_VIEWS.forEach(v => {
 // ===== データ更新：表示対象の切り替え（保有銘柄／売買履歴／株価／企業ID／配当／ラベル／銘柄情報／DEF／業績） =====
 const DATAUPDATE_MODES = ['holdings', 'gains', 'dividend_history', 'price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin'];
 
+// よく使う3つ以外は「その他」にまとめる（2026-12-11、brain #-459。よく使う3つはapp_dataの更新回数で選んだ）
+const DATAUPDATE_OTHER_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin'];
+
+/** 「その他」の中身を開け閉めする。 */
+function toggleDataupdateOthers(open) {
+    document.getElementById('dataupdate-others').style.display = open ? '' : 'none';
+    document.getElementById('dataupdate-others-btn').setAttribute('aria-expanded', String(open));
+}
+
+document.getElementById('dataupdate-others-btn')?.addEventListener('click', event => {
+    toggleDataupdateOthers(event.currentTarget.getAttribute('aria-expanded') !== 'true');
+});
+
 function renderDataupdateMode(mode) {
+    // 選んだら「その他」は閉じ、選んでいるものの名前をボタンに出す
+    const otherLabel = DATAUPDATE_OTHER_MODES.includes(mode) ? document.getElementById(`dataupdate-mode-${mode}`).textContent : '';
+    const othersBtn = document.getElementById('dataupdate-others-btn');
+    othersBtn.textContent = otherLabel ? `その他：${otherLabel}` : 'その他';
+    othersBtn.classList.toggle('view-btn--active', Boolean(otherLabel));
+    toggleDataupdateOthers(false);
+
     DATAUPDATE_MODES.forEach(m => {
         document.getElementById(`dataupdate-mode-${m}`)?.classList.toggle('view-btn--active', m === mode);
         const panel = document.getElementById(`dataupdate-${m}-panel`);
@@ -283,7 +303,7 @@ document.getElementById('tab-dashboard')?.addEventListener('click', () => {
 // 2026-12-09（brain #-72）、TOPのまとめてアップロードを一般ユーザーにも出すため、TOPタブを全員に表示し、
 // TOP内の資産サマリーだけを管理者に限った。
 const ADMIN_ONLY_TABS = ['info'];
-const ADMIN_ONLY_DATAUPDATE_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin'];
+const ADMIN_ONLY_DATAUPDATE_MODES = DATAUPDATE_OTHER_MODES;
 
 // 所有者を入力する欄。既定値は全部同じ（管理者は「T」、それ以外は空欄）
 const OWNER_INPUT_IDS = ['upload-owner', 'holdings-owner', 'holdings-csv-owner', 'gains-owner', 'gains-csv-owner', 'dividend-owner', 'dividend-csv-owner'];
@@ -305,6 +325,8 @@ function applyRoleUI() {
         const btn = document.getElementById(`dataupdate-mode-${m}`);
         if (btn) btn.style.display = admin ? '' : 'none';
     });
+    const othersBtn = document.getElementById('dataupdate-others-btn');
+    if (othersBtn) othersBtn.style.display = admin ? '' : 'none'; // 「その他」の中身はすべて管理者だけのもの
     const summaryBlock = document.getElementById('dashboard-summary-block');
     if (summaryBlock) summaryBlock.style.display = admin ? '' : 'none';
     // 所有者の入力欄の既定値（2026-12-09 TOP、2026-12-11 全入力欄。ご本人指定）。手で入れた値は変えない
@@ -3056,23 +3078,77 @@ document.getElementById('upload-save-btn')?.addEventListener('click', async () =
     if (!isAdminMode() && !getPwValue()) { alert('PWを入力してください'); return; }
 
     const jobs = [];
-    if (holdingsDirty && holdingsLoaded) jobs.push({ label: '保有銘柄', run: () => saveHoldingsToGitHub(token) });
-    if (gainsPendingRows.length > 0)     jobs.push({ label: '売買履歴', run: () => saveGainsPendingToGitHub(token) });
+    if (holdingsDirty && holdingsLoaded) jobs.push({ label: '保有銘柄', affectsScore: true, run: () => saveHoldingsToGitHub(token) });
+    if (gainsPendingRows.length > 0)     jobs.push({ label: '売買履歴', affectsScore: true, run: () => saveGainsPendingToGitHub(token) });
     if (dividendPendingRows.length > 0)  jobs.push({ label: '配当履歴', run: () => saveDividendPendingToGitHub(token) });
     if (jobs.length === 0) { alert('登録するものがありません（先にファイルを選んで「読込」を押してください）'); return; }
 
+    const buttons = ['upload-read-btn', 'upload-save-btn'].map(id => document.getElementById(id));
+    const scoreStatusEl = document.getElementById('upload-score-status');
+    document.getElementById('upload-score-open-btn').style.display = 'none';
+    scoreStatusEl.textContent = '';
+    buttons.forEach(btn => { btn.disabled = true; }); // 計算まで続けて進む間の二重押しを防ぐ
     statusEl.textContent = '保存中...';
-    const messages = [];
-    for (const job of jobs) {
-        try {
-            messages.push(`${job.label}：${await job.run()}`);
-        } catch (error) {
-            console.error(error);
-            messages.push(`${job.label}：保存に失敗しました（${error.message}）`);
+    try {
+        const messages = [];
+        let failed = false;
+        for (const job of jobs) {
+            try {
+                messages.push(`${job.label}：${await job.run()}`);
+            } catch (error) {
+                console.error(error);
+                failed = true;
+                messages.push(`${job.label}：保存に失敗しました（${error.message}）`);
+            }
         }
+        statusEl.textContent = messages.join(' ／ ');
+        if (jobs.some(j => j.label === '保有銘柄') && isAdminMode()) loadDashboardSummary();
+
+        if (!jobs.some(j => j.affectsScore)) return; // 配当履歴はスコアの計算に使わないため、計算し直さない
+        if (failed) {
+            scoreStatusEl.textContent = 'スコア：登録に失敗したものがあるため、計算していません。';
+            return;
+        }
+        await runScoreAfterUpload(token);
+    } finally {
+        buttons.forEach(btn => { btn.disabled = false; });
     }
-    statusEl.textContent = messages.join(' ／ ');
-    if (jobs.some(j => j.label === '保有銘柄') && isAdminMode()) loadDashboardSummary();
+});
+
+/** まとめてアップロードの「登録」のあとに、スコアの計算と記録まで続けて行う（2026-12-11、brain #-459）。
+ * スコアタブを開いて「銘柄提案」を押すのと同じ処理を呼ぶだけで、書き込むのもスコア履歴と計算条件の使用回数だけ
+ * （登録済みの保有銘柄・売買履歴・配当履歴には触らない）。結果はスコアタブに描かれる。 */
+async function runScoreAfterUpload(token) {
+    const statusEl = document.getElementById('upload-score-status');
+    if (scoreActionsBusy) { statusEl.textContent = 'スコア：ほかの計算の途中のため、計算していません。スコアタブの「銘柄提案」で計算できます。'; return; }
+
+    statusEl.textContent = 'スコア：計算中...（登録は済んでいます）';
+    try {
+        await prepareScoreForm(token);
+        if (currentConditionId === null) {
+            statusEl.textContent = 'スコア：保存した計算条件がないため、計算していません。スコアタブの「設定」で計算条件を保存すると、次から続けて計算します。';
+            return;
+        }
+        const { score, problem } = await runSuggestion(token, {
+            wrap: document.getElementById('upload-score-progress'),
+            bar: document.getElementById('upload-score-progress-bar'),
+            percent: document.getElementById('upload-score-progress-percent'),
+        });
+        if (!score) { statusEl.textContent = `スコア：記録していません（登録は済んでいます）。${problem}`; return; }
+        const conditionName = scoreConditionRows.find(r => r.id === currentConditionId)?.name || '';
+        statusEl.textContent = `スコア：${score.scoreTotal.toFixed(1)} / ${score.scoreMax}、目標配当の達成率 ${score.achievementPct.toFixed(1)}%`
+            + `（計算条件「${conditionName}」で記録しました）。${problem ? `そのあとの銘柄提案は最後まで進みませんでした：${problem}` : ''}`;
+        document.getElementById('upload-score-open-btn').style.display = '';
+    } catch (error) {
+        console.error(error);
+        statusEl.textContent = `スコア：計算に失敗しました（登録は済んでいます）: ${error.message}`;
+    }
+}
+
+document.getElementById('upload-score-open-btn')?.addEventListener('click', () => {
+    renderScoreMode('suggest');
+    document.getElementById('tab-score').click();
+    window.scrollTo(0, 0);
 });
 
 // ===== データ更新：IRBANK企業ID取得（stock/irbank.csv。内国株式のEID・URL・社名） =====
@@ -5380,8 +5456,11 @@ const SCORE_MODES = ['suggest', 'sim'];
 function renderScoreMode(mode) {
     SCORE_MODES.forEach(m => {
         document.getElementById(`score-mode-${m}`)?.classList.toggle('view-btn--active', m === mode);
-        const panel = document.getElementById(`score-mode-${m}-panel`);
-        if (panel) panel.style.display = m === mode ? '' : 'none';
+        // run＝ボタン、panel＝結果。間に両モード共通の設定欄がある
+        ['run', 'panel'].forEach(part => {
+            const el = document.getElementById(`score-mode-${m}-${part}`);
+            if (el) el.style.display = m === mode ? '' : 'none';
+        });
     });
 }
 
@@ -5406,8 +5485,24 @@ document.getElementById('tab-score')?.addEventListener('click', async () => {
     const token = getTokenValue();
     if (!token) return;
     if (!isAdminMode() && !getPwValue()) return;
+    await prepareScoreForm(token);
+    await showLastRecordedScore(token);
+});
+
+/** 対象口座の選択肢を最新の保有銘柄で作り直し、計算条件が未読込なら一番使っているものを読み込む。
+ * スコアタブを開いたときと、TOPの「登録」に続く計算（runScoreAfterUpload）の両方から呼ぶ。 */
+async function prepareScoreForm(token) {
     const holdingsText = await fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath());
+    const wasClean = isScoreConditionClean();
     renderScoreAccountFilters(holdingsText ? parseCsv(holdingsText) : []);
+
+    // 保有銘柄に新しい証券会社などが増えると、その選択肢がONで足されて「条件が変更された」扱いになる。
+    // 手で変えていないのに計算できなくなるのを防ぐため、読み込み済みの条件をもう一度当てる
+    const loadedRow = scoreConditionRows.find(r => r.id === currentConditionId);
+    if (wasClean && loadedRow && !isScoreConditionClean()) {
+        applyConditionParamsToForm(paramsFromConditionRow(loadedRow));
+        currentConditionParamsJson = JSON.stringify(getSuggestParams());
+    }
 
     if (currentConditionId === null) {
         await loadScoreConditionsFromRemote(token);
@@ -5422,7 +5517,68 @@ document.getElementById('tab-score')?.addEventListener('click', async () => {
             document.getElementById('score-condition-status').textContent = `自動で読み込みました：${best.name}`;
         }
     }
-});
+    renderScoreSettingsSummary();
+}
+
+/** 計算条件が読み込み済みで、読み込んだときから変更されていないか。 */
+function isScoreConditionClean() {
+    return currentConditionId !== null && JSON.stringify(getSuggestParams()) === currentConditionParamsJson;
+}
+
+/** たたんだ設定欄の見出しに、いまの計算条件の名前と、変更して未保存かどうかを出す。 */
+function renderScoreSettingsSummary() {
+    const nameEl = document.getElementById('score-settings-current');
+    const row = scoreConditionRows.find(r => r.id === currentConditionId);
+    if (!row) { nameEl.textContent = '計算条件は未読込'; return; }
+    nameEl.textContent = `計算条件「${row.name}」${isScoreConditionClean() ? '' : '（変更あり・未保存）'}`;
+}
+
+['input', 'change'].forEach(type => document.getElementById('score-settings')?.addEventListener(type, renderScoreSettingsSummary));
+
+/** スコアタブを開いてすぐ結果が見えるよう、まだ計算していなければ、いまの計算条件で最後に記録した結果を出す
+ * （読むだけで、計算も記録もしない。2026-12-11、brain #-459）。 */
+async function showLastRecordedScore(token) {
+    const container = document.getElementById('score-results');
+    const conditionId = currentConditionId;
+    // 計算した結果（前回の記録以外）が出ているときは、そのまま残す
+    const canShow = () => !scoreActionsBusy && [...container.children].every(el => el.id === 'score-last-record');
+    if (conditionId === null || !canShow()) return;
+
+    let rows;
+    try {
+        const text = await fetchFileIfExists(token, OWNER, DATA_REPO, scoreHistoryPath());
+        rows = (text ? parseCsv(text) : []).filter(r => r.condition_id === conditionId);
+    } catch (error) {
+        console.error(error); // 前回の記録は参考表示なので、読めなくても「銘柄提案」はそのまま使える
+        return;
+    }
+    if (conditionId !== currentConditionId || !canShow()) return; // 読んでいる間に条件の切り替え・計算が始まった
+    container.replaceChildren();
+    if (rows.length === 0) return;
+
+    const last = rows.reduce((a, b) => (b.recorded_at > a.recorded_at ? b : a));
+    const num = (key, digits) => Number(last[key]).toFixed(digits);
+    const yen = amount => Math.round(amount).toLocaleString('ja-JP');
+    const block = document.createElement('div');
+    block.id = 'score-last-record';
+    block.className = 'score-summary-block';
+    const heading = document.createElement('p');
+    heading.className = 'update-form-title';
+    heading.textContent = `前回の記録（${last.recorded_at.slice(0, 16)}）`;
+    const total = document.createElement('p');
+    total.className = 'score-last-total';
+    total.textContent = `${num('score_total', 1)} / 200`;
+    const detail = document.createElement('p');
+    detail.className = 'update-status';
+    [
+        `目標配当達成率: ${(Number(last.achievement_rate) * 100).toFixed(1)}% / 年間配当: ${yen(last.total_dividend)}円`,
+        `推進系 ${num('score_growth_total', 1)}/${num('budget_growth', 1)}（実質利回り ${num('score_yield', 1)}、達成率 ${num('score_achievement', 1)}）`,
+        `防衛系 ${num('score_risk_total', 1)}/${num('budget_risk', 1)}（業種集中 ${num('score_industry', 1)}、銘柄集中 ${num('score_stock', 1)}、DEF ${num('score_defensive', 1)}）`,
+        '「銘柄提案」を押すと、いまの保有銘柄で計算し直します。',
+    ].forEach(line => { const div = document.createElement('div'); div.textContent = line; detail.appendChild(div); });
+    block.append(heading, total, detail);
+    container.appendChild(block);
+}
 
 /** スコア計算パラメータを入力欄から読み取る（未入力・不正値はデフォルト値にフォールバック）。 */
 function getScoreParams() {
@@ -5805,6 +5961,8 @@ document.getElementById('score-condition-load-btn')?.addEventListener('click', (
     currentConditionId = row.id;
     currentConditionParamsJson = JSON.stringify(getSuggestParams());
     statusEl.textContent = `読み込みました：${row.name}`;
+    renderScoreSettingsSummary();
+    showLastRecordedScore(getTokenValue());
 });
 
 /** 「計算条件 保存」ボタン：現在のフォーム値を、選択中の条件に上書き保存、または新規条件として保存する。 */
@@ -5844,6 +6002,8 @@ document.getElementById('score-condition-save-btn')?.addEventListener('click', a
         currentConditionId = row.id;
         currentConditionParamsJson = JSON.stringify(params);
         statusEl.textContent = `保存しました：${row.name}`;
+        renderScoreSettingsSummary();
+        showLastRecordedScore(token);
     } catch (error) {
         console.error(error);
         statusEl.textContent = `保存に失敗しました: ${error.message}`;
@@ -5884,6 +6044,7 @@ document.getElementById('score-condition-delete-btn')?.addEventListener('click',
             document.getElementById('score-condition-name').value = '';
         }
         statusEl.textContent = `削除しました：${target.name}`;
+        renderScoreSettingsSummary();
     } catch (error) {
         console.error(error);
         statusEl.textContent = `削除に失敗しました: ${error.message}`;
@@ -6571,7 +6732,9 @@ async function prepareScoreSuggestionInputs(token, progressElements) {
 
     // 2026-09-08：すべての計算結果を必ずいずれかの計算条件idに紐づけるため、計算条件が未保存、
     // または保存時からパラメータが変更されている（dirty）場合は計算自体を実行させない。
-    if (currentConditionId === null || JSON.stringify(params) !== currentConditionParamsJson) {
+    if (!isScoreConditionClean()) {
+        document.getElementById('score-settings').open = true; // 直す場所（たたんだ設定欄）を開いておく
+        renderScoreSettingsSummary();
         return { error: '計算条件が未保存、または保存時から変更されています。「計算条件 保存」を押してから実行してください。' };
     }
 
@@ -6686,17 +6849,27 @@ async function prepareScoreSuggestionInputs(token, progressElements) {
 
 document.getElementById('suggest-run-btn')?.addEventListener('click', async () => {
     const statusEl = document.getElementById('suggest-status');
-    const scoreResultsEl = document.getElementById('score-results');
-    const resultsEl = document.getElementById('suggest-results');
-    const historyBarEl = document.getElementById('score-history-bar-section');
-    const extraEl = document.getElementById('score-extra');
-    const progressWrap = document.getElementById('suggest-progress');
-    const progressBar = document.getElementById('suggest-progress-bar');
-    const progressPercent = document.getElementById('suggest-progress-percent');
     const token = getTokenValue();
     if (!token) { statusEl.textContent = 'トークンを入力してください。'; return; }
     if (!isAdminMode() && !getPwValue()) { statusEl.textContent = 'PWを入力してください。'; return; }
     if (scoreActionsBusy) return; // 「計算条件 保存」等の他の書き込み中は多重実行を防ぐ
+    await runSuggestion(token, {
+        wrap: document.getElementById('suggest-progress'),
+        bar: document.getElementById('suggest-progress-bar'),
+        percent: document.getElementById('suggest-progress-percent'),
+    });
+});
+
+/** 現状スコアの計算・履歴への記録・銘柄提案を行い、スコアタブへ描画する（「銘柄提案」ボタンの中身）。
+ * TOPの「登録」に続く計算（runScoreAfterUpload）からも、進捗バーだけ替えて同じものを呼ぶ（2026-12-11、brain #-459）。
+ * 返り値：{ score, problem }。scoreは履歴に記録できた【全体】スコア（記録していなければnull）、problemは最後まで進めなかった理由（進めたら空）。 */
+async function runSuggestion(token, progressElements) {
+    const statusEl = document.getElementById('suggest-status');
+    const scoreResultsEl = document.getElementById('score-results');
+    const resultsEl = document.getElementById('suggest-results');
+    const historyBarEl = document.getElementById('score-history-bar-section');
+    const extraEl = document.getElementById('score-extra');
+    let recordedScore = null;
 
     setScoreActionsBusy(true);
     statusEl.textContent = '現状ポートフォリオを計算中...';
@@ -6705,8 +6878,8 @@ document.getElementById('suggest-run-btn')?.addEventListener('click', async () =
     extraEl.replaceChildren();
 
     try {
-        const prepared = await prepareScoreSuggestionInputs(token, { wrap: progressWrap, bar: progressBar, percent: progressPercent });
-        if (prepared.error && !prepared.targetRows) { statusEl.textContent = prepared.error; return; }
+        const prepared = await prepareScoreSuggestionInputs(token, progressElements);
+        if (prepared.error && !prepared.targetRows) { statusEl.textContent = prepared.error; return { score: null, problem: prepared.error }; }
         const { context, params, allTargetRows, targetRows, allHoldingsRows, scopedRealizedPnlMap, candidateCodes, candidates } = prepared;
 
         latestOverallScore = renderScoreSummary(scoreResultsEl, '【全体】', targetRows, context.allCategories, params);
@@ -6717,12 +6890,16 @@ document.getElementById('suggest-run-btn')?.addEventListener('click', async () =
         // あわせてその条件の使用回数を+1する（「使用回数が最も多い条件」の自動選択に使う）。
         statusEl.textContent = 'スコア履歴を保存中...';
         await saveScoreHistorySnapshot(token, latestOverallScore, currentConditionId, latestScopeNote);
+        recordedScore = latestOverallScore;
         await bumpConditionUsage(token, currentConditionId);
 
         const owners = [...new Set(targetRows.map(r => r.owner))].sort((a, b) => a.localeCompare(b, 'ja'));
         renderScoreExtraSection(extraEl, targetRows, context.allCategories, params, owners);
 
-        if (prepared.error) { statusEl.textContent = `現状スコアは計算しました。${prepared.error}`; return; }
+        if (prepared.error) {
+            statusEl.textContent = `現状スコアは計算しました。${prepared.error}`;
+            return { score: recordedScore, problem: prepared.error };
+        }
 
         const { ranked } = rankCandidates(targetRows, candidates, context.allCategories, params, params.minInvestAmount, allHoldingsRows, scopedRealizedPnlMap);
 
@@ -6763,14 +6940,16 @@ document.getElementById('suggest-run-btn')?.addEventListener('click', async () =
         renderExcludedHoldingsTable(resultsEl, excludedRows);
 
         statusEl.textContent = `計算しました（対象銘柄: ${targetRows.length}件 / 所有者: ${owners.join(', ')} / 候補銘柄: ${candidates.length}件 / 全候補: ${candidateCodes.length}件）。`;
+        return { score: recordedScore, problem: '' };
     } catch (error) {
         console.error(error);
         statusEl.textContent = `計算に失敗しました: ${error.message}`;
+        return { score: recordedScore, problem: statusEl.textContent };
     } finally {
         setScoreActionsBusy(false);
-        progressWrap.style.display = 'none';
+        progressElements.wrap.style.display = 'none';
     }
-});
+}
 
 // ===== SIM：目標配当達成までの購入シミュレーション =====
 // 推奨（上の「銘柄提案」）と同じ計算条件・候補銘柄プールを使い、simulateToTargetDividend（純粋関数、
