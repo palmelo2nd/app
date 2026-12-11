@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=21';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=21';
+import { fetchFile, putFile } from './modules/github.js?v=22';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=22';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -979,11 +979,16 @@ function textApps() {
     return textSec('apps', 'アプリの一覧', ids.length, body);
 }
 
+// [OF-TASKWATCH] 見張り役のOfficeStatusPush自身が止まったときの知らせ（自分では知らせられないので、更新時刻の古さで出す。brain #-461）
+function staleText() {
+    return `PCの更新が止まっています（最終：${escapeHtml(shortTime(status.更新))}）。影響：席の状態と今日の通知が古いままで、ほかの定期処理が止まっても出ません。直し方：PCが起動しているか確かめ、起動していれば秘書へ「OfficeStatusPushが止まっている」とお伝えください。`;
+}
+
 function renderText(groups, stale) {
     const fresh = portal?.今日の通知?.日付 === todayYmd();
     const notice = textSec('notice', '今日の通知', fresh ? todayNotices().length : null, portal ? noticeBody() : notYet, true);
     return `
-      ${stale ? `<div class="notice">PCの更新が止まっています（最終：${escapeHtml(shortTime(status.更新))}）。PCが起動しているか確かめてください。</div>` : ''}
+      ${stale ? `<div class="notice">${staleText()}</div>` : ''}
       <p class="sub legend">更新：${escapeHtml(shortTime(status.更新))}${offline ? '（前回の内容）' : ''}</p>
       ${notice}
       ${textRequests(groups)}
@@ -1078,7 +1083,7 @@ function render(force = false) {
     const waiting = portal?.判断待ち?.length || 0;
     const unread = portal?.本棚?.調べ物?.length || 0;
     view.innerHTML = `
-      ${stale ? `<div class="notice">PCの更新が止まっています（最終：${escapeHtml(shortTime(status.更新))}）。PCが起動しているか確かめてください。</div>` : ''}
+      ${stale ? `<div class="notice">${staleText()}</div>` : ''}
       <div class="stage">${officeSvg(groups)}${skyPopup()}</div>
       <div class="portal-btns">
         <button class="pbtn" data-view="board">掲示板</button>

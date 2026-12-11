@@ -17,6 +17,7 @@
 - 1分ごとに作り直し、中身が変わったときだけ書く（status.json のような生存の書き込みはしない）
 2026-12-03 追加（brain #-292）：今日の通知（[OF-NOTICE]。定期の要実施・2時のgitの点検・曜日の定例・d02の入力待ち・月曜の情報収集）と、
   チャレンジの設定数（d03の目標一覧の項目数）も載せる
+2026-12-11 追加（brain #-461）：今日の通知に、定期処理の見張り（[OF-TASKWATCH]、task_watch.py）を足す
 使い方：python -I office_status.py [--watch | --dry-run]
   （--watch は常駐して見張る。なしは1回だけ。--dry-run はまとめを表示するだけで書かない）
 """
@@ -565,9 +566,24 @@ def notice_news():
     return out
 
 
+_task_watcher = None
+
+
+def notice_tasks():
+    """[OF-TASKWATCH] 止まっている定期処理（brain #-461）。対象の表と判定は task_watch.py。"""
+    global _task_watcher
+    if _task_watcher is None:
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:  # -I で動かすと、このフォルダが探す先に入らない
+            sys.path.insert(0, here)
+        import task_watch
+        _task_watcher = task_watch.Watcher(log=log)
+    return [{"種類": "定期処理", "本文": x} for x in _task_watcher.notices()]
+
+
 def build_notice():
     out = []
-    for f in (notice_routine, notice_periodic, notice_git, notice_d02, notice_info, notice_news):
+    for f in (notice_tasks, notice_routine, notice_periodic, notice_git, notice_d02, notice_info, notice_news):
         try:
             out += f()
         except Exception as e:
