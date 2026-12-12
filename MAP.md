@@ -34,7 +34,7 @@
 ## 2. データの流れ（アプリの外から書くもの）
 
 - brain：AI（各部署）が`data.md`を直接書いてcommitし、PCの定期処理BrainSync（`brain/tools/brain_sync.py`、5分おき）がpull・push・タスク単位の3者マージを行う。**`brain/js/modules/dataModel.js`・`merge.js`の規則を変えたら`brain_sync.py`も合わせる**（`[BR-PCSYNC]`）
-- reading：bookの本文は編集部などが`~/.claude/scripts/book/book_data.py`で暗号化版へ書く。rules・log・b19は毎朝の`reading_copy.py`が写しを作る（手で直さない）
+- reading：bookの本文は編集部などが`~/.claude/scripts/book/book_data.py`で暗号化版へ書く。rules・log・b19は5分おきの`reading_copy.py --auto`（タスクReadingCopy。app_dataはローカルcommitだけでpushはBrainSync）が写しを作る（手で直さない）
 - office：PCの定期処理OfficeStatusPush（`office/tools/office_status.py`、常駐）が案件の台帳から`status.json`を、天気・チャレンジ・やりたいこと（`schedule.py --yaritai`）・判断待ち（台帳とworkファイル）・お金の実績（readingのd02の判定の表、`stock/score_history.csv`の最新の行）・本棚（`research/調査`の確認済みでないもの）から`portal.json`をGitHub APIで書く（2026-12-02、brain #-254・#-265）。秘書への依頼はofficeアプリが`office/依頼.json`に書き、秘書が拾って済みにする（#-265）。同じ常駐がPCの定期処理6つの停止も見張り、今日の通知に出す（対象の表は`office/tools/task_watch.py`。定期処理を新しく作ったら1行足す。2026-12-11、brain #-461、`[OF-TASKWATCH]`）
 - shogi：編集部が本のKIFを`~/.claude/scripts/book/shogi_note_add.mjs`で暗号化したノートとして足す（`[SG-CRYPT]`）
 - opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く

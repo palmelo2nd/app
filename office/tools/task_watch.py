@@ -22,6 +22,7 @@ TASKS = [
     ("ClaudeRemoteControlStart", "ログオン", None, 10, "PCを起動しても各部署の会話が立ち上がりません", "myself/auto/remote_control_start.ps1をログオン時に動かすタスク"),
     ("KakeiboReceipt", "定期", 30, 20, "家計簿のレシートが読み取られません", "app/code/kakeibo/tools/register_task.ps1"),
     ("MorningWeatherPrep", "定期", 26 * 60, 60, "朝の天気・予定・gitの点検が作られません", "myself/.claude/skills/morning-weather/auto/run.ps1を毎日2時に動かすタスク"),
+    ("ReadingCopy", "定期", 30, 20, "readingの写し（ルール・作業ログ・報告書など）が更新されません", "myself/.claude/skills/morning-weather/auto/register_reading_copy.ps1"),
     ("OfficeStatusPush", "常駐", None, 10, "オフィスアプリの状態と今日の通知が更新されません", "app/code/office/tools/register_task.ps1"),
     ("SoudanWorker", "常駐", None, 10, "相談アプリに答えが返りません", "app/code/soudan/tools/register_task.ps1"),
 ]

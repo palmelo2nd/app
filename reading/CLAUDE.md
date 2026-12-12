@@ -4,7 +4,7 @@
 > - 1フォルダ1アプリ。画面は`index.html`1つで、`?m=book`／`dream`／`rules`／`log`で機能を切り替える（無ければ表紙＝4機能のメニュー）。Service Workerが画面を1件（SCOPE）として持つため、HTMLを機能ごとに分けない
 > - 機能ごとのJS：`js/modes/book.js`（旧book）・`js/modes/dream.js`・`rules.js`・`log.js`（3つとも`js/modes/shelf.js`の棚→目次付きページの読み取り専用ビューアにデータの置き場所を渡すだけ。旧dream）。入口は`js/app.js`
 > - データ：bookの本は暗号化版`book_data`（2026-11-19〜。それまでは`app_data/reading/01_book`＝旧`book/`＋旧dreamのd07→旧`b18_雑学と学びの記録`＋旧`b19_学びの途中経過`。2026-12-02からl08・l09）／`02_dream`（旧dreamのd01〜d05、一覧は`dreams.md`）／`03_rules`・`04_log`（一覧は`shelf.md`の`shelfData`）
-> - **毎朝の写し**：`myself/.claude/skills/morning-weather/auto/reading_copy.py`（run.ps1から）が、`03_rules`・`04_log`の全部と、l09（book_dataの`l09_学びの途中経過.enc`。book_dataで別にcommit・push）、`02_dream/d03`の月ごとの記録（IDがcで始まるページ）を作り直し、変わった日だけそのファイルをコミット・pushする。**これらは手で直さない**（次の朝に上書きされる）。l09の既読・マーカーは引き継ぐ
+> - **5分おきの写し**（2026-12-12〜、brain #-468。それまでは毎朝1回）：PCのタスク「ReadingCopy」（登録は`myself/.claude/skills/morning-weather/auto/register_reading_copy.ps1`）が`reading_copy.py --auto`を5分おき（BrainSyncの1分前）に動かし、`03_rules`・`04_log`の全部と、l09（book_dataの`l09_学びの途中経過.enc`。book_dataで別にpull・commit・push）、`02_dream/d03`の月ごとの記録（IDがcで始まるページ）を作り直す。app_dataは変わったファイルだけをローカルでcommitし、pushはBrainSyncに任せる。BrainSyncの実行中・gitの操作の途中・mainでない・GitHubより遅れていてその遅れが`reading/`か`docs/`に触るときは、その回を見送る。記録は`%LOCALAPPDATA%/reading_copy/copy.log`、止まったら定期処理の見張り（`office/tools/task_watch.py`）が知らせる。**これらは手で直さない**（次の回に上書きされる）。l09の既読・マーカーは引き継ぐ。`--commit`（自分でpull・push）・`--only`は手で試す用
 > - 端末のキー：トークン・暗号化の鍵・本棚の進捗・未送信は旧bookのLocalStorageのキー（`book_`）をそのまま使う（作り直さずに引き継ぐため）。Cache Storageは`reading-shell`（アプリ本体）・`reading-offline`（端末に保存した本）。旧`book-offline`の保存は引き継がないので、圏外で読む本は保存し直す
 > - 「キャッシュ更新」は`reading-shell`とreadingのService Workerだけを消す。`reading-offline`は消さない
 
