@@ -1,8 +1,8 @@
 // [BR-SYNC] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { parseJpDatetime } from './task.js?v=89';
-import { compactMainRow } from './dataModel.js?v=89';
+import { parseJpDatetime } from './task.js?v=90';
+import { compactMainRow } from './dataModel.js?v=90';
 
 /**
  * mainData の3-wayマージを行う（ID列を一意キーとして使用）。

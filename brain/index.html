@@ -8,7 +8,7 @@
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.js/XLSX/Chart.jsはCDN側でバージョン管理されるサードパーティのため対象外。
          （それまでcss=8・app.js=20と別々にインクリメントされていたが、この変更で1本の値に統一した） -->
-    <link rel="stylesheet" href="css/style.css?v=89">
+    <link rel="stylesheet" href="css/style.css?v=90">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
@@ -173,73 +173,100 @@
                     </div>
                 </div>
 
-                <!-- 報告（テーマ × 報告先のマトリクス。2026-10-14に再設計）。
-                     データはmainData行を流用（システム列 { 種別: '報告', 報告区分 }）。報告区分: 構造＝報告先の一覧（1件）／テーマ＝成果をまとめる単位／
-                     エントリ＝成果1件（システム列のテーマID・報告状態＝報告先ごとの状態 予定|済 日付|見送り）／タイミング＝報告先ごとの日付と下書き。 -->
+                <!-- 報告（完了日カレンダー。2026-12-13に作り替え、計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）。
+                     データはmainData行を流用（システム列 { 種別: '報告', 報告区分 }）。報告区分: 構造＝報告先の一覧（1件）／テーマ＝案件（親案件IDで親子）／
+                     エントリ＝成果1件（テーマID＝案件、開始予定＝開始日、終了予定＝完了にする日）／タイミング＝報告日と下書き。 -->
                 <div id="taskorg2-view-report" class="calendar-panel calendar-panel--full" style="display:none">
                     <div class="report-quick-capture-section calendar-dayplan-section">
-                        <p class="calendar-section-label">クイック追記（成果を1件ずつ記録）</p>
+                        <p class="calendar-section-label">成果を書く</p>
                         <div class="report-quick-row">
-                            <select id="report-quick-capture-theme"></select>
-                            <textarea id="report-quick-capture-text" class="calendar-dayplan-textarea" rows="2" placeholder="やったこと・成果を書いてください"></textarea>
+                            <select id="report-quick-capture-theme" aria-label="案件"></select>
+                            <textarea id="report-quick-capture-text" class="calendar-dayplan-textarea" rows="2" placeholder="報告する成果を書いてください"></textarea>
+                        </div>
+                        <div class="report-quick-row report-date-row">
+                            <label class="report-date-label">完了にする日 <input type="date" id="report-quick-capture-done"></label>
+                            <label class="report-date-label">開始日（任意） <input type="date" id="report-quick-capture-start"></label>
                             <button type="button" id="report-quick-capture-add-btn" class="calendar-add-btn">＋ 追記</button>
                         </div>
-                        <p class="calendar-dayplan-hint" id="report-quick-capture-hint"></p>
                     </div>
 
                     <div class="calendar-dayplan-section">
-                        <div class="calendar-dayplan-toolbar">
-                            <p class="calendar-section-label">成果一覧（テーマ × 報告先）</p>
-                            <label class="report-tag-checkbox"><input type="checkbox" id="report-only-unfinished"> 未完了のみ（予定・見送りが残るもの）</label>
-                        </div>
-                        <p class="calendar-dayplan-hint">セルをタップすると 空 → 予定 → 済 → 見送り → 空 の順に切り替わります。報告先の見出しをタップすると、その報告先の準備画面を開きます。成果の文章をタップすると編集できます。</p>
-                        <div id="report-matrix-wrapper" class="table-wrapper report-matrix-wrapper"></div>
-                    </div>
-
-                    <div id="report-venue-section" class="calendar-dayplan-section" style="display:none">
-                        <h4 id="report-venue-title" class="calendar-detail-title"></h4>
-
-                        <p class="calendar-section-label">報告タイミング（日付）</p>
-                        <div class="calendar-dayplan-toolbar">
-                            <input type="date" id="report-occasion-new-date">
-                            <button type="button" id="report-occasion-add-btn" class="calendar-add-btn">＋ 日付を追加</button>
-                        </div>
-                        <div id="report-occasion-list" class="calendar-unscheduled-list"></div>
-
-                        <p class="calendar-section-label">この報告先で報告予定の成果</p>
-                        <div id="report-planned-list" class="report-pool-list"></div>
-                        <div class="calendar-dayplan-toolbar">
-                            <button type="button" id="report-bulk-done-btn" class="calendar-add-btn">予定をすべて報告済みにする</button>
-                        </div>
-
-                        <div id="report-occasion-detail" style="display:none">
-                            <p class="calendar-section-label" id="report-occasion-detail-title"></p>
-                            <p class="calendar-section-label">このタイミングで報告済みの成果</p>
-                            <div id="report-reported-list" class="calendar-unscheduled-list"></div>
-                            <p class="calendar-section-label">下書き</p>
-                            <textarea id="report-detail-draft" class="calendar-dayplan-textarea" rows="8" placeholder="報告用の文章を自由に下書きしてください"></textarea>
-                            <div class="calendar-dayplan-toolbar">
-                                <button type="button" id="report-draft-generate-btn" class="calendar-filter-bulk-btn">予定の成果から下書きを作成</button>
-                                <button type="button" id="report-detail-save-btn" class="calendar-add-btn">下書きを保存</button>
-                                <button type="button" id="report-occasion-delete-btn" class="calendar-danger-btn">この日付を削除</button>
+                        <div class="calendar-dayplan-toolbar report-toolbar">
+                            <label class="report-date-label">案件 <select id="report-filter-theme"></select></label>
+                            <div class="gantt-unit-toggle">
+                                <button type="button" id="report-view-calendar" class="gantt-unit-btn gantt-unit-btn--active">カレンダー</button>
+                                <button type="button" id="report-view-gantt" class="gantt-unit-btn">ガント</button>
                             </div>
                         </div>
+                        <div class="calendar-header report-month-nav">
+                            <button type="button" id="report-prev-btn" class="calendar-nav-btn">‹</button>
+                            <span id="report-month-label" class="calendar-month-label"></span>
+                            <button type="button" id="report-next-btn" class="calendar-nav-btn">›</button>
+                            <button type="button" id="report-today-btn" class="calendar-filter-bulk-btn">今月</button>
+                        </div>
+                        <div id="report-calendar" class="report-calendar"></div>
+                        <div id="report-gantt-wrapper" class="table-wrapper report-gantt-wrapper" style="display:none">
+                            <table id="report-gantt-table" class="gantt-table report-gantt-table"></table>
+                        </div>
+                        <p class="calendar-dayplan-hint">成果をタップすると、下の編集欄で完了にする日などを直せます。報告日は色付きで出ます。</p>
+                    </div>
+
+                    <div id="report-edit-section" class="calendar-dayplan-section report-edit-section" style="display:none">
+                        <p class="calendar-section-label">成果の編集</p>
+                        <textarea id="report-edit-text" class="calendar-dayplan-textarea" rows="3"></textarea>
+                        <div class="report-quick-row report-date-row">
+                            <label class="report-date-label">案件 <select id="report-edit-theme"></select></label>
+                            <label class="report-date-label">完了にする日 <input type="date" id="report-edit-done"></label>
+                            <label class="report-date-label">開始日 <input type="date" id="report-edit-start"></label>
+                        </div>
+                        <div class="calendar-dayplan-toolbar">
+                            <button type="button" id="report-edit-save-btn" class="calendar-add-btn">保存</button>
+                            <button type="button" id="report-edit-cancel-btn" class="calendar-filter-bulk-btn">閉じる</button>
+                            <button type="button" id="report-edit-delete-btn" class="calendar-danger-btn">削除</button>
+                        </div>
+                    </div>
+
+                    <div class="calendar-dayplan-section">
+                        <p class="calendar-section-label">完了にする日が未定の成果</p>
+                        <div id="report-undated-list" class="report-pool-list"></div>
                     </div>
 
                     <details class="expander calendar-sub-expander">
-                        <summary class="expander-title">報告先・テーマの設定</summary>
+                        <summary class="expander-title">報告日と下書き</summary>
                         <div class="calendar-dayplan-section">
-                            <p class="calendar-section-label">報告先（マトリクスの列）</p>
-                            <p class="calendar-dayplan-hint">1行1報告先。先頭の[sN]はID（省略可、保存時に自動採番）。順番がそのまま列順になります。</p>
+                            <div class="calendar-dayplan-toolbar">
+                                <select id="report-occasion-venue" aria-label="報告先"></select>
+                                <input type="date" id="report-occasion-new-date">
+                                <button type="button" id="report-occasion-add-btn" class="calendar-add-btn">＋ 報告日を追加</button>
+                            </div>
+                            <div id="report-occasion-list" class="calendar-unscheduled-list"></div>
+                            <div id="report-occasion-detail" style="display:none">
+                                <p class="calendar-section-label" id="report-occasion-detail-title"></p>
+                                <textarea id="report-detail-draft" class="calendar-dayplan-textarea" rows="8" placeholder="報告用の文章を自由に下書きしてください"></textarea>
+                                <div class="calendar-dayplan-toolbar">
+                                    <button type="button" id="report-draft-generate-btn" class="calendar-filter-bulk-btn">前回からの成果で下書きを作成</button>
+                                    <button type="button" id="report-detail-save-btn" class="calendar-add-btn">下書きを保存</button>
+                                    <button type="button" id="report-occasion-delete-btn" class="calendar-danger-btn">この報告日を削除</button>
+                                </div>
+                                <p class="calendar-dayplan-hint">下書きは、同じ報告先の前回の報告日の翌日〜この報告日に完了にする成果を、案件ごとに並べます（上の案件の絞り込みが効きます）。</p>
+                            </div>
+                        </div>
+                    </details>
+
+                    <details class="expander calendar-sub-expander">
+                        <summary class="expander-title">報告先・案件の設定</summary>
+                        <div class="calendar-dayplan-section">
+                            <p class="calendar-section-label">報告先（会議・月報など）</p>
+                            <p class="calendar-dayplan-hint">1行1報告先。先頭の[sN]はID（省略可、保存時に自動採番）。</p>
                             <textarea id="report-venue-editor-text" class="calendar-dayplan-textarea" rows="5"></textarea>
                             <div class="calendar-dayplan-toolbar">
                                 <button type="button" id="report-venue-editor-save-btn" class="calendar-add-btn">報告先を保存</button>
                             </div>
 
-                            <p class="calendar-section-label">テーマ（既定の報告先にチェックした報告先が、追記時に自動で「予定」になります）</p>
+                            <p class="calendar-section-label">案件（親の案件を選ぶと、その下に入ります）</p>
                             <div id="report-theme-list" class="report-theme-list"></div>
                             <div class="calendar-dayplan-toolbar">
-                                <button type="button" id="report-theme-add-btn" class="calendar-add-btn">＋ テーマを追加</button>
+                                <button type="button" id="report-theme-add-btn" class="calendar-add-btn">＋ 案件を追加</button>
                             </div>
                         </div>
                     </details>
@@ -645,6 +672,6 @@
     </div>
 </div>
 
-<script type="module" src="js/app.js?v=89"></script>
+<script type="module" src="js/app.js?v=90"></script>
 </body>
 </html>

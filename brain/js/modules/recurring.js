@@ -1,8 +1,8 @@
 // [BR-RECUR] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { MAIN_DATA_COLUMNS } from './dataModel.js?v=89';
-import { computeActualHours, getSystemInfo, setSystemField, RECURRING_FREQ_KEY, nextMainId } from './task.js?v=89';
+import { MAIN_DATA_COLUMNS } from './dataModel.js?v=90';
+import { computeActualHours, getSystemInfo, setSystemField, RECURRING_FREQ_KEY, nextMainId } from './task.js?v=90';
 export { RECURRING_FREQ_KEY };
 
 // 曜日名（JS の getDay() と対応: 0=日）

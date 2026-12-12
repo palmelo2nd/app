@@ -1,47 +1,49 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
-// 報告ビュー（テーマ × 報告先のマトリクス。2026-10-14に再設計、2026-10-30にapp.jsから分離）
-// 報告先＝構造行（1件）、テーマ＝テーマ行、成果＝エントリ行（システム列のテーマID・報告状態=報告先ごとの状態）、
-// 報告先ごとの日付と下書き＝タイミング行。データ構造の詳細は js/modules/report.js 冒頭を参照。
+// 報告ビュー（完了日カレンダー。2026-12-13に作り替え、計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）
+// brainの実際の完了日とは別に「完了にする日」を成果ごとに持ち、報告日（会議・月報など）の間に置いて報告のタイミングを調整する。
+// 案件＝テーマ行（親案件IDで親子）、成果＝エントリ行（開始予定＝開始日、終了予定＝完了にする日）、報告日＝タイミング行、報告先＝構造行（1件）。
+// データ構造の詳細は js/modules/report.js 冒頭を参照。2026-12-13まであった「テーマ × 報告先のマトリクス」は外した。
 //
 // js/views/ は画面（DOM）を扱うファイルの置き場（js/modules/ は計算だけでDOMを触らない）。
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=89';
-import { formatJpDatetime } from '../modules/task.js?v=89';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=90';
+import { formatJpDatetime } from '../modules/task.js?v=90';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=90';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
     REPORT_PARA_ENTRY,
     REPORT_PARA_OCCASION,
-    REPORT_STATE_PLANNED,
-    REPORT_STATE_DONE,
-    REPORT_STATE_SKIPPED,
+    REPORT_KEY_VENUES,
+    REPORT_KEY_THEME,
+    REPORT_KEY_PARENT,
     isReportStructureRow,
     isReportThemeRow,
     isReportEntryRow,
     isReportOccasionRow,
-    splitReportIds,
     createReportRow,
     parseReportStructure,
     assignReportNodeIds,
     stringifyReportStructure,
     flattenReportTree,
-    getReportThemes,
-    getReportEntryThemeId,
-    parseReportStates,
-    stringifyReportStates,
-    nextReportState,
-    hasUnfinishedReportState,
-    getReportOccasionsForVenue,
-    getNextReportOccasion,
-    buildReportDraft,
-    REPORT_KEY_VENUES,
-    REPORT_KEY_THEME,
-    REPORT_KEY_STATES,
     getReportField,
-    setReportField
-} from '../modules/report.js?v=89';
+    setReportField,
+    getReportThemeTree,
+    getReportThemeDescendantIds,
+    getReportThemeParentId,
+    wouldCreateThemeCycle,
+    getReportEntryThemeId,
+    getReportEntryDoneDate,
+    getReportEntryStartDate,
+    filterReportEntries,
+    getReportOccasionsForVenue,
+    getAllReportOccasions,
+    getNextReportOccasionAny,
+    countReportThemeDoneBy,
+    buildReportDraftForRange,
+} from '../modules/report.js?v=90';
 
 /**
  * (2) インプット: ctx = {
@@ -56,699 +58,671 @@ import {
 export function createReportView(ctx) {
     const { getMainData, setMainData, persistLocalCache, jpDateOnly, isoToJP } = ctx;
 
-    let reportSelectedVenueId    = null;  // 報告タブ：準備画面を開いている報告先ID（sN）
-    const reportChosenOccasionIds = new Map(); // 報告タブ：報告先ID → 日付チップで選んだタイミング行ID（端末内の一時状態。保存しない）
-    let reportOnlyUnfinished     = false; // 報告タブ：成果一覧を「予定・見送りが残るもの」だけに絞る
-    let reportEditingEntryId     = null;  // 報告タブ：成果一覧でインライン編集中のエントリID
-    const reportCollapsedThemeIds = new Set(); // 報告タブ：成果一覧で折りたたみ中のテーマID（テーマ未設定グループは''）
-    const REPORT_LAST_THEME_KEY = 'brain_report_last_theme';
+    const LAST_THEME_KEY  = 'brain_report_last_theme';
+    const FILTER_KEY      = 'brain_report_filter_theme';
+    const MODE_KEY        = 'brain_report_view_mode';
+    const VENUE_COLORS    = ['#0969da', '#bf3989', '#1a7f37', '#9a6700', '#8250df', '#cf222e'];
 
-    function reportTodayJP() { return jpDateOnly(formatJpDatetime(new Date())); }
+    let viewMode = loadLocal(MODE_KEY) === 'gantt' ? 'gantt' : 'calendar'; // 'calendar' | 'gantt'
+    let filterThemeId = loadLocal(FILTER_KEY);   // ''＝すべての案件
+    let editingEntryId = null;                    // 編集欄に出している成果のID
+    let selectedOccasionId = null;                // 「報告日と下書き」で選んでいる報告日のID
+    const now = new Date();
+    let viewYear = now.getFullYear();
+    let viewMonth = now.getMonth();               // 0始まり
+
+    function loadLocal(key) { try { return localStorage.getItem(key) || ''; } catch (_) { return ''; } }
+    function saveLocal(key, v) { try { localStorage.setItem(key, v); } catch (_) { /* 保存できなくても動作に影響しない */ } }
+
+    const nowStr  = () => formatJpDatetime(new Date());
+    const todayJP = () => jpDateOnly(nowStr());
+    const toIso   = (jp) => (jp || '').replace(/\//g, '-');
+    const fromIso = (iso) => (iso ? isoToJP(iso) : '');
 
     /** "yyyy/mm/dd" を "M/D" 表記にする。パース不可なら空文字。 */
-    function reportShortDate(dateJP) {
+    function shortDate(dateJP) {
         const m = /^\d{4}\/(\d{1,2})\/(\d{1,2})/.exec(dateJP || '');
         return m ? `${+m[1]}/${+m[2]}` : '';
     }
 
-    function reportEntryShortText(row, maxLen = 30) {
+    function entryText(row, maxLen = 30) {
         const t = (row['内容'] || row['タイトル'] || '（無題）').replace(/\s+/g, ' ');
         return t.length > maxLen ? t.slice(0, maxLen) + '…' : t;
     }
 
-    function loadReportLastThemeId() {
-        try { return localStorage.getItem(REPORT_LAST_THEME_KEY) || ''; } catch (_) { return ''; }
-    }
-    function saveReportLastThemeId(id) {
-        try { localStorage.setItem(REPORT_LAST_THEME_KEY, id); } catch (_) { /* 保存できなくても動作に影響しない */ }
-    }
-
-    /**
-     * 報告先の「対象の回」（タイミング行）を返す。表の状態セルで「済」にするときの日付と、報告準備の画面の両方がこれを使う。
-     * 決め方：日付チップで選んだ回 → 次回（今日以降で最も近い回） → 直近の過去の回。回が1つも無ければnull。
-     */
-    function getReportTargetOccasion(venueId, today) {
-        const occasions = getReportOccasionsForVenue(getMainData(), venueId);
-        const chosenId = reportChosenOccasionIds.get(venueId);
-        return occasions.find(o => String(o['ID']) === chosenId)
-            || getNextReportOccasion(getMainData(), venueId, today)
-            || occasions[0] || null;
+    function el(tag, className, text) {
+        const e = document.createElement(tag);
+        if (className) e.className = className;
+        if (text !== undefined) e.textContent = text;
+        return e;
     }
 
-    /** 報告構造行（システム列 { 種別: '報告', 報告区分: '構造' }）を返す。存在しなければ空のものを新規作成してmainDataに追加する。 */
-    function getOrCreateReportStructureRow() {
+    // ----- 報告先・案件 -----
+
+    /** 報告構造行を返す。無ければ空のものを作ってmainDataに足す。 */
+    function getOrCreateStructureRow() {
         let row = getMainData().find(isReportStructureRow);
         if (row) return row;
-        row = createReportRow(getMainData(), MAIN_DATA_COLUMNS, formatJpDatetime(new Date()),
-            REPORT_PARA_STRUCTURE, { 'タイトル': '報告構造' });
+        row = createReportRow(getMainData(), MAIN_DATA_COLUMNS, nowStr(), REPORT_PARA_STRUCTURE, { 'タイトル': '報告構造' });
         getMainData().push(row);
         return row;
     }
 
-    /** 報告先（マトリクスの列）を { id, label }[] で返す。 */
-    function getReportVenues() {
-        const row = getOrCreateReportStructureRow();
-        return flattenReportTree(parseReportStructure(row['内容']));
+    /** 報告先を { id, label }[] で返す（構造行が無ければ空）。 */
+    function getVenues() {
+        const row = getMainData().find(isReportStructureRow);
+        return row ? flattenReportTree(parseReportStructure(row['内容'])) : [];
     }
 
-    function createReportThemeRow(name) {
-        const row = createReportRow(getMainData(), MAIN_DATA_COLUMNS, formatJpDatetime(new Date()),
-            REPORT_PARA_THEME, { 'タイトル': name });
+    function venueLabel(venueId) {
+        return getVenues().find(v => v.id === venueId)?.label || '（報告先なし）';
+    }
+
+    function venueColor(venueId) {
+        const idx = getVenues().findIndex(v => v.id === venueId);
+        return VENUE_COLORS[(idx < 0 ? 0 : idx) % VENUE_COLORS.length];
+    }
+
+    function themeName(themeId) {
+        return getMainData().find(r => isReportThemeRow(r) && String(r['ID']) === themeId)?.['タイトル'] || '（案件未設定）';
+    }
+
+    function createTheme(name, parentId = '') {
+        const row = createReportRow(getMainData(), MAIN_DATA_COLUMNS, nowStr(), REPORT_PARA_THEME, { 'タイトル': name },
+            parentId ? { [REPORT_KEY_PARENT]: parentId } : {});
         getMainData().push(row);
         persistLocalCache();
         return row;
     }
 
-    /** エントリの報告先ごとの状態を書き換える（state が空文字なら対象外に戻す）。保存（persistLocalCache）は呼び出し側で行う。 */
-    function setReportEntryState(entry, venueId, state, date) {
-        const states = parseReportStates(getReportField(entry, REPORT_KEY_STATES));
-        if (state) states.set(venueId, { state, date: state === REPORT_STATE_DONE ? date : '' });
-        else states.delete(venueId);
-        setReportField(entry, REPORT_KEY_STATES, stringifyReportStates(states));
-        entry['更新日時'] = formatJpDatetime(new Date());
-    }
-
-    /** 指定報告先で指定状態のエントリを、作成日時の古い順で返す。 */
-    function getReportEntriesByVenueState(venueId, state) {
-        return getMainData().filter(isReportEntryRow)
-            .filter(r => parseReportStates(getReportField(r, REPORT_KEY_STATES)).get(venueId)?.state === state)
-            .sort((a, b) => (a['作成日時'] || '').localeCompare(b['作成日時'] || ''));
-    }
-
-    /** 報告タブ全体を再描画する。taskorg2View==='report'の時だけ呼ばれる想定。 */
-    function renderReportTab() {
-        renderReportQuickCapture();
-        renderReportMatrix();
-        renderReportVenuePanel();
-        renderReportSettings();
-    }
-
-    // ----- クイック追記 -----
-
-    function renderReportQuickCapture() {
-        const sel = document.getElementById('report-quick-capture-theme');
-        if (!sel) return;
-        const themes = getReportThemes(getMainData());
-        let chosen = (sel.value && sel.value !== '__new__') ? sel.value : loadReportLastThemeId();
-        if (!themes.some(t => String(t['ID']) === chosen)) chosen = themes.length > 0 ? String(themes[0]['ID']) : '';
-
+    /** 案件の選択肢を select に入れる（字下げで親子を表す）。extra: 先頭に足す { value, label }[]。 */
+    function fillThemeSelect(sel, chosen, extra = [], excludeIds = null) {
         sel.innerHTML = '';
-        themes.forEach(t => {
-            const opt = document.createElement('option');
-            opt.value = String(t['ID']);
-            opt.textContent = t['タイトル'] || '（無題）';
+        extra.forEach(({ value, label }) => {
+            const opt = el('option', '', label);
+            opt.value = value;
             sel.appendChild(opt);
         });
-        const newOpt = document.createElement('option');
-        newOpt.value = '__new__';
-        newOpt.textContent = '＋ 新しいテーマを作成…';
-        sel.appendChild(newOpt);
-        sel.value = chosen || '__new__';
-        updateReportQuickCaptureHint();
+        getReportThemeTree(getMainData()).forEach(n => {
+            if (excludeIds && excludeIds.has(n.id)) return;
+            const opt = el('option', '', '　'.repeat(n.depth) + n.name);
+            opt.value = n.id;
+            sel.appendChild(opt);
+        });
+        sel.value = chosen;
+        if (sel.value !== chosen && sel.options.length > 0) sel.selectedIndex = 0;
     }
 
-    function updateReportQuickCaptureHint() {
-        const sel    = document.getElementById('report-quick-capture-theme');
-        const hintEl = document.getElementById('report-quick-capture-hint');
-        if (!sel || !hintEl) return;
-        const theme = getMainData().find(r => isReportThemeRow(r) && String(r['ID']) === sel.value);
-        if (!theme) { hintEl.textContent = 'テーマを選ぶか、新しく作成してください'; return; }
-        const venues = getReportVenues();
-        const labels = splitReportIds(getReportField(theme, REPORT_KEY_VENUES)).map(id => venues.find(v => v.id === id)?.label).filter(Boolean);
-        hintEl.textContent = labels.length > 0
-            ? `追記すると「${labels.join('、')}」の報告が自動で「予定」になります`
-            : '既定の報告先が未設定です（「報告先・テーマの設定」で選ぶと、追記時に自動で「予定」になります）';
+    /** 案件の絞り込みで出す案件IDの集合（null＝すべて）。 */
+    function getFilterIds() {
+        if (!filterThemeId) return null;
+        if (!getMainData().some(r => isReportThemeRow(r) && String(r['ID']) === filterThemeId)) return null;
+        return getReportThemeDescendantIds(getMainData(), filterThemeId);
+    }
+
+    // ----- 全体の描画 -----
+
+    function render() {
+        renderQuickCapture();
+        renderFilter();
+        renderMain();
+        renderEdit();
+        renderUndated();
+        renderOccasions();
+        renderSettings();
+    }
+
+    /** 成果・日付が変わったときの描画（設定の欄は、報告先の入力中を崩さない作りなので件数のために描き直す）。 */
+    function renderData() {
+        renderMain();
+        renderEdit();
+        renderUndated();
+        renderOccasions();
+        renderSettings();
+    }
+
+    // ----- 成果を書く -----
+
+    function renderQuickCapture() {
+        const sel = document.getElementById('report-quick-capture-theme');
+        if (!sel) return;
+        const cur = (sel.value && sel.value !== '__new__') ? sel.value : (loadLocal(LAST_THEME_KEY) || filterThemeId);
+        fillThemeSelect(sel, cur);
+        const newOpt = el('option', '', '＋ 新しい案件を作成…');
+        newOpt.value = '__new__';
+        sel.appendChild(newOpt);
+        if (!sel.value) sel.value = '__new__';
     }
 
     document.getElementById('report-quick-capture-theme')?.addEventListener('change', (e) => {
         const sel = e.target;
         if (sel.value === '__new__') {
-            const name = (prompt('新しいテーマの名称を入力してください') || '').trim();
-            if (name) saveReportLastThemeId(String(createReportThemeRow(name)['ID']));
-            renderReportTab();
+            const name = (prompt('新しい案件の名前を入力してください') || '').trim();
+            if (name) saveLocal(LAST_THEME_KEY, String(createTheme(name)['ID']));
+            render();
             return;
         }
-        saveReportLastThemeId(sel.value);
-        updateReportQuickCaptureHint();
+        saveLocal(LAST_THEME_KEY, sel.value);
     });
 
-    function addReportQuickCaptureEntry() {
-        const textEl = document.getElementById('report-quick-capture-text');
-        const sel    = document.getElementById('report-quick-capture-theme');
+    function addEntry() {
+        const textEl  = document.getElementById('report-quick-capture-text');
+        const sel     = document.getElementById('report-quick-capture-theme');
+        const doneEl  = document.getElementById('report-quick-capture-done');
+        const startEl = document.getElementById('report-quick-capture-start');
         const text = (textEl?.value || '').trim();
         if (!text) return;
-        const theme = getMainData().find(r => isReportThemeRow(r) && String(r['ID']) === sel?.value);
-        if (!theme) { alert('テーマを選択してください'); return; }
+        if (!getMainData().some(r => isReportThemeRow(r) && String(r['ID']) === sel?.value)) { alert('案件を選んでください'); return; }
+        const done  = fromIso(doneEl?.value);
+        const start = fromIso(startEl?.value);
+        if (start && done && start > done) { alert('開始日が完了にする日より後になっています'); return; }
 
-        const venueIds = new Set(getReportVenues().map(v => v.id));
-        const states = new Map();
-        splitReportIds(getReportField(theme, REPORT_KEY_VENUES)).filter(id => venueIds.has(id))
-            .forEach(id => states.set(id, { state: REPORT_STATE_PLANNED, date: '' }));
-
-        const entry = createReportRow(getMainData(), MAIN_DATA_COLUMNS, formatJpDatetime(new Date()), REPORT_PARA_ENTRY, {
+        const entry = createReportRow(getMainData(), MAIN_DATA_COLUMNS, nowStr(), REPORT_PARA_ENTRY, {
             'タイトル': text.slice(0, 20),
             '内容':     text,
-        }, {
-            [REPORT_KEY_THEME]:  String(theme['ID']),
-            [REPORT_KEY_STATES]: stringifyReportStates(states),
-        });
+            '開始予定': start,
+            '終了予定': done,
+        }, { [REPORT_KEY_THEME]: sel.value });
         getMainData().push(entry);
         persistLocalCache();
 
         textEl.value = '';
-        renderReportMatrix();
-        renderReportVenuePanel();
+        if (startEl) startEl.value = '';
+        if (doneEl)  doneEl.value  = ''; // 残すと次の成果に同じ日が入ってしまうため空ける
+        if (done) { const [y, m] = done.split('/').map(Number); viewYear = y; viewMonth = m - 1; }
+        renderData();
     }
-    document.getElementById('report-quick-capture-add-btn')?.addEventListener('click', addReportQuickCaptureEntry);
+    document.getElementById('report-quick-capture-add-btn')?.addEventListener('click', addEntry);
     document.getElementById('report-quick-capture-text')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addReportQuickCaptureEntry(); }
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addEntry(); }
     });
 
-    // ----- 成果一覧（テーマ × 報告先のマトリクス） -----
+    // ----- 絞り込み・切り替え・月送り -----
 
-    document.getElementById('report-only-unfinished')?.addEventListener('change', (e) => {
-        reportOnlyUnfinished = e.target.checked;
-        renderReportMatrix();
+    function renderFilter() {
+        const sel = document.getElementById('report-filter-theme');
+        if (sel) fillThemeSelect(sel, filterThemeId, [{ value: '', label: 'すべて' }]);
+        if (sel && sel.value !== filterThemeId) filterThemeId = sel.value;
+        document.getElementById('report-view-calendar')?.classList.toggle('gantt-unit-btn--active', viewMode === 'calendar');
+        document.getElementById('report-view-gantt')?.classList.toggle('gantt-unit-btn--active', viewMode === 'gantt');
+    }
+
+    document.getElementById('report-filter-theme')?.addEventListener('change', (e) => {
+        filterThemeId = e.target.value;
+        saveLocal(FILTER_KEY, filterThemeId);
+        renderData();
+    });
+    [['report-view-calendar', 'calendar'], ['report-view-gantt', 'gantt']].forEach(([id, mode]) => {
+        document.getElementById(id)?.addEventListener('click', () => {
+            viewMode = mode;
+            saveLocal(MODE_KEY, mode);
+            renderFilter();
+            renderMain();
+        });
+    });
+    function shiftMonth(delta) {
+        const d = new Date(viewYear, viewMonth + delta, 1);
+        viewYear = d.getFullYear();
+        viewMonth = d.getMonth();
+        renderMain();
+    }
+    document.getElementById('report-prev-btn')?.addEventListener('click', () => shiftMonth(-1));
+    document.getElementById('report-next-btn')?.addEventListener('click', () => shiftMonth(1));
+    document.getElementById('report-today-btn')?.addEventListener('click', () => {
+        const t = new Date();
+        viewYear = t.getFullYear();
+        viewMonth = t.getMonth();
+        renderMain();
     });
 
-    function renderReportMatrix() {
-        const wrap = document.getElementById('report-matrix-wrapper');
-        if (!wrap) return;
-        const scrollTop = wrap.scrollTop, scrollLeft = wrap.scrollLeft;
-        wrap.innerHTML = '';
+    function renderMain() {
+        const label = document.getElementById('report-month-label');
+        if (label) label.textContent = `${viewYear}年${viewMonth + 1}月`;
+        const cal  = document.getElementById('report-calendar');
+        const gWrap = document.getElementById('report-gantt-wrapper');
+        if (cal)   cal.style.display   = viewMode === 'calendar' ? '' : 'none';
+        if (gWrap) gWrap.style.display = viewMode === 'gantt' ? '' : 'none';
+        if (viewMode === 'calendar') renderCalendar(); else renderGantt();
+    }
 
-        const venues = getReportVenues();
-        if (venues.length === 0) {
-            wrap.innerHTML = '<p class="calendar-empty-text">「報告先・テーマの設定」で報告先（会議・月報など）を登録してください</p>';
-            return;
-        }
-        const themes  = getReportThemes(getMainData());
-        const entries = getMainData().filter(isReportEntryRow);
-        const today   = reportTodayJP();
-        const targetByVenue = new Map(); // 報告先ID → 対象の回（見出しの描画時に決める）
+    function openEdit(entryId) {
+        editingEntryId = entryId;
+        renderMain();
+        renderEdit();
+        document.getElementById('report-edit-section')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
 
-        const table = document.createElement('table');
-        table.className = 'report-matrix';
+    // ----- カレンダー -----
 
-        const thead = document.createElement('thead');
-        const headRow = document.createElement('tr');
-        const thText = document.createElement('th');
-        thText.className = 'report-col-text';
-        thText.textContent = '成果';
-        headRow.appendChild(thText);
-        venues.forEach(v => {
-            const th = document.createElement('th');
-            th.className = 'report-col-venue';
-            if (v.id === reportSelectedVenueId) th.classList.add('report-col-venue--active');
-            const next   = getNextReportOccasion(getMainData(), v.id, today);
-            const target = getReportTargetOccasion(v.id, today);
-            targetByVenue.set(v.id, target);
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'report-venue-head-btn';
-            const nameEl = document.createElement('span');
-            nameEl.textContent = v.label;
-            const dateEl = document.createElement('span');
-            dateEl.className = 'report-venue-head-date';
-            if (!target) dateEl.textContent = '日程未定';
-            else if (target === next) dateEl.textContent = `次回 ${reportShortDate(target['開始予定'])}`;
-            else if (reportChosenOccasionIds.has(v.id)) {
-                dateEl.textContent = `${reportShortDate(target['開始予定'])}の回`;
-                dateEl.classList.add('report-venue-head-date--chosen');
-            } else dateEl.textContent = `前回 ${reportShortDate(target['開始予定'])}`;
-            btn.append(nameEl, dateEl);
-            btn.addEventListener('click', () => {
-                reportSelectedVenueId = v.id;
-                renderReportMatrix();
-                renderReportVenuePanel();
-                document.getElementById('report-venue-section')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-            });
-            th.appendChild(btn);
-            headRow.appendChild(th);
+    function renderCalendar() {
+        const box = document.getElementById('report-calendar');
+        if (!box) return;
+        box.innerHTML = '';
+        const pad = n => String(n).padStart(2, '0');
+        const toJP = dt => `${dt.getFullYear()}/${pad(dt.getMonth() + 1)}/${pad(dt.getDate())}`;
+        const today = todayJP();
+
+        const entries = filterReportEntries(getMainData(), getFilterIds()).filter(r => getReportEntryDoneDate(r));
+        const byDate = new Map();
+        entries.forEach(r => {
+            const d = getReportEntryDoneDate(r);
+            if (!byDate.has(d)) byDate.set(d, []);
+            byDate.get(d).push(r);
         });
-        thead.appendChild(headRow);
-        table.appendChild(thead);
-
-        const tbody = document.createElement('tbody');
-        const themeIdSet = new Set(themes.map(t => String(t['ID'])));
-        const groups = themes.map(t => ({ id: String(t['ID']), name: t['タイトル'] || '（無題）', orphan: false }));
-        if (entries.some(e => !themeIdSet.has(getReportEntryThemeId(e)))) {
-            groups.push({ id: '', name: '（テーマ未設定）', orphan: true });
-        }
-
-        let shownGroups = 0;
-        groups.forEach(g => {
-            const all = entries.filter(e => g.orphan
-                ? !themeIdSet.has(getReportEntryThemeId(e))
-                : getReportEntryThemeId(e) === g.id);
-            const items = (reportOnlyUnfinished ? all.filter(hasUnfinishedReportState) : all)
-                .sort((a, b) => (b['作成日時'] || '').localeCompare(a['作成日時'] || ''));
-            if (reportOnlyUnfinished && items.length === 0) return;
-            shownGroups++;
-
-            const collapsed = reportCollapsedThemeIds.has(g.id);
-            const headTr = document.createElement('tr');
-            headTr.className = 'report-theme-header-row';
-            const headTd = document.createElement('td');
-            headTd.colSpan = venues.length + 1;
-            headTd.textContent = `${collapsed ? '▶' : '▼'} ${g.name}（${items.length}件）`;
-            headTd.addEventListener('click', () => {
-                if (collapsed) reportCollapsedThemeIds.delete(g.id); else reportCollapsedThemeIds.add(g.id);
-                renderReportMatrix();
-            });
-            headTr.appendChild(headTd);
-            tbody.appendChild(headTr);
-
-            if (!collapsed) items.forEach(e => tbody.appendChild(buildReportEntryRow(e, venues, themes, targetByVenue)));
+        const occByDate = new Map();
+        getAllReportOccasions(getMainData()).forEach(o => {
+            const d = jpDateOnly(o['開始予定']);
+            if (!occByDate.has(d)) occByDate.set(d, []);
+            occByDate.get(d).push(o);
         });
-        if (shownGroups === 0) {
-            const tr = document.createElement('tr');
-            const td = document.createElement('td');
-            td.colSpan = venues.length + 1;
-            td.className = 'calendar-empty-text';
-            td.textContent = themes.length === 0 && entries.length === 0
-                ? '上の「クイック追記」から、テーマを作って最初の成果を記録してください'
-                : '該当する成果はありません';
+
+        ['日', '月', '火', '水', '木', '金', '土'].forEach((w, i) => {
+            box.appendChild(el('div', `report-cal-head${i === 0 ? ' report-cal-sun' : i === 6 ? ' report-cal-sat' : ''}`, w));
+        });
+        const first = new Date(viewYear, viewMonth, 1);
+        const cursor = new Date(first);
+        cursor.setDate(1 - first.getDay());
+        const last = new Date(viewYear, viewMonth + 1, 0);
+        const end = new Date(last);
+        end.setDate(last.getDate() + (6 - last.getDay()));
+
+        while (cursor <= end) {
+            const d = toJP(cursor);
+            const cell = el('div', 'report-cal-cell');
+            if (cursor.getMonth() !== viewMonth) cell.classList.add('report-cal-cell--other');
+            if (d === today) cell.classList.add('report-cal-cell--today');
+            const occs = occByDate.get(d) || [];
+            if (occs.length > 0) cell.classList.add('report-cal-cell--occasion');
+            cell.appendChild(el('div', 'report-cal-day', String(cursor.getDate())));
+            occs.forEach(o => {
+                const venueId = getReportField(o, REPORT_KEY_VENUES);
+                const badge = el('div', 'report-cal-occasion', venueLabel(venueId));
+                badge.style.background = venueColor(venueId);
+                badge.title = `報告日：${venueLabel(venueId)} ${o['開始予定']}`;
+                cell.appendChild(badge);
+            });
+            (byDate.get(d) || []).forEach(r => {
+                const b = el('button', 'report-cal-entry', entryText(r, 24));
+                b.type = 'button';
+                b.title = `${themeName(getReportEntryThemeId(r))}：${r['内容'] || ''}`;
+                if (String(r['ID']) === editingEntryId) b.classList.add('report-cal-entry--active');
+                const tag = el('span', 'report-cal-entry-theme', themeName(getReportEntryThemeId(r)));
+                b.prepend(tag);
+                b.addEventListener('click', () => openEdit(String(r['ID'])));
+                cell.appendChild(b);
+            });
+            box.appendChild(cell);
+            cursor.setDate(cursor.getDate() + 1);
+        }
+    }
+
+    // ----- ガント -----
+
+    function renderGantt() {
+        const table = document.getElementById('report-gantt-table');
+        if (!table) return;
+        const today = todayJP();
+        const weeks = getGanttWeekColumns(viewYear, viewMonth);
+        const occasions = getAllReportOccasions(getMainData());
+        const next = getNextReportOccasionAny(getMainData(), today);
+        const countDate = next ? jpDateOnly(next['開始予定']) : today;
+        const countLabel = next ? `次の報告日 ${shortDate(countDate)} までに` : `今日までに`;
+
+        const thead = el('thead');
+        const hRow = el('tr');
+        hRow.appendChild(el('th', 'gantt-fixed-col report-gantt-title-col', '案件・成果'));
+        weeks.forEach(days => {
+            const th = el('th', 'gantt-day-col gantt-week-col');
+            if (days.includes(today)) th.classList.add('gantt-day-col--today');
+            th.appendChild(el('div', '', shortDate(days[0])));
+            occasions.filter(o => days.includes(jpDateOnly(o['開始予定']))).forEach(o => {
+                const venueId = getReportField(o, REPORT_KEY_VENUES);
+                const mark = el('div', 'report-gantt-occasion', venueLabel(venueId).slice(0, 2));
+                mark.style.background = venueColor(venueId);
+                mark.title = `報告日：${venueLabel(venueId)} ${o['開始予定']}`;
+                th.appendChild(mark);
+                th.classList.add('report-gantt-occasion-col');
+            });
+            hRow.appendChild(th);
+        });
+        thead.appendChild(hRow);
+
+        const tbody = el('tbody');
+        const filterIds = getFilterIds();
+        const tree = getReportThemeTree(getMainData()).filter(n => !filterIds || filterIds.has(n.id));
+        const allEntries = getMainData().filter(isReportEntryRow);
+        const knownIds = new Set(getReportThemeTree(getMainData()).map(n => n.id));
+        const occasionWeek = (days) => occasions.some(o => days.includes(jpDateOnly(o['開始予定'])));
+
+        const addEntryRows = (entries, depth) => {
+            entries.filter(r => getReportEntryDoneDate(r) || getReportEntryStartDate(r))
+                .sort((a, b) => (getReportEntryDoneDate(a) || '9').localeCompare(getReportEntryDoneDate(b) || '9'))
+                .forEach(r => {
+                    const tr = el('tr', 'gantt-task-row');
+                    if (String(r['ID']) === editingEntryId) tr.classList.add('selected-row');
+                    const td = el('td', 'gantt-fixed-col report-gantt-title-col report-gantt-entry', entryText(r, 28));
+                    td.style.paddingLeft = `${8 + depth * 14}px`;
+                    td.title = r['内容'] || '';
+                    tr.appendChild(td);
+                    weeks.forEach(days => {
+                        const c = el('td', 'gantt-day-col');
+                        if (occasionWeek(days)) c.classList.add('report-gantt-occasion-col');
+                        const marker = getGanttWeekMarker(r, days);
+                        if (marker) { c.textContent = marker; c.classList.add('gantt-marker', 'report-gantt-marker'); }
+                        tr.appendChild(c);
+                    });
+                    tr.addEventListener('click', () => openEdit(String(r['ID'])));
+                    tbody.appendChild(tr);
+                });
+        };
+
+        tree.forEach(n => {
+            const ids = getReportThemeDescendantIds(getMainData(), n.id);
+            const all = allEntries.filter(r => ids.has(getReportEntryThemeId(r)));
+            const dates = all.flatMap(r => [getReportEntryStartDate(r), getReportEntryDoneDate(r)]).filter(Boolean).sort();
+            const span = { '開始予定': dates[0] || '', '終了予定': dates[dates.length - 1] || '' };
+            const { done, total } = countReportThemeDoneBy(getMainData(), n.id, countDate);
+
+            const tr = el('tr', 'report-gantt-theme-row');
+            const td = el('td', 'gantt-fixed-col report-gantt-title-col');
+            td.style.paddingLeft = `${4 + n.depth * 14}px`;
+            td.appendChild(el('span', 'report-gantt-theme-name', n.name));
+            td.appendChild(el('span', 'report-gantt-count', `${countLabel} ${done}／${total}件`));
+            tr.appendChild(td);
+            weeks.forEach(days => {
+                const c = el('td', 'gantt-day-col');
+                if (occasionWeek(days)) c.classList.add('report-gantt-occasion-col');
+                const marker = span['開始予定'] ? getGanttWeekMarker(span, days) : '';
+                if (marker) { c.textContent = marker; c.classList.add('gantt-marker', 'report-gantt-theme-marker'); }
+                tr.appendChild(c);
+            });
+            tbody.appendChild(tr);
+            addEntryRows(allEntries.filter(r => getReportEntryThemeId(r) === n.id), n.depth + 1);
+        });
+        if (!filterIds) {
+            const orphans = allEntries.filter(r => !knownIds.has(getReportEntryThemeId(r)));
+            if (orphans.length > 0) {
+                const tr = el('tr', 'report-gantt-theme-row');
+                const td = el('td', 'gantt-fixed-col report-gantt-title-col', '（案件未設定）');
+                td.colSpan = weeks.length + 1;
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                addEntryRows(orphans, 1);
+            }
+        }
+        if (tbody.children.length === 0) {
+            const tr = el('tr');
+            const td = el('td', 'empty-cell', '案件がまだありません。上の「成果を書く」から案件を作ってください');
+            td.colSpan = weeks.length + 1;
             tr.appendChild(td);
             tbody.appendChild(tr);
         }
-        table.appendChild(tbody);
-        wrap.appendChild(table);
-        wrap.scrollTop = scrollTop;
-        wrap.scrollLeft = scrollLeft;
+        table.replaceChildren(thead, tbody);
     }
 
-    /** マトリクスの成果1行（本文＋報告先ごとの状態セル）を組み立てる。targetByVenue：報告先ID → 対象の回（タイミング行またはnull）。 */
-    function buildReportEntryRow(entry, venues, themes, targetByVenue) {
-        const entryId = String(entry['ID']);
-        const tr = document.createElement('tr');
-        const tdText = document.createElement('td');
-        tdText.className = 'report-col-text';
+    // ----- 成果の編集 -----
 
-        if (entryId === reportEditingEntryId) {
-            const textarea = document.createElement('textarea');
-            textarea.className = 'calendar-dayplan-textarea';
-            textarea.rows = 3;
-            textarea.value = entry['内容'] || '';
-            tdText.appendChild(textarea);
-
-            const themeSel = document.createElement('select');
-            const currentTheme = getReportEntryThemeId(entry);
-            if (!themes.some(t => String(t['ID']) === currentTheme)) {
-                const opt = document.createElement('option');
-                opt.value = currentTheme;
-                opt.textContent = '（テーマ未設定）';
-                themeSel.appendChild(opt);
-            }
-            themes.forEach(t => {
-                const opt = document.createElement('option');
-                opt.value = String(t['ID']);
-                opt.textContent = t['タイトル'] || '（無題）';
-                themeSel.appendChild(opt);
-            });
-            themeSel.value = currentTheme;
-            tdText.appendChild(themeSel);
-
-            const actions = document.createElement('div');
-            actions.className = 'report-entry-edit-actions';
-            const saveBtn = document.createElement('button');
-            saveBtn.type = 'button';
-            saveBtn.className = 'calendar-add-btn';
-            saveBtn.textContent = '保存';
-            saveBtn.addEventListener('click', () => {
-                const text = textarea.value.trim();
-                if (!text) { alert('成果の内容を入力してください（削除する場合は「削除」を押してください）'); return; }
-                entry['内容']     = text;
-                entry['タイトル'] = text.slice(0, 20);
-                setReportField(entry, REPORT_KEY_THEME, themeSel.value);
-                entry['更新日時'] = formatJpDatetime(new Date());
-                persistLocalCache();
-                reportEditingEntryId = null;
-                renderReportMatrix();
-                renderReportVenuePanel();
-            });
-            const cancelBtn = document.createElement('button');
-            cancelBtn.type = 'button';
-            cancelBtn.className = 'calendar-filter-bulk-btn';
-            cancelBtn.textContent = 'キャンセル';
-            cancelBtn.addEventListener('click', () => { reportEditingEntryId = null; renderReportMatrix(); });
-            const deleteBtn = document.createElement('button');
-            deleteBtn.type = 'button';
-            deleteBtn.className = 'calendar-danger-btn';
-            deleteBtn.textContent = '削除';
-            deleteBtn.addEventListener('click', () => {
-                if (!confirm(`「${reportEntryShortText(entry)}」を削除します。よろしいですか？（この操作は取り消せません）`)) return;
-                setMainData(getMainData().filter(r => r !== entry));
-                persistLocalCache();
-                reportEditingEntryId = null;
-                renderReportMatrix();
-                renderReportVenuePanel();
-            });
-            actions.append(saveBtn, cancelBtn, deleteBtn);
-            tdText.appendChild(actions);
-        } else {
-            const span = document.createElement('span');
-            span.className = 'report-entry-text';
-            span.textContent = entry['内容'] || entry['タイトル'] || '（無題）';
-            span.title = 'クリックで編集';
-            span.addEventListener('click', () => { reportEditingEntryId = entryId; renderReportMatrix(); });
-            tdText.appendChild(span);
-        }
-        tr.appendChild(tdText);
-
-        const states = parseReportStates(getReportField(entry, REPORT_KEY_STATES));
-        venues.forEach(v => {
-            const td = document.createElement('td');
-            td.className = 'report-col-venue';
-            const cur = states.get(v.id);
-            const state = cur ? cur.state : '';
-            const target = targetByVenue.get(v.id) || null;
-            const targetDate = target ? (target['開始予定'] || '') : '';
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'report-state-btn';
-            if (state === REPORT_STATE_PLANNED) { btn.classList.add('report-state--planned'); btn.textContent = '予定'; }
-            else if (state === REPORT_STATE_DONE) {
-                btn.classList.add('report-state--done');
-                btn.textContent = `✓ ${reportShortDate(cur.date) || '済'}`;
-                btn.title = `報告済み ${cur.date || ''}`;
-                if (cur.date !== targetDate) btn.classList.add('report-state--done-other'); // 対象の回とは別の回で報告済み
-            }
-            else if (state === REPORT_STATE_SKIPPED) { btn.classList.add('report-state--skipped'); btn.textContent = '見送り'; }
-            else { btn.classList.add('report-state--empty'); btn.textContent = '・'; }
-            btn.addEventListener('click', () => {
-                let nextState = nextReportState(state);
-                if (nextState === REPORT_STATE_DONE && !targetDate) {
-                    // 「済」の日付には対象の回の日付を入れるため、回が無い報告先では「済」を飛ばす
-                    alert(`「${v.label}」の日付がまだありません。報告済みにするには、報告準備で日付を登録してください`);
-                    nextState = nextReportState(nextState);
-                }
-                setReportEntryState(entry, v.id, nextState, targetDate);
-                persistLocalCache();
-                renderReportMatrix();
-                renderReportVenuePanel();
-            });
-            td.appendChild(btn);
-            tr.appendChild(td);
-        });
-        return tr;
+    function getEditingEntry() {
+        return editingEntryId ? getMainData().find(r => isReportEntryRow(r) && String(r['ID']) === editingEntryId) : null;
     }
 
-    // ----- 報告先ごとの準備画面（日付・予定の成果・下書き） -----
-
-    /** 報告準備の画面で開いている報告先の、対象の回（getReportTargetOccasion）を返す。 */
-    function getSelectedReportOccasion() {
-        return reportSelectedVenueId ? getReportTargetOccasion(reportSelectedVenueId, reportTodayJP()) : null;
-    }
-
-    function renderReportVenuePanel() {
-        const section = document.getElementById('report-venue-section');
+    function renderEdit() {
+        const section = document.getElementById('report-edit-section');
         if (!section) return;
-        const venue = getReportVenues().find(v => v.id === reportSelectedVenueId);
-        if (!venue) { section.style.display = 'none'; return; }
+        const entry = getEditingEntry();
+        if (!entry) { section.style.display = 'none'; editingEntryId = null; return; }
         section.style.display = '';
-        document.getElementById('report-venue-title').textContent = `${venue.label} の報告準備`;
+        document.getElementById('report-edit-text').value = entry['内容'] || entry['タイトル'] || '';
+        const themeSel = document.getElementById('report-edit-theme');
+        const cur = getReportEntryThemeId(entry);
+        fillThemeSelect(themeSel, cur, getMainData().some(r => isReportThemeRow(r) && String(r['ID']) === cur) ? [] : [{ value: cur, label: '（案件未設定）' }]);
+        document.getElementById('report-edit-done').value  = toIso(getReportEntryDoneDate(entry));
+        document.getElementById('report-edit-start').value = toIso(getReportEntryStartDate(entry));
+    }
 
-        const today = reportTodayJP();
-        const occasions = getReportOccasionsForVenue(getMainData(), venue.id);
-        const next = getNextReportOccasion(getMainData(), venue.id, today);
-        const occasion = getSelectedReportOccasion();
+    document.getElementById('report-edit-save-btn')?.addEventListener('click', () => {
+        const entry = getEditingEntry();
+        if (!entry) return;
+        const text = document.getElementById('report-edit-text').value.trim();
+        if (!text) { alert('成果の内容を入力してください（消すときは「削除」を押してください）'); return; }
+        const done  = fromIso(document.getElementById('report-edit-done').value);
+        const start = fromIso(document.getElementById('report-edit-start').value);
+        if (start && done && start > done) { alert('開始日が完了にする日より後になっています'); return; }
+        entry['内容']     = text;
+        entry['タイトル'] = text.slice(0, 20);
+        entry['終了予定'] = done;
+        entry['開始予定'] = start;
+        setReportField(entry, REPORT_KEY_THEME, document.getElementById('report-edit-theme').value);
+        entry['更新日時'] = nowStr();
+        persistLocalCache();
+        editingEntryId = null;
+        renderData();
+    });
+    document.getElementById('report-edit-cancel-btn')?.addEventListener('click', () => {
+        editingEntryId = null;
+        renderData();
+    });
+    document.getElementById('report-edit-delete-btn')?.addEventListener('click', () => {
+        const entry = getEditingEntry();
+        if (!entry) return;
+        if (!confirm(`「${entryText(entry)}」を削除します。よろしいですか？`)) return;
+        setMainData(getMainData().filter(r => r !== entry));
+        persistLocalCache();
+        editingEntryId = null;
+        renderData();
+    });
 
-        const dateInput = document.getElementById('report-occasion-new-date');
-        if (dateInput && !dateInput.value) dateInput.value = today.replace(/\//g, '-');
+    // ----- 完了にする日が未定の成果 -----
 
-        const occListEl = document.getElementById('report-occasion-list');
-        occListEl.innerHTML = '';
-        if (occasions.length === 0) {
-            occListEl.innerHTML = '<p class="calendar-empty-text">日付がまだありません。「＋ 日付を追加」で登録してください</p>';
+    function renderUndated() {
+        const list = document.getElementById('report-undated-list');
+        if (!list) return;
+        list.innerHTML = '';
+        const items = filterReportEntries(getMainData(), getFilterIds()).filter(r => !getReportEntryDoneDate(r))
+            .sort((a, b) => (a['作成日時'] || '').localeCompare(b['作成日時'] || ''));
+        if (items.length === 0) { list.appendChild(el('p', 'calendar-empty-text', 'ありません')); return; }
+        items.forEach(r => {
+            const row = el('div', 'report-pool-row');
+            row.appendChild(el('span', 'report-theme-tag', themeName(getReportEntryThemeId(r))));
+            const t = el('span', 'report-pool-row-title report-entry-text', entryText(r, 80));
+            t.title = r['内容'] || '';
+            t.addEventListener('click', () => openEdit(String(r['ID'])));
+            row.appendChild(t);
+            list.appendChild(row);
+        });
+    }
+
+    // ----- 報告日と下書き -----
+
+    function getSelectedOccasion() {
+        return selectedOccasionId ? getMainData().find(r => isReportOccasionRow(r) && String(r['ID']) === selectedOccasionId) : null;
+    }
+
+    function renderOccasions() {
+        const venueSel = document.getElementById('report-occasion-venue');
+        if (venueSel) {
+            const cur = venueSel.value;
+            venueSel.innerHTML = '';
+            getVenues().forEach(v => {
+                const opt = el('option', '', v.label);
+                opt.value = v.id;
+                venueSel.appendChild(opt);
+            });
+            if (cur) venueSel.value = cur;
         }
+        const dateInput = document.getElementById('report-occasion-new-date');
+        if (dateInput && !dateInput.value) dateInput.value = toIso(todayJP());
+
+        const listEl = document.getElementById('report-occasion-list');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        const today = todayJP();
+        const occasions = getAllReportOccasions(getMainData()).slice().reverse();
+        if (getVenues().length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '先に「報告先・案件の設定」で報告先を登録してください'));
+        else if (occasions.length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '報告日がまだありません'));
         occasions.forEach(o => {
-            const chip = document.createElement('button');
+            const venueId = getReportField(o, REPORT_KEY_VENUES);
+            const chip = el('button', 'report-occasion-chip', `${venueLabel(venueId)} ${o['開始予定'] || ''}`);
             chip.type = 'button';
-            chip.className = 'report-occasion-chip';
-            if (o === occasion) chip.classList.add('report-occasion-chip--active');
-            chip.textContent = `${o['開始予定'] || '（日付なし）'}${next && o === next ? '（次回）' : ''}`;
-            chip.addEventListener('click', () => {
-                reportChosenOccasionIds.set(venue.id, String(o['ID'])); // 上の表の列もこの回を基準に表示する
-                renderReportMatrix();
-                renderReportVenuePanel();
-            });
-            occListEl.appendChild(chip);
+            chip.style.borderLeft = `4px solid ${venueColor(venueId)}`;
+            if ((o['開始予定'] || '') < today) chip.classList.add('report-occasion-chip--past');
+            if (String(o['ID']) === selectedOccasionId) chip.classList.add('report-occasion-chip--active');
+            chip.addEventListener('click', () => { selectedOccasionId = String(o['ID']); renderOccasions(); });
+            listEl.appendChild(chip);
         });
 
-        const doneDate = occasion ? (occasion['開始予定'] || today) : today;
-        const themes = getReportThemes(getMainData());
-        const themeName = (entry) => themes.find(t => String(t['ID']) === getReportEntryThemeId(entry))?.['タイトル'] || '（テーマ未設定）';
-
-        const planned = getReportEntriesByVenueState(venue.id, REPORT_STATE_PLANNED);
-        const plannedEl = document.getElementById('report-planned-list');
-        plannedEl.innerHTML = '';
-        if (planned.length === 0) plannedEl.innerHTML = '<p class="calendar-empty-text">予定の成果はありません</p>';
-        planned.forEach(entry => {
-            const line = document.createElement('div');
-            line.className = 'report-pool-row';
-            const tag = document.createElement('span');
-            tag.className = 'report-theme-tag';
-            tag.textContent = themeName(entry);
-            const text = document.createElement('span');
-            text.className = 'report-pool-row-title';
-            text.textContent = reportEntryShortText(entry, 80);
-            text.title = entry['内容'] || '';
-            const actions = document.createElement('span');
-            actions.className = 'report-pool-row-actions';
-            [
-                ['済', REPORT_STATE_DONE, `${doneDate} 付けで報告済みにします`],
-                ['見送り', REPORT_STATE_SKIPPED, ''],
-                ['予定を外す', '', ''],
-            ].forEach(([label, state, tip]) => {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'calendar-filter-bulk-btn';
-                b.textContent = label;
-                if (tip) b.title = tip;
-                b.addEventListener('click', () => {
-                    setReportEntryState(entry, venue.id, state, doneDate);
-                    persistLocalCache();
-                    renderReportMatrix();
-                    renderReportVenuePanel();
-                });
-                actions.appendChild(b);
-            });
-            line.append(tag, text, actions);
-            plannedEl.appendChild(line);
-        });
-        document.getElementById('report-bulk-done-btn').disabled = planned.length === 0;
-
-        const detailEl = document.getElementById('report-occasion-detail');
-        if (!occasion) { detailEl.style.display = 'none'; return; }
-        detailEl.style.display = '';
-        document.getElementById('report-occasion-detail-title').textContent = `${occasion['開始予定'] || ''} の報告`;
+        const detail = document.getElementById('report-occasion-detail');
+        const occ = getSelectedOccasion();
+        if (!occ) { detail.style.display = 'none'; selectedOccasionId = null; return; }
+        detail.style.display = '';
+        document.getElementById('report-occasion-detail-title').textContent = `${venueLabel(getReportField(occ, REPORT_KEY_VENUES))} ${occ['開始予定'] || ''} の下書き`;
         const draftEl = document.getElementById('report-detail-draft');
-        if (document.activeElement !== draftEl) draftEl.value = occasion['内容'] || '';
-
-        const reportedEl = document.getElementById('report-reported-list');
-        reportedEl.innerHTML = '';
-        const reported = getMainData().filter(isReportEntryRow).filter(r => {
-            const st = parseReportStates(getReportField(r, REPORT_KEY_STATES)).get(venue.id);
-            return st && st.state === REPORT_STATE_DONE && st.date === occasion['開始予定'];
-        });
-        if (reported.length === 0) reportedEl.innerHTML = '<p class="calendar-empty-text">まだありません</p>';
-        reported.forEach(entry => {
-            const chip = document.createElement('span');
-            chip.className = 'calendar-unscheduled-chip calendar-unscheduled-chip--solo';
-            chip.style.background = '#28a745';
-            chip.textContent = `${themeName(entry)}：${reportEntryShortText(entry, 20)}`;
-            chip.title = entry['内容'] || '';
-            reportedEl.appendChild(chip);
-        });
+        if (document.activeElement !== draftEl) draftEl.value = occ['内容'] || '';
     }
 
     document.getElementById('report-occasion-add-btn')?.addEventListener('click', () => {
-        const venue = getReportVenues().find(v => v.id === reportSelectedVenueId);
-        if (!venue) return;
-        const dateInput = document.getElementById('report-occasion-new-date');
-        const dateJP = dateInput?.value ? isoToJP(dateInput.value) : reportTodayJP();
-        const occasion = createReportRow(getMainData(), MAIN_DATA_COLUMNS, formatJpDatetime(new Date()), REPORT_PARA_OCCASION, {
+        const venueId = document.getElementById('report-occasion-venue')?.value;
+        if (!venueId) { alert('先に報告先を登録してください'); return; }
+        const dateJP = fromIso(document.getElementById('report-occasion-new-date')?.value) || todayJP();
+        const occ = createReportRow(getMainData(), MAIN_DATA_COLUMNS, nowStr(), REPORT_PARA_OCCASION, {
             '開始予定': dateJP,
-            'タイトル': `報告 ${venue.label} ${dateJP}`,
-        }, { [REPORT_KEY_VENUES]: venue.id });
-        getMainData().push(occasion);
+            'タイトル': `報告 ${venueLabel(venueId)} ${dateJP}`,
+        }, { [REPORT_KEY_VENUES]: venueId });
+        getMainData().push(occ);
         persistLocalCache();
-        reportChosenOccasionIds.set(venue.id, String(occasion['ID']));
-        renderReportMatrix();
-        renderReportVenuePanel();
+        selectedOccasionId = String(occ['ID']);
+        renderMain();
+        renderOccasions();
     });
 
-    function saveReportDraft() {
-        const occasion = getSelectedReportOccasion();
-        if (!occasion) return;
-        occasion['内容']     = document.getElementById('report-detail-draft').value;
-        occasion['更新日時'] = formatJpDatetime(new Date());
+    function saveDraft() {
+        const occ = getSelectedOccasion();
+        if (!occ) return;
+        occ['内容']     = document.getElementById('report-detail-draft').value;
+        occ['更新日時'] = nowStr();
         persistLocalCache();
     }
-
-    document.getElementById('report-detail-save-btn')?.addEventListener('click', () => {
-        saveReportDraft();
-        renderReportVenuePanel();
-    });
+    document.getElementById('report-detail-save-btn')?.addEventListener('click', () => { saveDraft(); renderOccasions(); });
 
     document.getElementById('report-draft-generate-btn')?.addEventListener('click', () => {
-        if (!getSelectedReportOccasion()) return;
-        const draft = buildReportDraft(getMainData(), reportSelectedVenueId);
-        if (!draft) { alert('予定の成果がありません'); return; }
+        const occ = getSelectedOccasion();
+        if (!occ) return;
+        const venueId = getReportField(occ, REPORT_KEY_VENUES);
+        const toJP = jpDateOnly(occ['開始予定']);
+        const prev = getReportOccasionsForVenue(getMainData(), venueId).find(o => jpDateOnly(o['開始予定']) < toJP);
+        const fromJP = prev ? jpDateOnly(prev['開始予定']) : '';
+        const draft = buildReportDraftForRange(getMainData(), fromJP, toJP, getFilterIds());
+        if (!draft) { alert(`${fromJP ? shortDate(fromJP) + 'の翌日〜' : ''}${shortDate(toJP)}に完了にする成果がありません`); return; }
         const draftEl = document.getElementById('report-detail-draft');
-        if (draftEl.value.trim() && !confirm('現在の下書きを、予定の成果から作った内容で置き換えます。よろしいですか？')) return;
+        if (draftEl.value.trim() && !confirm('今の下書きを、成果から作った内容で置き換えます。よろしいですか？')) return;
         draftEl.value = draft;
-        saveReportDraft();
-        renderReportVenuePanel();
-    });
-
-    document.getElementById('report-bulk-done-btn')?.addEventListener('click', () => {
-        const venueId = reportSelectedVenueId;
-        const planned = getReportEntriesByVenueState(venueId, REPORT_STATE_PLANNED);
-        if (planned.length === 0) return;
-        const occasion = getSelectedReportOccasion();
-        const doneDate = occasion ? (occasion['開始予定'] || reportTodayJP()) : reportTodayJP();
-        if (!confirm(`予定の成果 ${planned.length} 件を、${doneDate} 付けで報告済みにします。よろしいですか？`)) return;
-
-        if (occasion && !(occasion['内容'] || '').trim()) {
-            occasion['内容']     = buildReportDraft(getMainData(), venueId);
-            occasion['更新日時'] = formatJpDatetime(new Date());
-        }
-        planned.forEach(entry => setReportEntryState(entry, venueId, REPORT_STATE_DONE, doneDate));
-        persistLocalCache();
-        renderReportMatrix();
-        renderReportVenuePanel();
+        saveDraft();
+        renderOccasions();
     });
 
     document.getElementById('report-occasion-delete-btn')?.addEventListener('click', () => {
-        const occasion = getSelectedReportOccasion();
-        if (!occasion) return;
-        if (!confirm(`「${occasion['開始予定'] || occasion['タイトル']}」を削除します。報告済みの記録（成果側の日付）は残ります。よろしいですか？`)) return;
-        setMainData(getMainData().filter(r => r !== occasion));
-        reportChosenOccasionIds.delete(reportSelectedVenueId);
+        const occ = getSelectedOccasion();
+        if (!occ) return;
+        if (!confirm(`報告日「${venueLabel(getReportField(occ, REPORT_KEY_VENUES))} ${occ['開始予定'] || ''}」を削除します。よろしいですか？`)) return;
+        setMainData(getMainData().filter(r => r !== occ));
+        selectedOccasionId = null;
         persistLocalCache();
-        renderReportMatrix();
-        renderReportVenuePanel();
+        renderMain();
+        renderOccasions();
     });
 
-    // ----- 設定（報告先・テーマ） -----
+    // ----- 報告先・案件の設定 -----
 
-    function renderReportSettings() {
+    function renderSettings() {
         const editor = document.getElementById('report-venue-editor-text');
         if (editor && document.activeElement !== editor) {
-            editor.value = getOrCreateReportStructureRow()['内容'] || '';
+            editor.value = getMainData().find(isReportStructureRow)?.['内容'] || '';
         }
-
         const listEl = document.getElementById('report-theme-list');
         if (!listEl) return;
         listEl.innerHTML = '';
-        const venues  = getReportVenues();
-        const themes  = getReportThemes(getMainData());
+        const tree = getReportThemeTree(getMainData());
         const entries = getMainData().filter(isReportEntryRow);
-        if (themes.length === 0) listEl.innerHTML = '<p class="calendar-empty-text">テーマがまだありません</p>';
+        if (tree.length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '案件がまだありません'));
 
-        themes.forEach(theme => {
-            const themeId = String(theme['ID']);
-            const box = document.createElement('div');
-            box.className = 'report-theme-item';
-
-            const head = document.createElement('div');
-            head.className = 'report-theme-item-head';
-            const nameBtn = document.createElement('button');
+        tree.forEach(n => {
+            const theme = n.row;
+            const box = el('div', 'report-theme-item');
+            box.style.marginLeft = `${n.depth * 16}px`;
+            const head = el('div', 'report-theme-item-head');
+            const nameBtn = el('button', 'report-theme-name-btn', n.name);
             nameBtn.type = 'button';
-            nameBtn.className = 'report-theme-name-btn';
-            nameBtn.textContent = theme['タイトル'] || '（無題）';
-            nameBtn.title = 'クリックで名称変更';
+            nameBtn.title = 'クリックで名前を変える';
             nameBtn.addEventListener('click', () => {
-                const name = (prompt('新しい名称を入力してください', theme['タイトル'] || '') || '').trim();
+                const name = (prompt('新しい名前を入力してください', theme['タイトル'] || '') || '').trim();
                 if (!name) return;
                 theme['タイトル'] = name;
-                theme['更新日時'] = formatJpDatetime(new Date());
+                theme['更新日時'] = nowStr();
                 persistLocalCache();
-                renderReportTab();
+                render();
             });
-            const count = entries.filter(e => getReportEntryThemeId(e) === themeId).length;
-            const countEl = document.createElement('span');
-            countEl.className = 'report-theme-count';
-            countEl.textContent = `${count}件`;
-            const delBtn = document.createElement('button');
-            delBtn.type = 'button';
-            delBtn.className = 'calendar-danger-btn';
-            delBtn.textContent = '削除';
-            delBtn.addEventListener('click', () => {
-                const msg = count > 0
-                    ? `テーマ「${theme['タイトル']}」と、配下の成果 ${count} 件を削除します。よろしいですか？（この操作は取り消せません）`
-                    : `テーマ「${theme['タイトル']}」を削除します。よろしいですか？`;
-                if (!confirm(msg)) return;
-                setMainData(getMainData().filter(r => r !== theme && !(isReportEntryRow(r) && getReportEntryThemeId(r) === themeId)));
-                persistLocalCache();
-                renderReportTab();
-            });
-            head.append(nameBtn, countEl, delBtn);
-            box.appendChild(head);
+            const count = entries.filter(e => getReportEntryThemeId(e) === n.id).length;
+            const countEl = el('span', 'report-theme-count', `${count}件`);
 
-            const defaults = new Set(splitReportIds(getReportField(theme, REPORT_KEY_VENUES)));
-            const checks = document.createElement('div');
-            checks.className = 'report-tag-checkboxes';
-            const caption = document.createElement('span');
-            caption.className = 'calendar-dayplan-hint';
-            caption.textContent = '既定の報告先：';
-            checks.appendChild(caption);
-            venues.forEach(v => {
-                const label = document.createElement('label');
-                label.className = 'report-tag-checkbox';
-                const cb = document.createElement('input');
-                cb.type = 'checkbox';
-                cb.checked = defaults.has(v.id);
-                cb.addEventListener('change', () => {
-                    if (cb.checked) defaults.add(v.id); else defaults.delete(v.id);
-                    setReportField(theme, REPORT_KEY_VENUES, venues.map(x => x.id).filter(id => defaults.has(id)).join(','));
-                    theme['更新日時'] = formatJpDatetime(new Date());
-                    persistLocalCache();
-                    updateReportQuickCaptureHint();
-                });
-                label.append(cb, document.createTextNode(v.label));
-                checks.appendChild(label);
+            const parentSel = el('select', 'report-theme-parent');
+            parentSel.title = '親の案件';
+            fillThemeSelect(parentSel, getReportThemeParentId(theme), [{ value: '', label: '（親なし）' }],
+                getReportThemeDescendantIds(getMainData(), n.id));
+            parentSel.addEventListener('change', () => {
+                const pid = parentSel.value;
+                if (wouldCreateThemeCycle(getMainData(), n.id, pid)) { alert('自分の下の案件は親にできません'); render(); return; }
+                setReportField(theme, REPORT_KEY_PARENT, pid);
+                theme['更新日時'] = nowStr();
+                persistLocalCache();
+                render();
             });
-            box.appendChild(checks);
+
+            const delBtn = el('button', 'calendar-danger-btn', '削除');
+            delBtn.type = 'button';
+            delBtn.addEventListener('click', () => {
+                const children = tree.filter(c => getReportThemeParentId(c.row) === n.id);
+                const msg = `案件「${n.name}」を削除します。` +
+                    (count > 0 ? `この案件の成果 ${count} 件も削除します。` : '') +
+                    (children.length > 0 ? `下の案件 ${children.length} 件は、1つ上の階層へ移します。` : '') + 'よろしいですか？';
+                if (!confirm(msg)) return;
+                const parentId = getReportThemeParentId(theme);
+                children.forEach(c => { setReportField(c.row, REPORT_KEY_PARENT, parentId); c.row['更新日時'] = nowStr(); });
+                setMainData(getMainData().filter(r => r !== theme && !(isReportEntryRow(r) && getReportEntryThemeId(r) === n.id)));
+                if (filterThemeId === n.id) { filterThemeId = ''; saveLocal(FILTER_KEY, ''); }
+                persistLocalCache();
+                render();
+            });
+            head.append(nameBtn, countEl, parentSel, delBtn);
+            box.appendChild(head);
             listEl.appendChild(box);
         });
     }
 
     document.getElementById('report-theme-add-btn')?.addEventListener('click', () => {
-        const name = (prompt('テーマの名称を入力してください') || '').trim();
+        const name = (prompt('案件の名前を入力してください') || '').trim();
         if (!name) return;
-        createReportThemeRow(name);
-        renderReportTab();
+        createTheme(name);
+        render();
     });
 
     document.getElementById('report-venue-editor-save-btn')?.addEventListener('click', () => {
         const editor = document.getElementById('report-venue-editor-text');
         const tree = assignReportNodeIds(parseReportStructure(editor.value));
         const newIds = new Set(flattenReportTree(tree).map(n => n.id));
-        const removed = getReportVenues().filter(v => !newIds.has(v.id));
+        const removed = getVenues().filter(v => !newIds.has(v.id));
         if (removed.length > 0) {
             const removedIds = new Set(removed.map(v => v.id));
             const occCount = getMainData().filter(r => isReportOccasionRow(r) && removedIds.has(getReportField(r, REPORT_KEY_VENUES))).length;
-            const msg = `報告先「${removed.map(v => v.label).join('、')}」を削除します。紐づく日付 ${occCount} 件と、成果に記録された状態も削除されます。よろしいですか？（この操作は取り消せません）`;
-            if (!confirm(msg)) return;
+            if (!confirm(`報告先「${removed.map(v => v.label).join('、')}」を削除します。その報告日 ${occCount} 件も削除します。よろしいですか？`)) return;
             setMainData(getMainData().filter(r => !(isReportOccasionRow(r) && removedIds.has(getReportField(r, REPORT_KEY_VENUES)))));
-            getMainData().filter(isReportEntryRow).forEach(entry => {
-                const states = parseReportStates(getReportField(entry, REPORT_KEY_STATES));
-                removedIds.forEach(id => states.delete(id));
-                setReportField(entry, REPORT_KEY_STATES, stringifyReportStates(states));
-            });
-            removedIds.forEach(id => reportChosenOccasionIds.delete(id));
-            if (removedIds.has(reportSelectedVenueId)) reportSelectedVenueId = null;
         }
-        const row = getOrCreateReportStructureRow();
+        const row = getOrCreateStructureRow();
         row['内容']     = stringifyReportStructure(tree);
-        row['更新日時'] = formatJpDatetime(new Date());
+        row['更新日時'] = nowStr();
         persistLocalCache();
         editor.blur();
-        renderReportTab();
+        render();
     });
 
-    return { render: renderReportTab };
+    return { render };
 }

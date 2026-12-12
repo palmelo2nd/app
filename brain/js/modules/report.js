@@ -1,16 +1,16 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート（純粋なパース・計算のみ。DOM操作はapp.js側で行う）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=89';
+import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=90';
 
 // 報告データは通常のmainData行を流用し、システム列 { 種別: '報告', 報告区分: … } で行の種類を区別する
 // (1日タスクが { 種別: '1日タスク' } で特殊行を表すのと同じ考え方。2026-10-28まではデータ区分='報告'・PARA区分で区別していた)。
 // 2026-10-14、「テーマ × 報告先」のマトリクス方式へ再設計した（旧: エントリを報告先ノードにタグ付けし、
 // 報告タイミング行の備考欄で報告/見送りを仕分ける方式）。
 //   構造行   : 報告先（会議・月報など）の一覧。内容欄にDSL `[sN] ラベル`。通常1件のみ。
-//   テーマ行 : 成果をまとめる単位（DSSなど）。タイトル=テーマ名、システム列の報告先=既定の報告先ID（カンマ区切り）。
-//   エントリ行: 成果1件。内容=本文、システム列のテーマID=テーマ行のID、報告状態=報告先ごとの状態DSL。
-//   タイミング行: 報告先ごとの個別の日付。システム列の報告先=報告先ID、開始予定=日付、内容=報告用下書き。
+//   テーマ行 : 画面では「案件」。成果をまとめる単位（DSSなど）。タイトル=案件名、システム列の親案件ID=親の案件（任意）。
+//   エントリ行: 成果1件。内容=本文、システム列のテーマID=案件行のID、開始予定=開始日（任意）、終了予定=完了にする日。
+//   タイミング行: 報告日。システム列の報告先=報告先ID、開始予定=日付、内容=報告用下書き。
 // （2026-10-28まで、報告先・テーマIDはInput列、報告状態はOutput列に入っていた）
 export const REPORT_PARA_STRUCTURE = '構造';
 export const REPORT_PARA_THEME     = 'テーマ';
@@ -18,13 +18,10 @@ export const REPORT_PARA_ENTRY     = 'エントリ';
 export const REPORT_PARA_OCCASION  = 'タイミング';
 
 // システム列の項目名
-export const REPORT_KEY_VENUES = '報告先';   // テーマ行：既定の報告先ID（カンマ区切り）／タイミング行：報告先ID
-export const REPORT_KEY_THEME  = 'テーマID'; // エントリ行：所属テーマ行のID
-export const REPORT_KEY_STATES = '報告状態'; // エントリ行：報告先ごとの状態DSL
-
-export const REPORT_STATE_PLANNED = '予定';
-export const REPORT_STATE_DONE    = '済';
-export const REPORT_STATE_SKIPPED = '見送り';
+export const REPORT_KEY_VENUES = '報告先';   // タイミング行：報告先ID（2026-12-13までテーマ行の既定の報告先にも使っていた）
+export const REPORT_KEY_THEME  = 'テーマID'; // エントリ行：所属案件（テーマ行）のID
+export const REPORT_KEY_PARENT = '親案件ID'; // テーマ（案件）行：親の案件ID（2026-12-13）
+// 2026-12-13まで、エントリ行は報告先ごとの状態（報告状態：`sN 予定|済 日付|見送り`）を持っていた。マトリクスとともに外した。
 
 /** row が指定の報告区分の報告行かどうかを判定する。 */
 function isReportKind(row, reportKind) {
@@ -164,75 +161,138 @@ export function flattenReportTree(tree) {
     return out;
 }
 
-// ===== テーマ・エントリ・状態 =====
+// ===== 案件・成果・報告日 =====
+// 2026-12-13、報告の完了日カレンダーへ作り替え（計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）。
+// テーマ行を画面では「案件」と呼び、システム列の親案件IDで親子を持つ（brainの親ID列は使わない。プロジェクトツリーに混ざらないように）。
+// 成果行は 開始予定（任意）〜終了予定（＝完了にする日）を持つ。brainのタスクとはつながない。
+// 報告先ごとの状態（報告状態）とマトリクスはこのとき外した。
 
-/** テーマ行を作成日時の昇順（登録順）で返す。AIの採番はマイナスで減らしていくため、IDの大小では並べない（lab 261121）。 */
+/** 案件行を作成日時の昇順（登録順）で返す。AIの採番はマイナスで減らしていくため、IDの大小では並べない（lab 261121）。 */
 export function getReportThemes(mainData) {
     return mainData
         .filter(isReportThemeRow)
         .sort((a, b) => (a['作成日時'] || '').localeCompare(b['作成日時'] || ''));
 }
 
-/** エントリ行の所属テーマID（テーマ行のID）を返す。 */
+/** 成果行の所属案件ID（案件行のID）を返す。 */
 export function getReportEntryThemeId(row) {
     return getReportField(row, REPORT_KEY_THEME);
 }
 
+/** 案件行の親案件IDを返す（無ければ空文字）。 */
+export function getReportThemeParentId(row) {
+    return getReportField(row, REPORT_KEY_PARENT);
+}
+
 /**
- * エントリ行の報告状態DSL（getReportField(row, REPORT_KEY_STATES)）をパースする。1行1件、`sN 予定` / `sN 見送り` / `sN 済 yyyy/mm/dd`形式。
- * 行が無い報告先は「対象外（空）」を表す。
+ * 案件を親子の順に並べた一覧を返す（親の直後に子、字下げの深さ付き）。
+ * 親が見つからない・循環している案件は最上位として扱う。
  *
- * (4) アウトプット: Map<報告先ID, { state, date }>
+ * (2) インプット: mainData
+ * (4) アウトプット: { row, id, name, depth }[]
  */
-export function parseReportStates(text) {
-    const map = new Map();
-    const re = /^(s\d+)\s+(予定|済|見送り)(?:\s+(\S+))?$/;
-    for (const rawLine of String(text || '').split(/\r?\n/)) {
-        const m = re.exec(rawLine.trim());
-        if (m) map.set(m[1], { state: m[2], date: m[3] || '' });
+export function getReportThemeTree(mainData) {
+    const themes = getReportThemes(mainData);
+    const ids = new Set(themes.map(t => String(t['ID'])));
+    const childrenOf = new Map();
+    const roots = [];
+    for (const t of themes) {
+        const pid = getReportThemeParentId(t);
+        if (pid && ids.has(pid) && pid !== String(t['ID'])) {
+            if (!childrenOf.has(pid)) childrenOf.set(pid, []);
+            childrenOf.get(pid).push(t);
+        } else {
+            roots.push(t);
+        }
     }
-    return map;
+    const out = [];
+    const seen = new Set();
+    const walk = (nodes, depth) => {
+        for (const t of nodes) {
+            const id = String(t['ID']);
+            if (seen.has(id)) continue;
+            seen.add(id);
+            out.push({ row: t, id, name: t['タイトル'] || '（無題）', depth });
+            walk(childrenOf.get(id) || [], depth + 1);
+        }
+    };
+    walk(roots, 0);
+    // 循環していて根から辿れなかった案件も落とさない
+    for (const t of themes) {
+        const id = String(t['ID']);
+        if (!seen.has(id)) { seen.add(id); out.push({ row: t, id, name: t['タイトル'] || '（無題）', depth: 0 }); }
+    }
+    return out;
 }
 
-/** parseReportStatesの結果を報告状態DSLテキストに戻す。 */
-export function stringifyReportStates(map) {
-    const lines = [];
-    for (const [venueId, { state, date }] of map) {
-        lines.push(state === REPORT_STATE_DONE && date ? `${venueId} ${state} ${date}` : `${venueId} ${state}`);
+/** 指定の案件と、その子孫の案件IDの集合を返す（循環していても止まる）。 */
+export function getReportThemeDescendantIds(mainData, themeId) {
+    const themes = getReportThemes(mainData);
+    const result = new Set([String(themeId)]);
+    let added = true;
+    while (added) {
+        added = false;
+        for (const t of themes) {
+            const id = String(t['ID']);
+            if (!result.has(id) && result.has(getReportThemeParentId(t))) { result.add(id); added = true; }
+        }
     }
-    return lines.join('\n');
+    return result;
 }
 
-/** セルタップ時の状態の送り順（空 → 予定 → 済 → 見送り → 空）。 */
-export function nextReportState(current) {
-    switch (current) {
-        case '':                    return REPORT_STATE_PLANNED;
-        case REPORT_STATE_PLANNED:  return REPORT_STATE_DONE;
-        case REPORT_STATE_DONE:     return REPORT_STATE_SKIPPED;
-        default:                    return '';
-    }
+/** 案件themeIdの親をnewParentIdにすると循環するか（自分自身や子孫を親にしようとしているか）。 */
+export function wouldCreateThemeCycle(mainData, themeId, newParentId) {
+    if (!newParentId) return false;
+    return getReportThemeDescendantIds(mainData, themeId).has(String(newParentId));
 }
 
-/** エントリに「予定」または「見送り」の報告先が残っている（＝まだ報告が完了していない）か。 */
-export function hasUnfinishedReportState(row) {
-    for (const { state } of parseReportStates(getReportField(row, REPORT_KEY_STATES)).values()) {
-        if (state === REPORT_STATE_PLANNED || state === REPORT_STATE_SKIPPED) return true;
-    }
-    return false;
+/** 成果行の完了にする日（終了予定の日付部分 yyyy/mm/dd、無ければ空文字）。 */
+export function getReportEntryDoneDate(row) {
+    return String(row['終了予定'] || '').slice(0, 10);
 }
 
-/** 指定報告先の報告タイミング行を、開始予定（日付）の新しい順で返す。 */
+/** 成果行の開始日（開始予定の日付部分、無ければ空文字）。 */
+export function getReportEntryStartDate(row) {
+    return String(row['開始予定'] || '').slice(0, 10);
+}
+
+/**
+ * 成果を絞り込む。themeFilterIds が null なら案件で絞らない（Set なら、その案件IDに属する成果だけ）。
+ * (4) アウトプット: 成果行の配列（元の配列は壊さない）
+ */
+export function filterReportEntries(mainData, themeFilterIds) {
+    return mainData.filter(isReportEntryRow)
+        .filter(r => !themeFilterIds || themeFilterIds.has(getReportEntryThemeId(r)));
+}
+
+/** 指定報告先の報告日（タイミング行）を、開始予定（日付）の新しい順で返す。 */
 export function getReportOccasionsForVenue(mainData, venueId) {
     return mainData
         .filter(r => isReportOccasionRow(r) && getReportField(r, REPORT_KEY_VENUES) === venueId)
         .sort((a, b) => (b['開始予定'] || '').localeCompare(a['開始予定'] || ''));
 }
 
-/** 今日（yyyy/mm/dd）以降で最も近い報告タイミング行を返す（無ければnull）。 */
-export function getNextReportOccasion(mainData, venueId, todayJP) {
-    const upcoming = getReportOccasionsForVenue(mainData, venueId)
-        .filter(r => (r['開始予定'] || '') >= todayJP);
-    return upcoming.length > 0 ? upcoming[upcoming.length - 1] : null;
+/** すべての報告日（タイミング行）を日付の古い順で返す。 */
+export function getAllReportOccasions(mainData) {
+    return mainData.filter(isReportOccasionRow)
+        .sort((a, b) => (a['開始予定'] || '').localeCompare(b['開始予定'] || ''));
+}
+
+/** 今日（yyyy/mm/dd）以降で最も近い報告日（報告先を問わない）を返す（無ければnull）。 */
+export function getNextReportOccasionAny(mainData, todayJP) {
+    return getAllReportOccasions(mainData).find(r => (r['開始予定'] || '') >= todayJP) || null;
+}
+
+/**
+ * 案件（と子孫）の成果のうち、dateJP までに完了扱いになっている件数を返す。
+ * (2) インプット: mainData, themeId, dateJP（yyyy/mm/dd）
+ * (4) アウトプット: { done, total }（total は案件と子孫の成果の全件。完了にする日が未定のものも含む）
+ */
+export function countReportThemeDoneBy(mainData, themeId, dateJP) {
+    const ids = getReportThemeDescendantIds(mainData, themeId);
+    const entries = filterReportEntries(mainData, ids);
+    const done = entries.filter(r => { const d = getReportEntryDoneDate(r); return d && d <= dateJP; }).length;
+    return { done, total: entries.length };
 }
 
 /** 本文を箇条書き1項目にする（2行目以降は2スペースでインデント）。 */
@@ -242,31 +302,29 @@ function formatReportBullet(text) {
 }
 
 /**
- * 指定報告先で「予定」になっているエントリを、テーマごとの見出し付き箇条書きにして返す（報告用下書きの元）。
+ * 報告日の下書きを作る。完了にする日が fromJP より後で toJP 以前（前回の報告日の翌日〜今回の報告日）の成果を、
+ * 案件ごとの見出し付き箇条書きにする。fromJP が空なら toJP 以前の全部。
  *
- * (2) インプット: mainData, venueId
- * (3) メイン: テーマ順に、作成日時の古い順でエントリを並べる
+ * (2) インプット: mainData, fromJP, toJP, themeFilterIds（null で全案件）
+ * (3) メイン: 案件の木の順に、完了にする日の古い順で並べる
  * (4) アウトプット: 下書きテキスト（該当なしなら空文字）
  */
-export function buildReportDraft(mainData, venueId) {
-    const entries = mainData.filter(isReportEntryRow)
-        .filter(r => parseReportStates(getReportField(r, REPORT_KEY_STATES)).get(venueId)?.state === REPORT_STATE_PLANNED)
-        .sort((a, b) => (a['作成日時'] || '').localeCompare(b['作成日時'] || ''));
-    const themes = getReportThemes(mainData);
+export function buildReportDraftForRange(mainData, fromJP, toJP, themeFilterIds = null) {
+    const entries = filterReportEntries(mainData, themeFilterIds).filter(r => {
+        const d = getReportEntryDoneDate(r);
+        return d && d <= toJP && (!fromJP || d > fromJP);
+    }).sort((a, b) => getReportEntryDoneDate(a).localeCompare(getReportEntryDoneDate(b)));
+    const tree = getReportThemeTree(mainData);
+    const known = new Set(tree.map(n => n.id));
+    const groups = [...tree.map(n => ({ id: n.id, name: n.name })), { id: null, name: '（案件未設定）' }];
     const blocks = [];
-    const themeIds = themes.map(t => String(t['ID']));
-    const groups = [
-        ...themes.map(t => ({ id: String(t['ID']), name: t['タイトル'] || '（無題）' })),
-        { id: null, name: '（テーマ未設定）' },
-    ];
     for (const g of groups) {
         const items = entries.filter(r => {
             const tid = getReportEntryThemeId(r);
-            return g.id === null ? !themeIds.includes(tid) : tid === g.id;
+            return g.id === null ? !known.has(tid) : tid === g.id;
         });
         if (items.length === 0) continue;
         blocks.push(`■${g.name}\n` + items.map(r => formatReportBullet(r['内容'] || r['タイトル'])).join('\n'));
     }
     return blocks.join('\n\n');
 }
-

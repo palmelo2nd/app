@@ -21,7 +21,7 @@
 | `[BR-GANTT]` | ガントチャート | `README.md`の1.4 | `js/views/gantt.js`・`js/modules/gantt.js` |
 | `[BR-WORK]` | 勤務歴 | `README.md`の1.6 | `js/views/workCalendar.js`・`js/modules/workCalendar.js` |
 | `[BR-PJ]` | プロジェクト（ツリー・管理表） | `README.md`の1.7・1.14 | `js/views/projectTree.js`・`js/views/projectAdmin.js` |
-| `[BR-REPORT]` | 報告 | `README.md`の1.8 | `js/views/report.js`・`js/modules/report.js` |
+| `[BR-REPORT]` | 報告（完了日カレンダー。2026-12-13、計画書`app_data/docs/brain/261213_報告の完了日カレンダー.md`。成果の完了にする日は`終了予定`、案件の親子はシステム列`親案件ID`。brainの`親ID`は報告の行に使わない） | `README.md`の1.8 | `js/views/report.js`・`js/modules/report.js` |
 | `[BR-LIST]` | タスクの一覧（対応中ほか・タスク一覧） | `README.md`の1.11・1.15 | `js/views/taskLists.js`・`js/views/taskTable.js` |
 | `[BR-RECUR]` | 繰返しタスク | `README.md`の1.12 | `js/views/recurringList.js`・`js/modules/recurring.js` |
 | `[BR-MM]` | MM（マインドマップ） | `README.md`の1.17 | `js/views/mindMap.js`・`js/modules/mindMap.js`・`js/views/diagramZoom.js` |
