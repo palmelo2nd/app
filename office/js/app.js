@@ -7,8 +7,8 @@
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=22';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=22';
+import { fetchFile, putFile } from './modules/github.js?v=23';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=23';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -41,7 +41,7 @@ const DEPTS = [MANAGER, ...DESK_DEPTS];
 const ALL_DEPTS = [SECRETARY, ...DEPTS];
 const BOSS_COLOR = '#37474f';
 const STATE_LABEL = { '送信済み': '作業中', '待ち': '順番待ち', '保留': '保留（ご本人への質問など）', '確認待ち': '確認待ち（ご本人の確認）', '取りまとめ': '取りまとめ中' };
-const VIEW_TITLE = { weather: '窓（今日の天気）', board: '掲示板', case: '書類ケース（やりたいこと）', inbox: '未決ボックス（判断待ち）', shelf: '本棚', ask: '秘書への依頼' };
+const VIEW_TITLE = { weather: '窓（今日の天気）', board: '掲示板', case: '書類ケース（やりたいこと）', inbox: '未決ボックス（未確認の報告書・判断待ち）', shelf: '本棚', ask: '秘書への依頼' };
 
 // [OF-APPS] アプリと物の対応（workの論点15）。表示するアプリは app_data/index/apps.json に従う。
 // 名前はindex_commonのAPPSと同じ。物の決まっていないアプリは受付の案内板に並ぶ（論点16）
@@ -399,16 +399,19 @@ function wall() {
 
 // ---- 上の段：社長と秘書 ----
 
-// 社長の席：机の左に書類ケース（やりたいこと）、右に未決ボックス（判断待ち）、手元に手帳（Diary）
+// 社長の席：机の左に書類ケース（やりたいこと）、右に未決ボックス（未確認の報告書と判断待ち）、手元に手帳（Diary）
+// 未決ボックスの赤い数字と書類の束は、未確認の報告書の件数（2026-12-13、brain #-469。それまでは判断待ちの件数）
+function reportCount() { return portal?.未確認の報告書?.length || 0; }
+
 function bossCell() {
     const x0 = 0, deskTop = TOP + 62;
-    const waiting = portal?.判断待ち?.length || 0;
+    const waiting = reportCount();
     const papers = Math.min(waiting, 5);
     const stack = Array.from({ length: papers }, (_, n) =>
         `<rect x="${x0 + 141}" y="${deskTop - 6 - n * 3}" width="26" height="3" fill="#fff" stroke="#c9d1de" stroke-width=".6"/>`).join('');
     return `<g class="cell">
       <rect x="${x0 + 65}" y="${deskTop - 42}" width="34" height="36" rx="8" fill="#3b2f2a"/>
-      <g class="boss" tabindex="0" role="button" aria-label="社長（判断待ちを見る）" data-view="inbox">
+      <g class="boss" tabindex="0" role="button" aria-label="社長（未確認の報告書と判断待ちを見る）" data-view="inbox">
         ${seatedBody(x0 + 82, deskTop, BOSS_COLOR, false)}
         <path d="M${x0 + 82} ${deskTop - 21} l-3 6 l3 7 l3 -7z" fill="#c0392b"/>
       </g>
@@ -424,7 +427,7 @@ function bossCell() {
       ${appProp('diary', `<rect x="${x0 + 100}" y="${deskTop - 18}" width="26" height="20" fill="transparent"/>
         <rect x="${x0 + 103}" y="${deskTop - 9}" width="20" height="9" rx="1" fill="#8e244d" transform="rotate(-8 ${x0 + 113} ${deskTop - 4})"/>
         <rect x="${x0 + 104}" y="${deskTop - 8}" width="2" height="8" fill="#f9a825" transform="rotate(-8 ${x0 + 113} ${deskTop - 4})"/>`, 'Diary（社長の机の手帳）')}
-      <g class="prop" tabindex="0" role="button" aria-label="未決ボックス（判断待ち${waiting}件）" data-view="inbox">
+      <g class="prop" tabindex="0" role="button" aria-label="未決ボックス（未確認の報告書${waiting}件）" data-view="inbox">
         <rect x="${x0 + 132}" y="${deskTop - 36}" width="44" height="38" fill="transparent"/>
         ${stack}
         <path d="M${x0 + 136} ${deskTop - 10} h36 l-3 10 h-30z" fill="#8d6e63"/>
@@ -846,11 +849,29 @@ function renderAsk() {
       <p class="sub">すぐ：このあと秘書の会話を開き「${ASK_WORD}」と送ると、秘書が立ち上げます／あとで：秘書が次に動くとき（朝の案内・会話の始め）にまとめて拾います。</p>`;
 }
 
+// 未確認の報告書（2026-12-13、brain #-469）：確認はReadingのlogの「報告書」で押す
+function reportLink() {
+    return appShown('reading') ? `<a class="app-btn" href="${appUrl('reading')}?m=log">Readingの報告書を開く</a>` : '';
+}
+
+function reportItems(list) {
+    return `<ul class="tlist">${list.map(x => `<li><span class="dot" style="background:${deptColor(x.部署)}"></span>
+        ${escapeHtml(x.件名)}<span class="sub">（${escapeHtml(x.部署 || '-')}${x.日付 ? `・${escapeHtml(shortDate(x.日付))}` : ''}${x.brain ? `・${escapeHtml(x.brain)}` : ''}）</span></li>`).join('')}</ul>`;
+}
+
+function reportsBody() {
+    const list = portal?.未確認の報告書;
+    if (!list) return '<p class="sub">PCの定期処理が新しくなると出ます。</p>';
+    const body = list.length ? reportItems(list) : '<p class="sub">未確認の報告書はありません。</p>';
+    return body + reportLink() + '<p class="sub">Readingで「承認」などを押すと、5分ほどで数が減ります。</p>';
+}
+
 function renderInbox() {
     if (!portal) return notYet;
+    const reports = `<h4 class="md-h">未確認の報告書（${reportCount()}件）</h4>${reportsBody()}`;
     const list = portal.判断待ち || [];
-    if (!list.length) return '<p class="sub">判断待ちの書類はありません。</p>';
-    return `<p class="sub">台帳で保留・確認待ちの依頼と、workファイルでご本人待ちのもの（${list.length}件）</p>
+    if (!list.length) return reports + '<h4 class="md-h">判断待ち</h4><p class="sub">判断待ちの書類はありません。</p>';
+    return `${reports}<h4 class="md-h">判断待ち（${list.length}件）</h4><p class="sub">台帳で保留・確認待ちの依頼と、workファイルでご本人待ちのもの</p>
       <div class="inbox">${list.map(x => `<div class="detail-item">
         <div class="detail-head"><span class="dot" style="background:${deptColor(x.部署)}"></span>
           <strong>${escapeHtml(x.部署)}</strong><span class="badge${x.種類 !== 'work' ? ` state-${escapeHtml(x.種類)}` : ''}">${x.種類 === 'work' ? 'work' : escapeHtml(x.種類)}</span></div>
@@ -896,7 +917,7 @@ function renderApps() {
 
 // ===== [OF-TEXT] テキスト表示（2026-12-03、brain #-296。lab「officeのテキスト化」） =====
 // 上部のトグルがONのとき（既定）、絵を出さず、status.json・portal.jsonの情報を箇条書きで出す。
-// 並び：更新時刻→今日の通知（開）→いまの依頼（開）→判断待ち（開）→やりたいこと→天気→チャレンジ・お金→本棚の調べ物→アプリの一覧（以上は閉）。
+// 並び：更新時刻→今日の通知（開）→いまの依頼（開）→未確認の報告書（開）→判断待ち（開）→やりたいこと→天気→チャレンジ・お金→本棚の調べ物→アプリの一覧（以上は閉）。
 // 操作は絵と同じ：やりたいことから秘書へ依頼（すぐ／あとで）、アプリはリンク
 
 function textSec(key, title, count, body, open = false) {
@@ -930,6 +951,11 @@ function textRequests(groups) {
     const body = (total ? blocks : '<p class="sub">いまの依頼はありません。</p>') + clean
         + (idle.length ? `<p class="sub">空き・待機中：${idle.map(escapeHtml).join('、')}</p>` : '');
     return textSec('requests', 'いまの依頼', total, body, true);
+}
+
+function textReports() {
+    if (!portal) return textSec('reports', '未確認の報告書', null, notYet, true);
+    return textSec('reports', '未確認の報告書', reportCount(), reportsBody(), true);
 }
 
 function textInbox() {
@@ -992,6 +1018,7 @@ function renderText(groups, stale) {
       <p class="sub legend">更新：${escapeHtml(shortTime(status.更新))}${offline ? '（前回の内容）' : ''}</p>
       ${notice}
       ${textRequests(groups)}
+      ${textReports()}
       ${textInbox()}
       ${textYaritai()}
       ${textWeather()}
@@ -1080,7 +1107,7 @@ function render(force = false) {
         });
         return;
     }
-    const waiting = portal?.判断待ち?.length || 0;
+    const waiting = reportCount();
     const unread = portal?.本棚?.調べ物?.length || 0;
     view.innerHTML = `
       ${stale ? `<div class="notice">${staleText()}</div>` : ''}

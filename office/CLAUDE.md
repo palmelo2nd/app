@@ -11,7 +11,7 @@
 |---|---|---|---|
 | `[OF-VIEW]` | 部屋の絵・状態ごとの動き・案件の情報 | `README.md` | `js/app.js` |
 | `[OF-STATUS]` | 状態のまとめの定期処理（OfficeStatusPush） | `README.md` | `tools/office_status.py`・`tools/register_task.ps1` |
-| `[OF-PORTAL]` | 作業のポータル：社長と秘書の席・掲示板（天気・チャレンジ・お金の実績）・書類ケース・未決ボックス・本棚・片付けの確認待ち（portal.json・status.json） | `README.md`の「作業のポータル」 | `js/app.js`・`tools/office_status.py`の`build_portal`・`build_cleanup` |
+| `[OF-PORTAL]` | 作業のポータル：社長と秘書の席・掲示板（天気・チャレンジ・お金の実績）・書類ケース・未決ボックス（未確認の報告書と判断待ち）・本棚・片付けの確認待ち（portal.json・status.json） | `README.md`の「作業のポータル」 | `js/app.js`・`tools/office_status.py`の`build_portal`・`build_cleanup`・`unconfirmed_reports` |
 | `[OF-NOTICE]` | 掲示板の今日の通知（定期の要実施・gitの点検・曜日の定例・d02・情報収集・ニュース）とチャレンジの設定数 | `README.md`の「今日の通知」 | `tools/office_status.py`の`build_notice`・`notice_news`・`challenge_count`・`js/app.js`の`renderNotice` |
 | `[OF-TASKWATCH]` | 定期処理の見張り（未登録・無効・古い・失敗を今日の通知に出す。対象の表） | `README.md`の「定期処理の見張り」 | `tools/task_watch.py`（確かめは`tools/test_task_watch.py`）・`tools/office_status.py`の`notice_tasks`・`js/app.js`の`staleText` |
 | `[OF-STALL]` | 上限で止まったままの会話を今日の通知に出す（5時間枠は戻った時刻を過ぎてから・週の枠はすぐ） | `README.md`の「止まった会話の見張り」 | `tools/stall_watch.py`（確かめは`tools/test_stall_watch.py`）・`tools/office_status.py`の`notice_stalls` |

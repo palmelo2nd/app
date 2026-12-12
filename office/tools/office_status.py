@@ -19,6 +19,7 @@
   チャレンジの設定数（d03の目標一覧の項目数）も載せる
 2026-12-11 追加（brain #-461）：今日の通知に、定期処理の見張り（[OF-TASKWATCH]、task_watch.py）を足す
 2026-12-12 追加（brain #-463）：今日の通知に、上限で止まったままの会話（[OF-STALL]、stall_watch.py）を足す
+2026-12-13 追加（brain #-469）：ポータルに未確認の報告書（app_data/docs/report の「確認：未確認」）を載せる。未決ボックスの赤い数字はこの件数
 使い方：python -I office_status.py [--watch | --dry-run]
   （--watch は常駐して見張る。なしは1回だけ。--dry-run はまとめを表示するだけで書かない）
 """
@@ -58,6 +59,8 @@ CHALLENGE_DAYS = 7
 D02_FILE = OFFICE / "app" / "data" / "app_data" / "reading" / "02_dream" / "d02_お金の目標と実績.md"
 SCORE_CSV = OFFICE / "app" / "data" / "app_data" / "stock" / "score_history.csv"
 RESEARCH_DIR = OFFICE / "research" / "調査"
+# ご本人への報告書（handoffスキルの「ご本人への報告書」。名前が「_」で始まるものはreadingに載らないので数えない）
+REPORT_DIR = OFFICE / "app" / "data" / "app_data" / "docs" / "report"
 # 2026-12-06（brain #-373）：#-354で未完了のworkを全部署共有のoffice/works/に集めた。部署は現在地の「担当：<呼び名>」から取る
 # （部署が空の行）。lab/works・myself/worksには完了済みだけが残るが、古い置き場として読み続ける
 WORK_DIRS = [("", OFFICE / "works", "*.md"),
@@ -327,6 +330,29 @@ def ledger_on_hold():
                 out.append({"種類": st, "部署": r.get("送り先", ""), "案件": led.get("案件", f.stem),
                             "件名": led.get("件名", ""), "待ち": f"{r.get('送り先', '')}の会話で{why}",
                             "brain": r.get("brain", ""), "更新": (r.get("受付") or "")[:10]})
+    return out
+
+
+def unconfirmed_reports():
+    """未決ボックスの赤い数字（2026-12-13、brain #-469）：ご本人がまだ確認していない報告書。
+    「確認：」の行が「未確認」のもの（行が無いものも未確認。readingのreportStatus.jsのpageStatusと同じ見方）。
+    共有の作業ツリーの写しを読むだけなので、readingのボタンで変えた分は、BrainSyncのpull（5分ほど）のあとに減る。新しい順。"""
+    out = []
+    for f in sorted(REPORT_DIR.glob("*.md"), reverse=True):
+        if f.name.startswith("_"):
+            continue
+        lines = (read_text(f) or "").splitlines()  # readingと同じく全体で最初の「確認：」を見る
+        head = chr(10).join(lines)
+        m = re.search(r"確認：\s*(未確認|保留|承認|却下)", head)
+        if m and m.group(1) != "未確認":
+            continue
+        title = next((l[2:].strip() for l in lines if l.startswith("# ")), f.stem)
+        field = lambda k: (re.search(k + r"：\s*([^｜\n]+)", head) or [None, ""])[1].strip()
+        dept = field("部署")
+        if dept and title.startswith(dept + "："):
+            title = title[len(dept) + 1:]  # 1行目の「<呼び名>：」は部署の欄と重なるので外す
+        out.append({"件名": title, "部署": dept, "日付": field("日付"), "brain": field("brain"),
+                    "ファイル": f.relative_to(OFFICE).as_posix()})
     return out
 
 
@@ -612,7 +638,8 @@ def build_portal():
     if ch is not None:
         ch["設定数"] = challenge_count()
     return {"天気": build_weather(), "チャレンジ": ch, "今日の通知": build_notice(), "やりたいこと": build_yaritai(),
-            "判断待ち": ledger_on_hold() + work_waiting(), "お金": build_money(), "本棚": build_shelf()}
+            "判断待ち": ledger_on_hold() + work_waiting(),
+            "未確認の報告書": unconfirmed_reports(), "お金": build_money(), "本棚": build_shelf()}
 
 
 def push_portal_if_needed():
