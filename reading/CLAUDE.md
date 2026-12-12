@@ -22,6 +22,7 @@
 | `[RD-OFFLINE]` | 端末に保存した本・圏外（SW） | `docs/offline.md` | `js/modules/offline.js`・`js/modules/shell.js`・`sw.js` |
 | `[RD-TABS]` | コンテンツ領域の上部タブ（サマリー／本文／TIPS／要点／QA） | `docs/content_tabs.md` | `js/modes/book.js` |
 | `[RD-MODES]` | dream・rules・log（棚の読み取り専用ビューア・まとめて端末に保存） | `docs/shelf_modes.md` | `js/modes/shelf.js`・`js/modes/dream.js`・`js/modes/rules.js`・`js/modes/log.js`・`js/modules/shelfStorage.js`・`js/modules/shelfOffline.js` |
+| `[RD-REPORT]` | 報告書の確認の状態（logの「報告書」で未確認・保留・承認・却下を押して変える） | `docs/report_status.md` | `js/modules/reportStatus.js`・`js/modes/shelf.js` |
 | `[RD-ZOOM]` | 図の全画面・拡大（Mermaid） | このファイルの1. ファイル構成 | `js/modules/diagramZoom.js` |
 
 ---
@@ -52,6 +53,7 @@
 | `js/modules/shell.js` | Service Workerの登録と、残してもらうファイルの一覧（4機能のJSとそのimportを全部たどる）。`js/app.js`が全機能で呼ぶ。3.9節 |
 | `sw.js` | Service Worker（中身は共通部品`../common/sw_core.js`、2026-11-30、brain #-183）。アプリ本体（画面・JS・CSS・CDN）をCache Storage`reading-shell`に残し、圏外でもアプリを開けるようにする。3.9節 |
 | `js/modules/dataModel.js` | books.md／本ごとのファイルのFront Matter（JSON）パース、章・ページの並べ替え |
+| `js/modules/reportStatus.js` | logの「報告書」の確認の状態（元の報告書と写しへの書き込み・未送信）。`docs/report_status.md` |
 | `js/modules/diagramZoom.js` | Mermaid図を幅に合わせて縮め、押すと全画面で拡大・移動できるようにする（book・shelfの`renderMermaidBlocks`から。2026-11-22、brain #-19） |
 
 - 2. データ → `docs/book_data.md`（`[RD-BOOK]`）

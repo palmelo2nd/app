@@ -2,15 +2,16 @@
 // readingの「dream」「rules」「log」が共通で使う、棚（一覧）→目次付きページの読み取り専用ビューア。
 // 旧dreamアプリ（v2）を2026-11-17に移し、データの置き場所を引数で受け取るようにした（brain #1695）。
 // JS/CSSを変更した際は、index.html・js/app.js・各modeの?v=Nを同じ値に揃えること。
-import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=17';
-import { fetchFile } from '../modules/github.js?v=17';
-import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=17';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=17';
-import * as offline from '../modules/offline.js?v=17';
+import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=18';
+import { fetchFile } from '../modules/github.js?v=18';
+import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=18';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=18';
+import * as offline from '../modules/offline.js?v=18';
+import * as report from '../modules/reportStatus.js?v=18';
 import {
     getShelfEntry, getSavedText, saveShelf, refreshShelf, removeShelf, estimateShelfSize,
     shelfEntrySize, shelfFileCount, loadMermaid
-} from '../modules/shelfOffline.js?v=17';
+} from '../modules/shelfOffline.js?v=18';
 
 const OWNER = 'palmelo2nd';
 const REPO  = 'app_data';
@@ -69,6 +70,7 @@ async function loadDreams(token, silent = false) {
         setNetworkStatus('<span class="status-badge online-badge">オンライン（最新）</span>');
         renderShelf();
         refreshSavedCopy(token);
+        sendReportPending(token);
     } catch (error) {
         console.error(error);
         // 読む順番：GitHub → 端末に保存した分（まとめて保存） → LocalStorageの一時キャッシュ
@@ -103,7 +105,7 @@ async function loadDreamDetail(dreamId) {
     try {
         const { content: text, sha } = await fetchFile(token, OWNER, REPO, dreamFilePath(dreamId));
         const { data } = parseFrontMatter(text);
-        const detail = { chapterData: data.chapterData || [], pageData: data.pageData || [] };
+        const detail = withReportPending(dreamId, { chapterData: data.chapterData || [], pageData: data.pageData || [] });
         dreamDetailCache[dreamId] = detail;
         if (!getShelfEntry(MODE)?.files?.[dreamFilePath(dreamId)]) saveCache(CACHE_PREFIX + dreamId, text, sha);
         return detail;
@@ -113,7 +115,7 @@ async function loadDreamDetail(dreamId) {
         const cached = saved != null ? { content: saved } : loadCache(CACHE_PREFIX + dreamId);
         if (cached) {
             const { data } = parseFrontMatter(cached.content);
-            const detail = { chapterData: data.chapterData || [], pageData: data.pageData || [] };
+            const detail = withReportPending(dreamId, { chapterData: data.chapterData || [], pageData: data.pageData || [] });
             dreamDetailCache[dreamId] = detail;
             return detail;
         }
@@ -406,6 +408,7 @@ function renderPageView() {
 
     content.innerHTML = `
         ${nav('')}
+        ${isReportOpen() ? reportStatusBar(page) : ''}
         <div class="page-body">${marked.parse(page['本文'] || '')}</div>
         ${nav('-bottom')}
     `;
@@ -417,9 +420,86 @@ function renderPageView() {
     document.getElementById('page-prev-btn-bottom')?.addEventListener('click', goPrev);
     document.getElementById('page-next-btn-bottom')?.addEventListener('click', goNext);
 
+    if (isReportOpen()) bindReportStatusBar(page);
     markActiveChapter();
     renderMermaidBlocks(content);
 }
+
+// ===== 報告書の確認の状態（logの「報告書」だけ。2026-12-12、brain #-466） =====
+// [RD-REPORT] 押すと端末に未送信として残し、ページを新しい状態の章へ移してから、元の報告書と写しへ送る（modules/reportStatus.js）
+
+function isReportOpen() {
+    return !!selectedDream && report.isReportBook(MODE, selectedDream['ID']);
+}
+
+function withReportPending(dreamId, detail) {
+    return report.isReportBook(MODE, dreamId) && report.pendingCount() ? report.regroup(detail) : detail;
+}
+
+function reportStatusBar(page) {
+    if (!report.pageSourcePath(page)) return '';
+    const current = report.pageStatus(page);
+    const unsent = report.loadPending()[report.pageSourcePath(page)];
+    return `
+        <div class="report-status-bar">
+            <div class="report-status-label">確認：<strong>${escapeHtml(current)}</strong><span class="report-status-note" id="report-status-note">${unsent ? '（未送信）' : ''}</span></div>
+            <div class="report-status-btns">
+                ${report.REPORT_STATUSES.map(s => `<button type="button" class="report-status-btn${s === current ? ' active' : ''}" data-status="${s}">${s}</button>`).join('')}
+            </div>
+        </div>`;
+}
+
+function bindReportStatusBar(page) {
+    document.querySelectorAll('.report-status-btn').forEach(btn => {
+        btn.addEventListener('click', () => changeReportStatus(page, btn.dataset.status));
+    });
+}
+
+function changeReportStatus(page, status) {
+    const path = report.pageSourcePath(page);
+    if (!path || status === report.pageStatus(page)) return;
+    report.setPending(path, status);
+    applyReportDetail(report.regroup(dreamDetailCache[selectedDream['ID']]), page['ID']);
+    sendReportPending(getTokenValue());
+}
+
+// 章分けを作り直した写しを表示に反映する。開いていたページは、移った先で開き直す
+function applyReportDetail(detail, keepPageId) {
+    const id = selectedDream?.['ID'];
+    dreamDetailCache['l05_報告書'] = detail;
+    if (!id || !report.isReportBook(MODE, id)) return;
+    selectedPages = getSortedPages(detail.pageData);
+    const idx = selectedPages.findIndex(p => p['ID'] === keepPageId);
+    if (idx >= 0) selectedPageIdx = idx;
+    renderChapterList(detail);
+    renderPageView();
+}
+
+async function sendReportPending(token) {
+    if (MODE !== 'log' || !token || !report.pendingCount()) return;
+    const note = () => document.getElementById('report-status-note');
+    if (note()) note().textContent = '（送信中…）';
+    try {
+        const { detail } = await report.flushPending(token);
+        const openId = selectedDream && report.isReportBook(MODE, selectedDream['ID']) ? selectedPages[selectedPageIdx]?.['ID'] : null;
+        if (detail) {
+            if (openId) applyReportDetail(report.regroup(detail), openId); // 送っている間に押した分も重ねる
+            else delete dreamDetailCache['l05_報告書'];
+            // 端末の写しも新しくする（送った後に圏外で開き直しても、古い状態に戻って見えないように）
+            if (getShelfEntry(MODE)) refreshSavedCopy(token);
+            else saveCache(CACHE_PREFIX + 'l05_報告書', `---\n${JSON.stringify(detail, null, 2)}\n---\n`, '');
+            setNetworkStatus('<span class="status-badge online-badge">オンライン（最新）</span>');
+        }
+        if (report.pendingCount()) sendReportPending(token); // 送っている間に押した分
+        else if (note()) note().textContent = '';
+    } catch (error) {
+        console.error(error);
+        if (note()) note().textContent = '（未送信：電波のある所で開くと送ります）';
+        setNetworkStatus('<span class="status-badge offline-badge">オフライン（未送信あり）</span>');
+    }
+}
+
+window.addEventListener('online', () => sendReportPending(getTokenValue()));
 
 // ===== Mermaid図（本文中の```mermaidコードブロックを図として描画） =====
 // mermaidは重いため、該当ブロックを含むページを開いた時だけCDNから遅延読み込みする（loadMermaidはmodules/shelfOffline.js）。

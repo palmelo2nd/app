@@ -49,3 +49,4 @@ CLAUDE.mdから移した履歴（開発・不具合修正・用語変更など�
 - 2026-12-06: 本文・一覧・図版の写しをLocalStorageからIndexedDBへ移した（`js/modules/cacheStore.js`、brain #-351）。iPhoneのホーム画面のアプリで、readingの写し（`book_`3.9MB・旧dreamの`dream_`0.5MB）がLocalStorageの約5MBを埋め、日記が投稿できなくなったため。旧`dream_cache_`は消す。
 - 2026-12-08: テーマ記事を1テーマ1冊（20冊、`t01_`〜`t20_`、分類「テーマ記事」）に分けた（brain #-406、設計部 #-405）。テーマごとの進み・未読を本棚で見るため。`book_theme_split.py`でl17の記事・既読・サマリーを移し、l17を外した。`SHELF_CATEGORIES`に「テーマ記事」を足し（新聞の次）、分類「新聞」の中を 日経新聞→アーカイブ→新聞の切り抜き に並べ替え。`book_data.py`のtheme系のコマンドは第1引数を`book_data`のフォルダ（かbooks.enc）にし、テーマ名で本を引く。v14に
 - 2026-12-10: dreamの一覧を分類の見出しごとに開閉できるようにした（brain #-438、設計部 #-57）。`dreams.md`の`分類`を読む。分類の無いrules・logは今のまま。v17に
+- 2026-12-12: logの「報告書」（l05）のページで、確認の状態（未確認・保留・承認・却下）を押して変えられるようにした（brain #-466、設計部 #-465）。元の報告書と写しの両方へ書き、圏外の分は未送信として残す（`docs/report_status.md`）。`reading_copy.py`は`--commit`のとき写す前にapp_dataをpullするようにした。v18に

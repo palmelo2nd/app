@@ -1070,3 +1070,41 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
 .menu-card-title { font-size: 1.2rem; font-weight: bold; color: #1a2744; margin-bottom: 6px; }
 .menu-card-label { font-size: 0.85rem; font-weight: normal; color: #6b7280; margin-left: 8px; }
 .menu-card-desc { font-size: 0.9rem; color: #4b5563; line-height: 1.5; }
+
+/* [RD-REPORT] 報告書の確認の状態（logの「報告書」だけ。2026-12-12、brain #-466）。スマホで押しやすい大きさ */
+.report-status-bar {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.report-status-label {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.report-status-note {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.report-status-btns {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.report-status-btn {
+  min-height: 44px;
+  font-size: 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--navy);
+  cursor: pointer;
+}
+.report-status-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}

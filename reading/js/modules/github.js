@@ -88,11 +88,11 @@ export async function fetchImageDataUrl(token, owner, repo, path) {
 /**
  * GitHub上のファイルを上書き保存し、新しいSHAを返す。
  *
- * (2) インプット: token, owner, repo, path, markdownContent, sha
+ * (2) インプット: token, owner, repo, path, markdownContent, sha, message（省略時は既読の更新。報告書の確認の状態は別の文）
  * (3) メイン: PUT /repos/{owner}/{repo}/contents/{path}
  * (4) アウトプット: { newSha: string }
  */
-export async function saveFile(token, owner, repo, path, markdownContent, sha) {
+export async function saveFile(token, owner, repo, path, markdownContent, sha, message = 'docs: 読書ビューアから既読状態を更新') {
     const url            = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
     const encodedContent = btoa(unescape(encodeURIComponent(markdownContent)));
 
@@ -104,7 +104,7 @@ export async function saveFile(token, owner, repo, path, markdownContent, sha) {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            message: 'docs: 読書ビューアから既読状態を更新',
+            message,
             content: encodedContent,
             ...(sha ? { sha } : {}) // shaが無い＝新規作成（暗号化版で初めて保存する本のstateファイル）
         })
