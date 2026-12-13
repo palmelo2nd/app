@@ -15,8 +15,8 @@
 import {
     buildMindMapSource, buildMindMapChildren, getMindMapBranchOptions,
     MIND_MAP_DEPTH_OPTIONS, MIND_MAP_DEFAULT_DEPTH
-} from '../modules/mindMap.js?v=91';
-import { openDiagramViewer } from './diagramZoom.js?v=91';
+} from '../modules/mindMap.js?v=92';
+import { openDiagramViewer } from './diagramZoom.js?v=92';
 
 // mermaidは重いので、MMタブを開いたときだけCDNから読む（readingと同じ版）
 let mermaidPromise = null;

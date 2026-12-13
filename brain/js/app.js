@@ -8,13 +8,13 @@
 // 個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に一括で書き換える
 // こと（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 28
-import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=91';
-import { fetchFile, saveFile } from './modules/github.js?v=91';
-import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=91';
-import { mergeMainData, rowsEqual } from './modules/merge.js?v=91';
-import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=91';
-import { resolveMergeConflicts } from './views/conflictModal.js?v=91';
-import { exportToExcel, importFromExcel } from './modules/excel.js?v=91';
+import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=92';
+import { fetchFile, saveFile } from './modules/github.js?v=92';
+import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=92';
+import { mergeMainData, rowsEqual } from './modules/merge.js?v=92';
+import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=92';
+import { resolveMergeConflicts } from './views/conflictModal.js?v=92';
+import { exportToExcel, importFromExcel } from './modules/excel.js?v=92';
 import {
     RECURRING_FREQ_KEY,
     RECURRING_FREQ_OPTIONS,
@@ -25,8 +25,8 @@ import {
     stringifyChildTemplates,
     getRecurringTemplatesValue,
     RECURRING_TEMPLATE_KEY
-} from './modules/recurring.js?v=91';
-import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=91';
+} from './modules/recurring.js?v=92';
+import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=92';
 import {
     parseJpDatetime,
     formatJpDatetime,
@@ -53,7 +53,7 @@ import {
     getRowKind,
     setSystemField,
     getSystemInfo
-} from './modules/task.js?v=91';
+} from './modules/task.js?v=92';
 import {
     isDayPlanRow,
     isTaskDoneForCalendar,
@@ -68,24 +68,24 @@ import {
     getPriorityDotClass,
     taskOrganizeStatusRank,
     detachDayPlanRefs
-} from './modules/calendar.js?v=91';
+} from './modules/calendar.js?v=92';
 import {
     computeMasterWarnings as computeMasterWarningsM
-} from './modules/master.js?v=91';
-import { createProjectTreeView } from './views/projectTree.js?v=91';
-import { createMindMapView } from './views/mindMap.js?v=91';
-import { createGanttView } from './views/gantt.js?v=91';
-import { createWorkCalendarView } from './views/workCalendar.js?v=91';
-import { createInfoView } from './views/info.js?v=91';
-import { createReportView } from './views/report.js?v=91';
-import { createDayPlanView } from './views/dayPlan.js?v=91';
-import { createWeekPlanView } from './views/weekPlan.js?v=91';
-import { createTaskListsView } from './views/taskLists.js?v=91';
-import { createProjectAdminView } from './views/projectAdmin.js?v=91';
-import { createRecurringListView } from './views/recurringList.js?v=91';
-import { createFiltersView } from './views/filters.js?v=91';
-import { createTaskTableView } from './views/taskTable.js?v=91';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=91';
+} from './modules/master.js?v=92';
+import { createProjectTreeView } from './views/projectTree.js?v=92';
+import { createMindMapView } from './views/mindMap.js?v=92';
+import { createGanttView } from './views/gantt.js?v=92';
+import { createWorkCalendarView } from './views/workCalendar.js?v=92';
+import { createInfoView } from './views/info.js?v=92';
+import { createReportView } from './views/report.js?v=92';
+import { createDayPlanView } from './views/dayPlan.js?v=92';
+import { createWeekPlanView } from './views/weekPlan.js?v=92';
+import { createTaskListsView } from './views/taskLists.js?v=92';
+import { createProjectAdminView } from './views/projectAdmin.js?v=92';
+import { createRecurringListView } from './views/recurringList.js?v=92';
+import { createFiltersView } from './views/filters.js?v=92';
+import { createTaskTableView } from './views/taskTable.js?v=92';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=92';
 
 // 画面右上の「vバッジ」表示（top-barの「キャッシュ更新」ボタン右）。import.meta.urlはこのモジュール
 // 自身の完全URL（?v=N込み）を返すため、キャッシュバスティングの値を別途手入力・同期する必要がない
@@ -3048,7 +3048,9 @@ document.getElementById('dayedit2-delete-btn')?.addEventListener('click', () => 
     const bulkIds = getTaskorg2BulkSelectedIds();
     if (isDayedit2BulkMode()) {
         const targetIds = [...bulkIds];
-        if (!confirm(`選択中の${targetIds.length}件のタスクを削除しますか？`)) return;
+        const titles = targetIds.map(id => currentMainData.find(r => String(r['ID']) === id)).filter(Boolean).map(r => `・${r['タイトル'] || '（無題）'}`);
+        const shown = titles.slice(0, 10).join('\n') + (titles.length > 10 ? `\n…ほか${titles.length - 10}件` : '');
+        if (!confirm(`選択中の${targetIds.length}件のタスクを削除しますか？\n\n${shown}`)) return;
 
         targetIds.forEach(id => {
             currentMainData.forEach(r => { if (String(r['親ID'] || '') === id) r['親ID'] = ''; });
@@ -3064,7 +3066,8 @@ document.getElementById('dayedit2-delete-btn')?.addEventListener('click', () => 
     }
 
     if (!selectedTaskorg2Id) return;
-    if (!confirm('この行を削除しますか？')) return;
+    const targetRow = currentMainData.find(r => String(r['ID']) === selectedTaskorg2Id);
+    if (!confirm(`「${targetRow?.['タイトル'] || '（無題）'}」を削除しますか？`)) return;
 
     currentMainData.forEach(r => { if (String(r['親ID'] || '') === selectedTaskorg2Id) r['親ID'] = ''; });
     detachDayPlanRefs(currentMainData, currentMainData.filter(r => String(r['ID']) === selectedTaskorg2Id), formatJpDatetime(new Date()));
