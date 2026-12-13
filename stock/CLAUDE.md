@@ -14,10 +14,10 @@
 | 記号 | 機能 | 資料 | 主なコード |
 |---|---|---|---|
 | `[ST-DATA]` | データファイルの分離（作り直せるデータ／積み上げるデータ、個人／共有） | `docs/data_files.md` | `js/app.js`・`js/modules/csv.js` |
-| `[ST-DIV]` | 配当履歴 | `docs/dividend.md` | `js/modules/brokerCsv.js`・`notebooks/C04_配当情報取得.ipynb` |
+| `[ST-DIV]` | 配当履歴 | `docs/dividend.md` | `js/modules/brokerCsv.js`（旧`notebooks/C04`は非公開へ移した） |
 | `[ST-TARGET]` | 更新の対象（上場廃止・master外の継続更新） | `docs/targets.md` | `scripts/build_stock_master.py`・`scripts/fetch_softhompo.py` |
 | `[ST-PRICE]` | 株価の取得・自動更新・品質チェック | `docs/prices.md` | `scripts/fetch_softhompo.py`・`scripts/softhompo.py`・`scripts/rebuild_softhompo.py`・`scripts/build_latest_prices.py`・`scripts/validate_prices.py`・`scripts/check_freshness.py`・`scripts/clean_missing_close.py`・`scripts/remove_price_dates.py`・`scripts/trim_old_years.py`・`../.github/workflows/fetch-stock-prices-bulk.yml`・`../.github/workflows/validate-stock-prices.yml`・`../.github/workflows/check-price-freshness.yml`・`../.github/workflows/clean-missing-close.yml`・`../.github/workflows/remove-price-dates.yml` |
-| `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | `notebooks/C01_IRBANK企業ID取得.ipynb`・`notebooks/C07_業績情報取得.ipynb` |
+| `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | （旧`notebooks/C01`・`C07`は2026-12-13に`data/stock_archive/code_notebooks_irbank/`へ移した。実行しない） |
 | `[ST-SCORE]` | SIM・DEF・業績スコア | `docs/scores.md` | `js/modules/defensiveScore.js`・`js/modules/financialScore.js`・`js/modules/portfolioScore.js`・`js/modules/scoreConditions.js`・`js/modules/holdingsSummary.js` |
 | `[ST-UPLOAD]` | TOPのまとめてアップロード（中身で種類を判定し、保有銘柄・売買履歴・配当履歴を更新。計画書：`app_data/docs/stock/261209_まとめてアップロード.md`） | `README.md`（2. TOP） | `js/modules/brokerCsv.js`（`detectBrokerCsvKind`）・`js/app.js`（`importUploadedText`・`save*ToGitHub`・登録に続くスコア計算`runScoreAfterUpload`） |
 | `[ST-TOP]` | TOPの要対応・今の資産（評価額・損益・年間配当・達成率。計画書：`app_data/docs/stock/261211_TOPの今の資産と要対応.md`） | `README.md`（2. TOP） | `js/modules/holdingsSummary.js`・`js/modules/dashboardAttention.js`・`js/app.js`（`loadDashboardSummary`） |
@@ -119,7 +119,7 @@ brainアプリと異なり、stockは銘柄数×期間で合計データ量が�
 
 - 株価はSoftHompoの日別ファイルから平日の朝に1日1回取る。分割は当日に推定して直し、翌月の分割データで確かめる。yfinanceは使わない（Yahooの規約。2026-12-11） → `docs/prices.md`（`[ST-PRICE]`）
 
-- IRBANK企業ID取得（`notebooks/C01_IRBANK企業ID取得.ipynb`）はローカル（Jupyter）実行専用 → `docs/irbank.md`（`[ST-IRBANK]`）
+- IRBANK企業ID取得（旧`notebooks/C01`）は規約により実行しない。ノートブックは非公開の`data/stock_archive/code_notebooks_irbank/`へ移した → `docs/irbank.md`（`[ST-IRBANK]`）
 
 ---
 

@@ -691,12 +691,10 @@
                 </details>
 
                 <details class="advanced-settings">
-                    <summary>IRBANK企業IDの取得（ローカル実行）</summary>
+                    <summary>IRBANK企業IDの取得（規約により行わない）</summary>
                     <div class="update-form">
                         <p class="placeholder-text">
-                            IRBANKがGitHub ActionsのIPアドレスをブロックしているため、この機能はアプリ画面から実行できません。
-                            自分のPC上で <code>notebooks/C01_IRBANK企業ID取得.ipynb</code> をJupyterで開いて実行してください（詳細はCLAUDE.mdを参照）。
-                            実行後、更新された <code>stock/irbank.csv</code> をデータリポジトリに手動でコミット・pushすると、上の「現在の状態」に反映されます。
+                            IRBANKの利用規約が自動取得を禁止しているため、この取得は行いません（取得用のノートブックは2026-12-13に非公開の場所へ移しました。詳細はdocs/irbank.md）。
                         </p>
                     </div>
                 </details>
@@ -715,11 +713,9 @@
                 </div>
 
                 <div class="update-form">
-                    <p class="update-form-title">1株配当の取得（ローカル実行）</p>
+                    <p class="update-form-title">1株配当の取得（規約により行わない）</p>
                     <p class="placeholder-text">
-                        企業IDと同じ理由（IRBANKがGitHub ActionsのIPアドレスをブロックしているため）で、この機能はアプリ画面から実行できません。
-                        自分のPC上で <code>notebooks/C04_配当情報取得.ipynb</code> をJupyterで開いて実行してください（詳細はCLAUDE.mdを参照）。
-                        実行後、更新された <code>stock/dividends.csv</code> をデータリポジトリに手動でコミット・pushすると、上の「現在の状態」に反映されます。
+                        企業IDと同じ理由（IRBANKの利用規約が自動取得を禁止）で、この取得は行いません。1株配当は「1株配当の手動登録」で補ってください。
                     </p>
                 </div>
 
@@ -1124,7 +1120,7 @@
             </div>
 
             <!-- 業績：業績スコア（高配当ラベル判定用。2026-10-31追加）。旧#Python/250811_株式投資自動化/Python/01_Code/03_スコア化R1.ipynb
-                 の主要8項目スコアをルールから見直して移植（js/modules/financialScore.js）。入力はnotebooks/C07_業績情報取得.ipynbが出力する
+                 の主要8項目スコアをルールから見直して移植（js/modules/financialScore.js）。入力は旧notebooks/C07_業績情報取得.ipynb（規約により実行しない。2026-12-13にstock_archiveへ移した）が出力した
                  stock/financials_recent.csvとstock/dividends.csv。DEFモードと同じ「計算→分布・一覧で確認→適用でscores.csvへ保存」の流れ。
                  ラベル自体は自動で付けず、ここで見たスコアを参考に「ラベル」モードで人が付ける -->
             <div id="dataupdate-fin-panel" style="display:none">

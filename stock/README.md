@@ -308,7 +308,7 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 
 高配当ラベル（[3.6 ラベル](#36-ラベル)）を付けるかの判断材料として、IRBANKから取得した業績の推移から業績スコア（0〜100）を計算する。旧実装（`#Python/250811_株式投資自動化/Python/01_Code/03_スコア化R1.ipynb`。`past/`より前の世代）の「主要8項目」スコアを、採点ルールから見直して移植した（計算ロジックは`js/modules/financialScore.js`）。[3.8 DEF](#38-defディフェンシブ度シミュレータ)と同じ「計算→分布・一覧で確認→適用で保存」の流れ。
 
-- **データの流れ**：[`notebooks/C07_業績情報取得.ipynb`](./notebooks/C07_業績情報取得.ipynb)（ローカル実行専用。IRBANKがGitHub ActionsのIPをブロックするため）が`stock/financials.csv`（全期間・縦持ち）を取得し、同じnotebookの最後のセルでアプリ用の軽量版`stock/financials_recent.csv`（2014年以降・横持ち。金額は百万円単位）を出力する。アプリはこの軽量版と`stock/dividends.csv`（[3.5](#35-配当情報取得)）を「計算」を押したときだけ読み込む（約2〜3MBあるため、LocalStorageにはキャッシュしない。CLAUDE.mdの「重量データ」の扱い）。
+- **データの流れ**：`notebooks/C07_業績情報取得.ipynb`（2026-12-13に非公開へ移した。実行しない）（ローカル実行専用。IRBANKがGitHub ActionsのIPをブロックするため）が`stock/financials.csv`（全期間・縦持ち）を取得し、同じnotebookの最後のセルでアプリ用の軽量版`stock/financials_recent.csv`（2014年以降・横持ち。金額は百万円単位）を出力する。アプリはこの軽量版と`stock/dividends.csv`（[3.5](#35-配当情報取得)）を「計算」を押したときだけ読み込む（約2〜3MBあるため、LocalStorageにはキャッシュしない。CLAUDE.mdの「重量データ」の扱い）。
 - **採点の方針**：
   - 9項目（売上高・EPS・利益率・自己資本比率・営業CF・現金等・配当・配当性向・異常時耐性）をそれぞれ0〜100点で採点し、重み付き平均（EPSのみ1.5倍）を合計にする。データが無い項目は合計から除く（上場年数が短いだけで不当に低くならないように）。ただし配当だけは、データが無い（無配・未取得）場合に0点として合計に含める（除くと無配の銘柄が業績だけで上位に来てしまうため）。
   - **予想値も計算に使う**（未来を見るため）。評価期間は直近10年（予想年を含む）、平均を取る項目は直近5年。
@@ -527,6 +527,8 @@ TOP／データ／スコア／Infoの4ページを切り替える（データペ
 - `build_stock_master.py`：JPX公開の東証上場銘柄一覧（`data_j_*.xls`）を銘柄マスタCSV（`stock/master.csv`）に変換する。現状はワークフロー化されておらずローカル実行想定（銘柄マスタの更新頻度が低いため）。
 
 `notebooks/`（Jupyter・ローカル実行専用）：
+
+- **2026-12-13：下のC01・C04・C07は、IRBANKの利用規約が自動取得を禁止しているため実行しない。取得した一覧が出力に残っていたため、公開リポジトリから外し、PCの中だけの`app/data/stock_archive/code_notebooks_irbank/`へ移した（以下は当時の記録）**
 
 - `C01_IRBANK企業ID取得.ipynb`：IRBANKから企業ID（EID）・URL・社名を取得し`stock/irbank.csv`を更新する（[3.4](#34-irbank企業id取得)）。IRBANKがGitHub ActionsのIPをブロックするためワークフロー化できず、`past/`の旧Notebookをローカル実行前提で作り直したもの。
 - `C04_配当情報取得.ipynb`：`stock/irbank.csv`でURL取得済みの銘柄を対象に、IRBANKから年別1株配当（予想／実績）を取得し`stock/dividends.csv`を更新する（[3.5](#35-配当情報取得)）。C01と同じ理由でローカル実行専用。`past/(chk済)_C04_1_業績情報取得.ipynb`を、縦持ち形式に変更した上で作り直したもの。
