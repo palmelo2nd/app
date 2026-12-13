@@ -50,7 +50,7 @@ export function getSortedPages(pageData) {
 /**
  * 全体・章ごとの既読進捗を計算する。
  * (2) インプット: chapterData, pageData
- * (3) メイン: 章は開始順序〜次の章の開始順序未満の範囲でページ数・既読数を集計。全体は全ページで集計
+ * (3) メイン: 章は開始順序〜次に大きい開始順序未満の範囲で（同じ開始順序の章は範囲を共有）ページ数・既読数を集計。全体は全ページで集計
  * (4) アウトプット: { overall: {total, read}, chapters: [{chapter, total, read}] }
  */
 export function computeProgress(chapterData, pageData) {
@@ -64,7 +64,11 @@ export function computeProgress(chapterData, pageData) {
 
     const chapterStats = chapters.map((chapter, idx) => {
         const start = chapter['開始順序'] || 0;
-        const nextStart = idx + 1 < chapters.length ? (chapters[idx + 1]['開始順序'] || Infinity) : Infinity;
+        // 次の章は「開始順序がこの章より大きい最初の章」。同じページから始まる章（テーマ記事の月の目次で、
+        // 10月と11月の記事が同じページにあるときなど）は、その範囲を共有する（brain #-493。
+        // 隣の章をそのまま使うと範囲が0ページになり、読み終えても青くならなかった）
+        const next = chapters.slice(idx + 1).find(c => (c['開始順序'] || 0) > start);
+        const nextStart = next ? (next['開始順序'] || Infinity) : Infinity;
         const pagesInChapter = pages.filter(p => (p['順序'] || 0) >= start && (p['順序'] || 0) < nextStart);
         return {
             chapter,

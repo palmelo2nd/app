@@ -51,3 +51,4 @@ CLAUDE.mdから移した履歴（開発・不具合修正・用語変更など�
 - 2026-12-10: dreamの一覧を分類の見出しごとに開閉できるようにした（brain #-438、設計部 #-57）。`dreams.md`の`分類`を読む。分類の無いrules・logは今のまま。v17に
 - 2026-12-12: logの「報告書」（l05）のページで、確認の状態（未確認・保留・承認・却下）を押して変えられるようにした（brain #-466、設計部 #-465）。元の報告書と写しの両方へ書き、圏外の分は未送信として残す（`docs/report_status.md`）。`reading_copy.py`は`--commit`のとき写す前にapp_dataをpullするようにした。v18に
 - 2026-12-12: rules・log・l09・d03の写しを毎朝1回から5分おきにした（brain #-468、設計部 #-467）。PCのタスク「ReadingCopy」が`reading_copy.py --auto`をBrainSyncの1分前に動かし、app_dataはローカルcommitだけ（pushはBrainSync）、l09はbook_dataへ自分でpush。GitHubより遅れていてその遅れが`reading/`・`docs/`に触る回は見送る（status.jsonだけの遅れでは見送らない）。run.ps1からの呼び出しは外した。仕様：`office/works/261212_readingへの写しをリアルタイムに近づける.md`
+- 2026-12-14: 目次の「読み終えた章を青にする」判定で、同じページから始まる章の範囲が0ページになり、読み終えても青くならなかったのを直した（brain #-493。テーマ記事の月の目次で、10月と11月の記事が同じページにあるとき）。`computeProgress`は、次に大きい開始順序までを同じ開始順序の章で共有する。v19に

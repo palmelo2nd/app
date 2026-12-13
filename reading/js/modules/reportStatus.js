@@ -6,8 +6,8 @@
 //   3. 写し（reading/04_log/l05_報告書.md）の章分けも作り直す（ほかの端末でもすぐ新しい章に並ぶ）
 // 写しの作り方は毎朝の reading_copy.py の build_l05 と同じ（章＝状態の順、章の中はファイル名の新しい順、題名の頭に【状態】）。
 // どちらかを変えたら、もう片方も合わせる。
-import { fetchFile, saveFile } from './github.js?v=18';
-import { parseFrontMatter, getSortedPages } from './dataModel.js?v=18';
+import { fetchFile, saveFile } from './github.js?v=19';
+import { parseFrontMatter, getSortedPages } from './dataModel.js?v=19';
 
 export const REPORT_STATUSES = ['未確認', '保留', '承認', '却下'];
 const STATUS_RE = /確認：\s*(未確認|保留|承認|却下)/;
