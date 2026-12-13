@@ -42,14 +42,6 @@ body {
     white-space: nowrap;
 }
 
-.sidebar-label {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: #8b949e;
-    white-space: nowrap;
-}
-
 .top-bar input[type="password"] {
     width: 160px;
     padding: 6px 8px;
@@ -247,48 +239,6 @@ input[type="checkbox"] {
 .error-badge   { background: #fbe2e2; color: #a52626; }
 
 /* ===== トリアージフォーム ===== */
-.triage-form {
-    padding: 14px 18px 16px;
-    border-top: 1px solid #e1e4e8;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.triage-form-row {
-    display: grid;
-    grid-template-columns: 90px 1fr;
-    align-items: center;
-    gap: 10px;
-}
-
-.triage-form-row label {
-    font-size: 13px;
-    color: #555;
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.required { color: #dc3545; font-size: 11px; }
-
-.triage-form-row input[type="text"],
-.triage-form-row select {
-    padding: 6px 10px;
-    font-size: 13px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    color: #333;
-    background: #fff;
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.triage-form-row input[type="text"]:focus,
-.triage-form-row select:focus {
-    outline: none;
-    border-color: #007bff;
-    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.12);
-}
 
 .triage-toolbar {
     display: flex;
@@ -317,9 +267,6 @@ input[type="checkbox"] {
 }
 
 .triage-btn:hover { background: #1e7e34; }
-
-.triage-btn--danger { background: #d73a49; }
-.triage-btn--danger:hover { background: #b0202f; }
 
 .triage-btn--primary { background: #0d6efd; }
 .triage-btn--primary:hover { background: #0b5ed7; }
@@ -428,25 +375,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 #project-browser-table td > * { margin-right: 6px; vertical-align: middle; }
 #project-browser-table td > *:last-child { margin-right: 0; }
 
-.project-admin-input {
-    width: 120px;
-    padding: 3px 6px;
-    border: 1px solid #d0d7de;
-    border-radius: 4px;
-}
-
-.project-admin-status-btn {
-    border: 1px solid transparent;
-    border-radius: 12px;
-    padding: 3px 12px;
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.project-admin-status-btn--on  { background: #d4edda; color: #1e7e34; border-color: #b7dfc0; }
-.project-admin-status-btn--off { background: #f0f2f5; color: #6a737d; border-color: #d0d7de; }
-
 /* ===== ガントチャート ===== */
 .gantt-legend {
     display: flex;
@@ -517,8 +445,7 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .report-quick-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
 .report-quick-row select { flex: 0 1 180px; min-width: 0; }
 .report-quick-row textarea { flex: 1 1 240px; min-width: 0; }
-.report-tag-checkboxes { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; }
-.report-tag-checkbox { display: flex; align-items: center; gap: 4px; font-size: 12.5px; white-space: nowrap; }
+
 .report-date-row { margin-top: 6px; align-items: center; }
 .report-date-label { display: flex; align-items: center; gap: 4px; font-size: 12.5px; white-space: nowrap; }
 .report-toolbar { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
@@ -567,9 +494,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .report-pool-list { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
 .report-pool-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; }
 .report-pool-row-title { flex: 1 1 220px; min-width: 160px; }
-.report-pool-row-history { font-size: 11px; color: #6a737d; flex: 0 0 auto; }
-.report-pool-row-actions { display: flex; align-items: center; gap: 8px; }
-.report-pool-row-actions label { display: flex; align-items: center; gap: 2px; font-size: 12px; white-space: nowrap; }
 
 .gantt-day-col { min-width: 22px; color: #8b949e; }
 .gantt-week-col { min-width: 34px; }
@@ -772,16 +696,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
     cursor: pointer;
 }
 
-.warning-ok {
-    background: #e2f0d9;
-    color: #385723;
-    border: 1px solid #92d050;
-    border-radius: 6px;
-    padding: 10px 14px;
-    font-size: 13px;
-    margin-bottom: 14px;
-}
-
 /* ===== 編集テーブル ===== */
 .edit-table-toolbar {
     padding: 10px 14px 6px;
@@ -809,32 +723,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 #add-main-row-btn:hover, #add-master-data-row-btn:hover {
     background: #5a6268;
 }
-
-/* ===== トリアージ データ区分タブ ===== */
-.triage-kubun-tabs {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    padding: 12px 14px 0;
-}
-
-.triage-tab-label {
-    display: inline-flex;
-    align-items: center;
-    padding: 6px 14px;
-    border: 1px solid #ccc;
-    border-radius: 20px;
-    cursor: pointer;
-    font-size: 13px;
-    color: #555;
-    background: #fff;
-    user-select: none;
-    transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-
-.triage-tab-label:hover        { border-color: #007bff; color: #007bff; }
-.triage-tab-label.active       { background: #007bff; border-color: #007bff; color: #fff; font-weight: 600; }
-.triage-tab-label input[type="radio"] { display: none; }
 
 /* ===== トリアージ フィルタエリア ===== */
 .triage-filter-area {
@@ -893,56 +781,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
     cursor: pointer;
 }
 .calendar-filter-bulk-btn:hover { background: #e2e6ea; }
-
-.triage-filter-select {
-    padding: 4px 8px;
-    font-size: 12px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    background: #fff;
-    color: #333;
-    max-width: 140px;
-}
-
-.filter-date-range {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    color: #666;
-}
-
-.filter-date-input {
-    padding: 3px 6px;
-    font-size: 12px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    background: #fff;
-    color: #333;
-    width: 118px;
-}
-
-/* ===== トリアージ フォーム 追加要素 ===== */
-.triage-form-row--top { align-items: flex-start; }
-
-.triage-textarea {
-    width: 100%;
-    padding: 8px 10px;
-    font-size: 13px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    resize: vertical;
-    font-family: inherit;
-    line-height: 1.6;
-    color: #333;
-    box-sizing: border-box;
-}
-
-.triage-textarea:focus {
-    outline: none;
-    border-color: #007bff;
-    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.12);
-}
 
 /* ===== スマホ対応（640px以下） ===== */
 @media (max-width: 640px) {
@@ -1135,13 +973,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 }
 .calendar-day-badge--green { color: #28a745; }
 
-/* 習慣（月表示）: カレンダー内のタスクは通常のチップの小型版で、日付ボタン内に縦に並べる */
-.calendar-day-tasks {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-top: 2px;
-}
 .calendar-day-badge--red   { color: #dc3545; }
 
 .calendar-detail-title {
@@ -1743,11 +1574,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .recurring-child-col--child  { flex: 7 1 0; }
 
 /* ===== タスク実行タブ・タスク一覧の操作ボタン列 ===== */
-.recurring-list-action {
-    width: 108px;
-    padding: 4px 0 4px 6px;
-    white-space: nowrap;
-}
 
 .recurring-table-btn {
     border: 1px solid transparent;
@@ -1763,8 +1589,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .recurring-table-btn:last-child { margin-right: 0; }
 .recurring-table-btn:hover:not(:disabled) { background: rgba(0, 0, 0, 0.5); }
 .recurring-table-btn:disabled { cursor: default; opacity: 0.4; }
-.recurring-table-btn--done { background: #28a745; }
-.recurring-table-btn--done:hover { background: #1e7e34; }
 
 /* タスク整理の進行中タイマー▷／■ボタン: グリフの見た目の大きさが違っても箱のサイズを揃える */
 .dayedit2-timer-btn {
@@ -1956,7 +1780,6 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .calendar-day--selected.calendar-day--work-休日,
 .calendar-day--selected.calendar-day--work-有給,
 .calendar-day--selected.calendar-day--work-特別休暇 { background: #e8f4fd; }
-
 
 /* ===== 編集フォームのシステム列（読むだけ、2026-11-23、brain #-23。旧AI確認タブの場所） ===== */
 .dayedit2-system { margin: 0; padding: 6px 8px; max-height: 200px; overflow: auto; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 4px; font-size: 0.8em; white-space: pre-wrap; word-break: break-all; }

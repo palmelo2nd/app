@@ -8,9 +8,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=92';
-import { formatJpDatetime } from '../modules/task.js?v=92';
-import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=92';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=93';
+import { formatJpDatetime } from '../modules/task.js?v=93';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=93';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
@@ -43,7 +43,7 @@ import {
     getNextReportOccasionAny,
     countReportThemeDoneBy,
     buildReportDraftForRange,
-} from '../modules/report.js?v=92';
+} from '../modules/report.js?v=93';
 
 /**
  * (2) インプット: ctx = {

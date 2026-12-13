@@ -1,7 +1,7 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート（純粋なパース・計算のみ。DOM操作はapp.js側で行う）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=92';
+import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=93';
 
 // 報告データは通常のmainData行を流用し、システム列 { 種別: '報告', 報告区分: … } で行の種類を区別する
 // (1日タスクが { 種別: '1日タスク' } で特殊行を表すのと同じ考え方。2026-10-28まではデータ区分='報告'・PARA区分で区別していた)。
@@ -53,11 +53,6 @@ export function getReportField(row, key) {
 /** 報告行のシステム列の項目（REPORT_KEY_*）を書き換える（空文字なら項目ごと削除）。 */
 export function setReportField(row, key, value) {
     setSystemField(row, key, value);
-}
-
-/** カンマ区切りのID文字列を配列にして返す。 */
-export function splitReportIds(text) {
-    return String(text || '').split(',').map(s => s.trim()).filter(Boolean);
 }
 
 /**

@@ -271,15 +271,6 @@ export function isNormalTaskRow(row) {
     return !!row && getRowKind(row) === '';
 }
 
-/**
- * 行が親（プロジェクト）になれるかどうかを判定する。進捗管理の必要上、親になれるのは通常のタスクのみ。
- * 繰返しタスクの親（テンプレート）は、生成済みの子タスクの親ID経由でのみ紐づく特殊な行のため、
- * 通常の親（プロジェクト）選択候補としては提示しない（誤って選ばれることを防ぐ）。
- */
-export function isEligibleParentRow(row) {
-    return isNormalTaskRow(row) && !isRecurringParentRow(row);
-}
-
 // (3)〜(4) メイン機能・アウトプット
 // このモジュールの各関数は純粋計算のみを行い、引数として受け取った値から
 // 計算結果を return する（DOM操作・グローバル状態への直接アクセスは行わない）。
