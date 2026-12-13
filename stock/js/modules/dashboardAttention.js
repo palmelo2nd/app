@@ -19,9 +19,12 @@ function daysSince(dateText, today) {
  *     dividendCodes,    // Set<code>（年間配当の計算に使える配当がある銘柄）
  *     today,            // 'YYYY-MM-DD'（JST）
  *     priceStatus,      // stock/bulk_update_status.jsonの中身（無ければnull）
+ *     freshnessReport,  // stock/freshness_report.json（鮮度チェックの結果。無ければnull）
+ *     validationReport, // stock/validation_report.json（品質チェックの結果。無ければnull）
  *   }
- *   limits — { priceDays, holdingsDays, dividendDays }（この日数を超えたら出す）
- * (3) メイン: 株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する
+ *   limits — { priceDays, holdingsDays, dividendDays, checkDays }（この日数を超えたら出す）
+ * (3) メイン: 株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する。
+ *     あわせて、保存データの健全性（データタブ「株価」の鮮度・品質チェックの結果）を、保有銘柄によらず出す
  * (4) アウトプット: Array<{ key, title, codes, detail, mode }>（codesは該当銘柄、modeは移動先のデータタブのモード）
  */
 export function buildAttentionItems(data, limits) {
@@ -29,7 +32,7 @@ export function buildAttentionItems(data, limits) {
     const items = [];
     const add = (key, title, mode, codes = [], detail = '') => items.push({ key, title, mode, codes, detail });
     const heldCodes = [...new Set((holdingsRows || []).map(r => r.code).filter(Boolean))];
-    if (heldCodes.length === 0) return items;
+    if (heldCodes.length === 0) return [...items, ...buildHealthItems(data, limits)];
 
     // 株価の更新が止まっていないか（全銘柄の中で一番新しい日付で見る）
     const newestPrice = (latestPriceRows || []).reduce((max, r) => (r.date > max ? r.date : max), '');
@@ -86,5 +89,37 @@ export function buildAttentionItems(data, limits) {
     const noFin = heldCodes.filter(c => masterMap.get(c)?.asset_type === '内国株式' && !scoreMap.get(c)?.fin_score);
     if (noFin.length) add('fin', '業績スコアが未計算です', 'fin', noFin);
 
+    return [...items, ...buildHealthItems(data, limits)];
+}
+
+/**
+ * 保存データの健全性（データタブ「株価」の「現在の状態」と同じ数字）を、要対応の項目にする。
+ * チェックは「チェック」ボタンで動かすため、結果が古いときはそれも出す。
+ */
+function buildHealthItems({ freshnessReport, validationReport, today }, limits) {
+    const items = [];
+    const add = (key, title, detail) => items.push({ key, title, mode: 'price', codes: [], detail });
+    if (!freshnessReport) {
+        add('health-check', '保存データのチェックをまだしていません', 'データタブ「株価」の「チェック」で確かめます');
+        return items;
+    }
+    const checkedDate = String(freshnessReport.checked_at || '').slice(0, 10);
+    const checkAge = daysSince(checkedDate, today);
+    if (checkAge === null || checkAge > limits.checkDays) {
+        add('health-check', checkAge === null ? '保存データのチェック日が読めません' : `保存データのチェックが${checkAge}日前のままです`,
+            'データタブ「株価」の「チェック」で取り直します');
+    }
+    const at = `${checkedDate}のチェック`;
+    if (freshnessReport.stale_count > 0) {
+        add('health-stale', `株価の日付問題：${freshnessReport.stale_count}件`,
+            `最終日が${freshnessReport.stale_days}日より前で止まっている銘柄（${at}）。上場廃止なら除外に登録します`);
+    }
+    if (validationReport?.issue_count > 0) {
+        const counts = new Map();
+        (validationReport.issues || []).forEach(i => counts.set(i.type, (counts.get(i.type) || 0) + 1));
+        const label = { missing_date: '日付の抜け', missing_close: '終値の欠け', duplicate_date: '日付の重複', unsorted: '並び順', empty: '空のファイル', file_not_found: 'ファイルなし' };
+        add('health-quality', `株価の品質問題：${validationReport.issue_count}件`,
+            `${[...counts].map(([t, n]) => `${label[t] || t}${n}件`).join('、')}（${at}）`);
+    }
     return items;
 }

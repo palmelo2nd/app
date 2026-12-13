@@ -7,30 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=45';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=46';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=45';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=45';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=45';
+} from './modules/github.js?v=46';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=46';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=46';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=45';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=45';
-import { buildAttentionItems } from './modules/dashboardAttention.js?v=45';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=45';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=45';
+} from './modules/brokerCsv.js?v=46';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=46';
+import { buildAttentionItems } from './modules/dashboardAttention.js?v=46';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=46';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=46';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=45';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=45';
+} from './modules/portfolioScore.js?v=46';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=46';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=45';
+} from './modules/scoreConditions.js?v=46';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -346,7 +346,7 @@ function applyRoleUI() {
 
 // ===== [ST-TOP] TOP：今の資産（所有者 → 口座区分 → 証券会社）と要対応（2026-12-11、brain #-72） =====
 // 計画書：app_data/docs/stock/261211_TOPの今の資産と要対応.md
-const ATTENTION_LIMITS = { priceDays: 5, holdingsDays: 30, dividendDays: 90 }; // この日数を超えたら「要対応」に出す
+const ATTENTION_LIMITS = { priceDays: 5, holdingsDays: 30, dividendDays: 90, checkDays: 7 }; // この日数を超えたら「要対応」に出す
 const ATTENTION_CODES_MAX = 5; // 要対応の1項目に名前を出す銘柄数（残りは「ほかN銘柄」）
 let dashboardSummary = null;   // summarizeHoldingsの結果
 let dashboardGoal = null;      // { rate, conditionName }（目標達成率。計算条件が無ければnull）
@@ -365,7 +365,8 @@ async function loadDashboardSummary() {
     attentionEl.textContent = '確認中...';
 
     try {
-        const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText, priceStatusText] = await Promise.all([
+        const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText, priceStatusText,
+            freshnessText, validationText] = await Promise.all([
             fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
             fetchFileIfExists(token, OWNER, MARKET_REPO, LATEST_PRICES_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
@@ -374,6 +375,8 @@ async function loadDashboardSummary() {
             fetchFileIfExists(token, OWNER, DATA_REPO, LABELS_PATH),
             fetchFile(token, OWNER, MARKET_REPO, MASTER_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, BULK_STATUS_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, FRESHNESS_REPORT_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, VALIDATION_REPORT_PATH),
         ]);
         if (seq !== dashboardLoadSeq) return;
 
@@ -419,6 +422,8 @@ async function loadDashboardSummary() {
             holdingsRows: rows, latestPriceRows, dividendRows, scoresRows: rowsOf(scoresText),
             masterMap, dividendCodes: new Set(dividendMap.keys()), today: formatJstTimestamp().slice(0, 10),
             priceStatus: priceStatusText ? JSON.parse(priceStatusText) : null,
+            freshnessReport: freshnessText ? JSON.parse(freshnessText) : null,
+            validationReport: validationText ? JSON.parse(validationText) : null,
         }, ATTENTION_LIMITS), masterMap);
     } catch (error) {
         if (seq !== dashboardLoadSeq) return;
