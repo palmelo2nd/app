@@ -19,6 +19,7 @@ function daysSince(dateText, today) {
  *     dividendCodes,    // Set<code>（年間配当の計算に使える配当がある銘柄）
  *     today,            // 'YYYY-MM-DD'（JST）
  *     priceStatus,      // stock/bulk_update_status.jsonの中身（無ければnull）
+ *     edinetStatus,     // stock/edinet_status.jsonの中身（EDINETの業績・配当の取得。無ければnull）
  *     freshnessReport,  // stock/freshness_report.json（鮮度チェックの結果。無ければnull）
  *     validationReport, // stock/validation_report.json（品質チェックの結果。無ければnull）
  *     delistingSchedule,   // stock/delisting_schedule.csvのparseCsv結果（東証の上場廃止一覧。予定を含む）
@@ -30,7 +31,7 @@ function daysSince(dateText, today) {
  * (4) アウトプット: Array<{ key, title, codes, detail, mode }>（codesは該当銘柄、modeは移動先のデータタブのモード）
  */
 export function buildAttentionItems(data, limits) {
-    const { holdingsRows, latestPriceRows, dividendRows, scoresRows, masterMap, dividendCodes, today, priceStatus } = data;
+    const { holdingsRows, latestPriceRows, dividendRows, scoresRows, masterMap, dividendCodes, today, priceStatus, edinetStatus } = data;
     const items = [];
     const add = (key, title, mode, codes = [], detail = '') => items.push({ key, title, mode, codes, detail });
     const heldCodes = [...new Set((holdingsRows || []).map(r => r.code).filter(Boolean))];
@@ -55,6 +56,13 @@ export function buildAttentionItems(data, limits) {
     if (notes.length) add('price-note', '株価データの確認が必要です', 'price', [], notes.map(n => n.text).join('、'));
     const pending = new Set(priceStatus?.pending_splits || []);
     const pendingHeld = heldCodes.filter(c => pending.has(c));
+    // EDINETの業績・配当の取得の失敗と、保有銘柄の知らせ（取れない・読めない書類は前の値のまま）
+    if (edinetStatus?.last_error) add('edinet-error', 'EDINETから業績・配当を取得できませんでした', 'dividend', [], edinetStatus.last_error);
+    const edinetHeld = (edinetStatus?.notices || []).filter(n => heldCodes.includes(n.code));
+    if (edinetHeld.length) {
+        add('edinet-note', 'EDINETの業績・配当に確認が必要な銘柄があります', 'dividend', [...new Set(edinetHeld.map(n => n.code))],
+            edinetHeld.map(n => `${n.code}：${n.message}`).join('、'));
+    }
     if (pendingHeld.length) add('split-pending', '株式分割の比率が未確定です', 'price', pendingHeld, '分割前の株価は、翌月下旬に出る分割データで直します');
 
     // 保有銘柄を最後に更新した後に株価が急変 → 株式分割などで株数・取得単価が古い可能性

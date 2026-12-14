@@ -215,6 +215,8 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 
 ### 3.5 配当情報取得
 
+> **2026-12-14から（brain #-492）:** 1株配当（実績）と業績8項目は、EDINET（金融庁）の有価証券報告書から毎日自動で取り込む（`.github/workflows/fetch-edinet.yml`・`scripts/fetch_edinet.py`。資料は[docs/edinet.md](./docs/edinet.md)）。株式分割は今の株数の基準にそろえる。このモードの「現在の状態」は、取り込みの進み具合（書類一覧の範囲・報告書の件数・最後の失敗）と「知らせ」（読めない書類・分割の基準が決められない年。その年は前の値のまま）を出す。画面に「出典：EDINET（金融庁）のデータを加工して作成」を出す。EDINETで入らなかった古い年はIRBANK由来の値のまま。以下はIRBANKの頃の記録。
+
 過去実装（`past/(chk済)_C04_1_業績情報取得.ipynb`）を移植した、IRBANKからの年別1株配当（予想／実績）取得機能。`stock/dividends.csv`（列：`code, year, amount, is_forecast, updated_at`）を更新する。[3.4](#34-irbank企業id取得)と同じくIRBANKへのアクセスが必要なため、取得はローカル（Jupyter）実行のみ。
 
 - **対象**：`stock/irbank.csv`で`status=ok`かつURLが取得済みの銘柄（[3.4](#34-irbank企業id取得)の結果に従う。旧実装は`01_IDmap.csv`を直接参照していたが、EID・URLの取得と管理は[3.4](#34-irbank企業id取得)に一本化されているため、こちらの結果を入力として使う形に変更した）。
@@ -548,9 +550,10 @@ TOP／データ／スコア／Infoの4ページを切り替える（データペ
 | `stock/holdings.csv`（一般ユーザーモードは`stock/users/{PW}/holdings.csv`） | 保有銘柄一覧。列：`id, owner, broker, account, code, shares, avg_cost, updated_at`。[3.1 保有銘柄](#31-保有銘柄)ページから手入力で登録・保存（アプリからの保存時に一覧全体を洗い替え）。個人依存データのため常時表示バーのPW欄に応じてパスが変わる（[個人利用の複数ユーザー共有](#個人利用の複数ユーザー共有2026-09-03導入)参照） |
 | `stock/irbank.csv` | IRBANK企業ID一覧（内国株式のみ）。列：`code, eid, url, name, status, updated_at`。`notebooks/C01_IRBANK企業ID取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（[3.4](#34-irbank企業id取得)。差分更新。`master.csv`とは別ファイルで、`master.csv`の再生成では消えない） |
 | `stock/irbank_excluded.csv` | IRBANK企業ID「未取得（要再挑戦）」から手動で除外した銘柄一覧。列：`code, note, updated_at`。[3.4 IRBANK企業ID取得](#34-irbank企業id取得)ページの「除外」から証券コードのチェック選択で登録・保存（`delisted.csv`と同じ即時コミット方式） |
-| `stock/dividends.csv` | 年別1株配当（縦持ち）。列：`code, year, amount, is_forecast, updated_at`。`notebooks/C04_配当情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（[3.5](#35-配当情報取得)。差分更新。`stock/irbank.csv`と同じくスクレイピングで積み上げるデータ）。同ページの「配当情報の手動追記」からも直接コミットできる |
+| `stock/edinet/docs.csv`・`stock/edinet/values.csv`・`stock/edinet_status.json`・`stock/split_history.csv` | EDINETの取り込みの記録（2026-12-14、[docs/edinet.md](./docs/edinet.md)）。docs＝見つけた有価証券報告書と取得の状態、values＝報告書のままの値（1冊×5年）、status＝どの日まで見たか・最後の失敗・知らせ、split_history＝2021年11月以前の分割の記録 |
+| `stock/dividends.csv` | 年別1株配当（縦持ち）。列：`code, year, amount, is_forecast, updated_at`。2026-12-14から`scripts/fetch_edinet.py`がEDINETの実績で書き換える（古い年はIRBANK由来）。`notebooks/C04_配当情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（[3.5](#35-配当情報取得)。差分更新。`stock/irbank.csv`と同じくスクレイピングで積み上げるデータ）。同ページの「配当情報の手動追記」からも直接コミットできる |
 | `stock/financials.csv` | 年別業績指標（縦持ち。2026-10-31追加）。列：`code, metric, year, value, is_forecast, updated_at`。`metric`は`revenue`（売上高。銀行は経常収益等）・`eps`・`op_margin`（営業利益率）・`roe`・`equity_ratio`（自己資本比率）・`op_cf`（営業CF）・`cash`（現金等）・`payout`（配当性向）。`value`は金額系が円単位、%系が%の数値。`notebooks/C07_業績情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（高配当ラベル判定用。1株配当は`stock/dividends.csv`側を使うためここには持たない）。アプリは直接読まず、下の`financials_recent.csv`を使う |
-| `stock/financials_recent.csv` | `financials.csv`のアプリ用軽量版（2026-10-31追加）。列：`code, metric, {年}...`（2014年以降の年ごとの列。予想値も含む）。金額系は百万円単位の整数。`notebooks/C07_業績情報取得.ipynb`の最後のセルが`financials.csv`から作り直す（IRBANKへのアクセスなし）。[3.10 業績](#310-業績業績スコア2026-10-31追加)の計算で使う |
+| `stock/financials_recent.csv` | `financials.csv`のアプリ用軽量版（2026-10-31追加。2026-12-14から`scripts/fetch_edinet.py`が作り直す）。列：`code, metric, {年}...`（2014年以降の年ごとの列。予想値も含む）。金額系は百万円単位の整数。`notebooks/C07_業績情報取得.ipynb`の最後のセルが`financials.csv`から作り直す（IRBANKへのアクセスなし）。[3.10 業績](#310-業績業績スコア2026-10-31追加)の計算で使う |
 | `stock/label_reviews.csv` | 高配当の点検記録（2026-11-01追加）。点検1回＝1行の追記型。列：`code, name, reviewed_at, label`（今は常に「高配当」）`, decision`（付与・見送り・保留）`, industry, fin_score, fin_rank, fin_count, penalty, penalty_reasons, yield_pct, dps, dps_year, close, price_date`（点検時点の値）`, sites_checked`（確認したサイト）、業績スコア9項目ごとの`item_{項目}`（点数）`・check_{項目}`（妥当／疑問）`・memo_{項目}`、`fundamental_memo, summary`。メモは改行を含みうる（ダブルクォートで囲んで保存。`csv.js`の`parseCsv`はクォート内の改行に対応済み）。[3.6 ラベル](#36-ラベル)の点検から書き込む |
 | `stock/labels.csv` | 銘柄属性ラベル。列：`code, L_高配当, L_優待, L_米国ETF, updated_at, L_高配当_at, L_優待_at, L_米国ETF_at`（`L_*_at`は各ラベルを付けた日時。2026-11-01追加）。[3.6 ラベル](#36-ラベル)ページから証券コード検索＋トグルで編集・保存（アプリからの保存時に一覧全体を洗い替え）。ラベルがすべてOFFの銘柄は行自体を持たない。旧`past/(chk済)_C02-1_ラベル付け.ipynb`のハードコードリストを初期データとして移行済み（高配当・優待のみ。米国ETFは2026-08-29追加のため初期データなし） |
 | `stock/delisted.csv` | 上場廃止銘柄一覧。列：`code, note, updated_at`。[3.3](#33-保存データの確認)「上場廃止銘柄の登録」から証券コード入力で登録・保存（追加のたびに即コミット。人が確認して登録する方式で自動判定はしない）。登録済みコードは株価取得・鮮度チェックの対象から除外される |

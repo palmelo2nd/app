@@ -1,0 +1,451 @@
+# [ST-EDINET] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
+"""
+EDINET（金融庁）のAPIから有価証券報告書を取り、内国株式の業績8項目（financials.csv）と配当実績（dividends.csv）を
+今の株数の基準にそろえて書くスクリプト（2026-12-14、brain #-492。IRBANKの自動取得の代わり）。
+
+fetch-edinet.yml が毎日1回実行する。
+  1. 書類一覧：前回の続きの日から昨日までの日付ごとの一覧（documents.json?type=2）を取り、上場中の内国株式の
+     有価証券報告書（docTypeCode 120）と訂正（130）を edinet/docs.csv の取得待ちに足す。取れなかった日は次の回に取り直す
+  2. 過去の分（初回）：10年前まで、1回に --backfill-days 日ずつ、さかのぼって一覧を取る
+  3. 書類：取得待ちを新しい順に、1秒以上の間隔でCSV（type=5）を取り、値を edinet/values.csv に置く（報告書のまま）。
+     配当・EPSはその年の報告書だけから取るので、全部の年の報告書を取る
+  4. 組み立て：values.csv と分割の記録（split_history.csv＋price_splits.csv）から、年・項目ごとに新しい報告書の値を採り、
+     financials.csv・dividends.csv の該当の年を置き換え、financials_recent.csv を作り直す。
+     EDINETで入らなかった年（IRBANK由来の古い年など）はそのまま残す
+  取れない・読めない書類は、値を変えずに edinet_status.json の notices に出す（アプリのデータ更新＞配当情報・TOPの要対応）。
+
+キー: 環境変数 EDINET_API_KEY（GitHubのsecret）。ローカルでは --env-file の EDINET_API_KEY=… を読む。画面・記録に出さない。
+入力: --data-dir（stock_data/stock）の master.csv・delisted.csv・split_history.csv・price_splits.csv
+出力: edinet/docs.csv・edinet/values.csv・edinet_status.json・financials.csv・financials_recent.csv・dividends.csv
+"""
+import argparse
+import csv
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import edinet as ed
+
+JST = timezone(timedelta(hours=9))
+API = "https://api.edinet-fsa.go.jp/api/v2/"
+WAIT_SECONDS = 1.1
+YEARS_BACK = 10
+NOTICE_LIMIT = 300
+DOC_HEADERS = ["doc_id", "code", "doc_type", "parent_doc_id", "period_end", "submitted", "status", "message", "updated_at"]
+VALUE_HEADERS = ["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.RAW_FIELDS
+FIN_HEADERS = ["code", "metric", "year", "value", "is_forecast", "updated_at"]
+DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at"]
+FIN_METRICS = ["revenue", "op_margin", "eps", "roe", "equity_ratio", "op_cf", "cash", "payout"]
+YEN_METRICS = {"revenue", "op_cf", "cash"}
+RECENT_FROM_YEAR = 2014
+
+
+class ApiError(Exception):
+    pass
+
+
+# ---- 通信 ----
+
+class Client:
+    def __init__(self, key: str, list_cache: Path | None = None, doc_cache: Path | None = None):
+        self.key = key
+        self.list_cache = list_cache
+        self.doc_cache = doc_cache
+        self.last = 0.0
+
+    def _get(self, path: str, params: str) -> bytes:
+        wait = WAIT_SECONDS - (time.monotonic() - self.last)
+        if wait > 0:
+            time.sleep(wait)
+        url = f"{API}{path}?{params}&Subscription-Key={self.key}"
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                body = r.read()
+        except urllib.error.HTTPError as e:
+            raise ApiError(f"HTTP {e.code}（{path}）") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise ApiError(f"通信できません（{path}：{type(e).__name__}）") from None
+        finally:
+            self.last = time.monotonic()
+        return body
+
+    def day_list(self, day: str) -> list[dict]:
+        if self.list_cache and (self.list_cache / f"{day}.json").exists():
+            data = json.loads((self.list_cache / f"{day}.json").read_text(encoding="utf-8"))
+        else:
+            body = self._get("documents.json", f"date={day}&type=2")
+            try:
+                data = json.loads(body.decode("utf-8"))
+            except ValueError:
+                raise ApiError(f"{day}の書類一覧がJSONではありません") from None
+        meta = data.get("metadata", {})
+        if str(meta.get("status")) != "200":
+            raise ApiError(f"{day}の書類一覧が取れません（{meta.get('status')} {meta.get('message')}）")
+        return data.get("results") or []
+
+    def document_csv(self, doc_id: str) -> bytes:
+        if self.doc_cache and (self.doc_cache / f"{doc_id}.zip").exists():
+            return (self.doc_cache / f"{doc_id}.zip").read_bytes()
+        body = self._get(f"documents/{doc_id}", "type=5")
+        if body[:1] == b"{":  # エラーはJSONで返る
+            try:
+                meta = json.loads(body.decode("utf-8")).get("metadata", {})
+            except ValueError:
+                meta = {}
+            raise ApiError(f"書類が取れません（{meta.get('status')} {meta.get('message')}）")
+        return body
+
+
+def read_key(env_file: Path | None) -> str:
+    key = os.environ.get("EDINET_API_KEY", "").strip()
+    if not key and env_file and env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            if line.startswith("EDINET_API_KEY="):
+                key = line.split("=", 1)[1].strip().strip('"').strip("'")
+    if not key:
+        sys.exit("EDINET_API_KEY がありません（GitHubのsecret、またはローカルの--env-file）")
+    return key
+
+
+# ---- ファイル ----
+
+def read_csv(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path: Path, rows: list[dict], headers: list[str]):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=headers, extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+
+
+def target_codes(data_dir: Path) -> set[str]:
+    listed = {r["code"] for r in read_csv(data_dir / "master.csv") if r.get("status") == "listed" and r.get("asset_type") == "内国株式"}
+    return listed - {r["code"] for r in read_csv(data_dir / "delisted.csv")}
+
+
+def load_splits(data_dir: Path) -> dict[str, list[tuple[date, float]]]:
+    out = defaultdict(dict)
+    for r in read_csv(data_dir / "split_history.csv"):
+        out[r["code"]][r["ex_date"]] = float(r["ratio"])
+    for r in read_csv(data_dir / "price_splits.csv"):
+        if r.get("status") in ("confirmed", "estimated") and r.get("ratio"):
+            out[r["code"]][r["ex_date"]] = float(r["ratio"])
+    return {c: sorted((date.fromisoformat(d), v) for d, v in m.items()) for c, m in out.items()}
+
+
+# ---- 1・2 書類一覧 ----
+
+def add_hits(results: list[dict], codes: set[str], docs: dict, now: str) -> int:
+    n = 0
+    for r in results:
+        code = (r.get("secCode") or "")[:4]
+        if code not in codes or r.get("docTypeCode") not in ("120", "130"):
+            continue
+        if r.get("withdrawalStatus") not in (None, "0") or r.get("csvFlag") != "1":
+            continue
+        doc_id = r["docID"]
+        if doc_id in docs:
+            continue
+        docs[doc_id] = {"doc_id": doc_id, "code": code, "doc_type": r["docTypeCode"], "parent_doc_id": r.get("parentDocID") or "",
+                        "period_end": r.get("periodEnd") or "", "submitted": (r.get("submitDateTime") or "")[:16],
+                        "status": "queued", "message": "", "updated_at": now}
+        n += 1
+    return n
+
+
+def fetch_lists(client: Client, status: dict, codes: set[str], docs: dict, today: date, backfill_days: int, now: str, log) -> list[str]:
+    errors = []
+    yesterday = today - timedelta(days=1)
+    # 前に進む分（前回の続き〜昨日）。初回は昨日の分から始め、さかのぼりも昨日の前の日から
+    checked = status.get("list_checked_until")
+    day = date.fromisoformat(checked) + timedelta(days=1) if checked else yesterday
+    if not checked:
+        status["list_backfill_from"] = yesterday.isoformat()
+    added = 0
+    while day <= yesterday:
+        try:
+            added += add_hits(client.day_list(day.isoformat()), codes, docs, now)
+        except ApiError as e:
+            errors.append(str(e))
+            break
+        status["list_checked_until"] = day.isoformat()
+        day += timedelta(days=1)
+    log(f"書類一覧（前へ）: {status.get('list_checked_until')}まで、取得待ちに{added}件")
+    # さかのぼる分
+    limit = date(today.year - YEARS_BACK, today.month, min(today.day, 28))
+    back = date.fromisoformat(status.get("list_backfill_from") or (yesterday + timedelta(days=1)).isoformat())
+    added, n = 0, 0
+    while n < backfill_days and back > limit and not errors:
+        d = back - timedelta(days=1)
+        try:
+            added += add_hits(client.day_list(d.isoformat()), codes, docs, now)
+        except ApiError as e:
+            errors.append(str(e))
+            break
+        back = d
+        status["list_backfill_from"] = d.isoformat()
+        n += 1
+    status["backfill_done"] = back <= limit
+    log(f"書類一覧（さかのぼり）: {status.get('list_backfill_from')}まで（{n}日）、取得待ちに{added}件")
+    return errors
+
+
+# ---- 3 書類 ----
+
+def fy_of(doc: dict) -> str:
+    return doc.get("period_end") or ""
+
+
+def fetch_docs(client: Client, docs: dict, values: dict, deadline: float, max_docs: int, now: str, log, save=None) -> tuple[list[str], list[dict]]:
+    notices, errors = [], []
+    done = 0
+    while done < max_docs and time.monotonic() < deadline:
+        queue = [d for d in docs.values() if d["status"] == "queued"]
+        if not queue:
+            break
+        # 元の報告書を新しい順に。訂正は元が済んでから（元を取っていなければ最後に）
+        def waiting(d):
+            parent = docs.get(d.get("parent_doc_id") or "")
+            return d["doc_type"] == "130" and parent is not None and parent["status"] == "queued"
+        queue.sort(key=lambda d: d["submitted"], reverse=True)
+        queue.sort(key=waiting)
+        doc = queue[0]
+        try:
+            rep = ed.extract(ed.read_zip(client.document_csv(doc["doc_id"])))
+            if rep["code"] != doc["code"]:
+                raise ed.ReadError(f"証券コードが一覧（{doc['code']}）と違います（{rep['code']}）")
+            # EPSの基準の日：訂正は元の報告書の提出日（元が一覧に無ければ訂正の提出日）
+            parent = docs.get(doc.get("parent_doc_id") or "") if doc["doc_type"] == "130" else None
+            basis_date = (parent or doc)["submitted"][:10]
+            rows = []
+            for rel, v in rep["years"].items():
+                if not any(v.get(f) not in (None, "") for f in ed.RAW_FIELDS):
+                    continue
+                row = {"doc_id": doc["doc_id"], "code": doc["code"], "fy_end": rep["fy_end"].isoformat(),
+                       "submitted": doc["submitted"][:10], "basis_date": basis_date, "rel": rel, "has_opinc": "1" if rep["has_opinc"] else "0"}
+                for f in ed.RAW_FIELDS:
+                    x = ed.num(v.get(f))
+                    row[f] = "" if x is None else f"{x:.10g}"
+                rows.append(row)
+            values[doc["doc_id"]] = rows
+            if doc["doc_type"] == "130" or not doc.get("period_end"):
+                doc["period_end"] = rep["fy_end"].isoformat()
+            doc["status"], doc["message"] = "ok", "／".join(rep["notes"])
+            for msg in rep["notes"]:
+                notices.append({"code": doc["code"], "doc_id": doc["doc_id"], "message": msg, "date": now[:10]})
+        except ApiError as e:
+            log(f"  {doc['doc_id']} {doc['code']}: {e}")
+            doc["message"], doc["updated_at"] = str(e), now
+            if "404" not in str(e):
+                # 通信の失敗は取得待ちのまま、この回は打ち切る（次の回に取り直す）
+                errors.append(f"{doc['doc_id']}（{doc['code']}）：{e}")
+                break
+            doc["status"] = "error"
+            notices.append({"code": doc["code"], "doc_id": doc["doc_id"], "message": f"書類が取れません：{e}", "date": now[:10]})
+        except ed.ReadError as e:
+            doc["status"], doc["message"] = "error", str(e)
+            notices.append({"code": doc["code"], "doc_id": doc["doc_id"], "message": f"読めません：{e}", "date": now[:10]})
+        doc["updated_at"] = now
+        done += 1
+        if done % 200 == 0:
+            log(f"  書類 {done}件")
+            if save:
+                save()  # 途中で止まっても取った分が残るように
+    log(f"書類: {done}件を処理（残りの取得待ち {sum(1 for d in docs.values() if d['status'] == 'queued')}件）")
+    return errors, notices
+
+
+# ---- 4 組み立て ----
+
+def fmt(metric: str, v: float) -> str:
+    if metric in YEN_METRICS:
+        return str(int(round(v)))
+    return f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]:
+    splits = load_splits(data_dir)
+    by_code = defaultdict(list)
+    for doc_id, rows in values.items():
+        d = docs.get(doc_id)
+        if not d or d["status"] != "ok" or not rows:
+            continue
+        rep = {"doc_id": doc_id, "code": rows[0]["code"], "fy_end": date.fromisoformat(rows[0]["fy_end"]),
+               "submitted": date.fromisoformat(rows[0]["submitted"]),
+               "basis_date": date.fromisoformat(rows[0].get("basis_date") or rows[0]["submitted"]), "has_opinc": rows[0]["has_opinc"] == "1", "years": {}}
+        for r in rows:
+            rep["years"][int(r["rel"])] = {f: ed.num(r[f]) for f in ed.RAW_FIELDS}
+        by_code[rep["code"]].append(rep)
+
+    notices = []
+    final = {}
+    for code, reps in by_code.items():
+        adjusted = []
+        for rep in reps:
+            a, notes = ed.adjust(rep, splits.get(code, []))
+            adjusted.append(a)
+            notices += [{"code": code, "doc_id": rep["doc_id"], "message": m, "date": now[:10]} for m in notes]
+        final[code] = ed.combine(reps, adjusted)
+
+    # financials.csv
+    fin = {(r["code"], r["metric"], r["year"]): r for r in read_csv(data_dir / "financials.csv")}
+    changed = 0
+    for code, years in final.items():
+        for year, vals in years.items():
+            for m in FIN_METRICS:
+                if m not in vals:
+                    continue
+                key = (code, m, str(year))
+                v = vals[m]
+                if v is None:
+                    if key in fin:
+                        del fin[key]
+                        changed += 1
+                    continue
+                text = fmt(m, v)
+                old = fin.get(key)
+                if not old or old["value"] != text or old["is_forecast"] != "False":
+                    fin[key] = {"code": code, "metric": m, "year": str(year), "value": text, "is_forecast": "False", "updated_at": now}
+                    changed += 1
+    fin_rows = sorted(fin.values(), key=lambda r: (r["code"], r["metric"], int(r["year"])))
+    write_csv(data_dir / "financials.csv", fin_rows, FIN_HEADERS)
+
+    # dividends.csv
+    div = {(r["code"], r["year"]): r for r in read_csv(data_dir / "dividends.csv")}
+    div_changed = 0
+    for code, years in final.items():
+        for year, vals in years.items():
+            if vals.get("dividend") is None:
+                continue
+            key = (code, str(year))
+            text = fmt("dividend", vals["dividend"])
+            old = div.get(key)
+            if not old or old["amount"] != text or old["is_forecast"] != "False":
+                div[key] = {"code": code, "year": str(year), "amount": text, "is_forecast": "False", "updated_at": now}
+                div_changed += 1
+    write_csv(data_dir / "dividends.csv", sorted(div.values(), key=lambda r: (r["code"], int(r["year"]))), DIV_HEADERS)
+
+    write_recent(data_dir, fin_rows)
+    log(f"組み立て: {len(final)}社、financials.csv {changed}か所・dividends.csv {div_changed}か所を書き換え")
+    return notices
+
+
+def write_recent(data_dir: Path, fin_rows: list[dict]):
+    """アプリ用の軽量版（横持ち、金額は百万円）。旧C07のノートブックと同じ形。"""
+    table = defaultdict(dict)
+    years = set()
+    for r in fin_rows:
+        y = int(r["year"])
+        if y < RECENT_FROM_YEAR:
+            continue
+        v = float(r["value"])
+        table[(r["code"], r["metric"])][y] = str(int(round(v / 1e6))) if r["metric"] in YEN_METRICS else f"{v:.2f}".rstrip("0").rstrip(".")
+        years.add(y)
+    cols = [str(y) for y in sorted(years)]
+    rows = []
+    for (code, metric), vals in sorted(table.items()):
+        row = {"code": code, "metric": metric}
+        row.update({str(y): v for y, v in vals.items()})
+        rows.append(row)
+    write_csv(data_dir / "financials_recent.csv", rows, ["code", "metric"] + cols)
+
+
+# ---- 全体 ----
+
+def main():
+    here = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", type=Path, default=here.parents[2] / "data/stock_data/stock")
+    parser.add_argument("--env-file", type=Path, default=None, help="ローカル実行のときのキーの置き場（EDINET_API_KEY=…）")
+    parser.add_argument("--list-cache", type=Path, default=None, help="取ってある書類一覧（日付.json）の置き場（ローカルの試し用）")
+    parser.add_argument("--doc-cache", type=Path, default=None, help="取ってある書類（docID.zip）の置き場（ローカルの試し用）")
+    parser.add_argument("--backfill-days", type=int, default=400, help="1回にさかのぼる日数")
+    parser.add_argument("--max-docs", type=int, default=100000)
+    parser.add_argument("--max-minutes", type=float, default=150, help="書類を取る時間の上限（分）")
+    parser.add_argument("--codes", default="", help="試し用：この証券コードだけ（カンマ区切り）")
+    parser.add_argument("--skip-lists", action="store_true", help="書類一覧を取らない（取得待ちだけ処理する）")
+    parser.add_argument("--build-only", action="store_true", help="取らずに組み立てだけ")
+    args = parser.parse_args()
+
+    started = time.monotonic()
+    now_dt = datetime.now(JST)
+    now = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    data_dir = args.data_dir
+    status_path = data_dir / "edinet_status.json"
+    docs_path, values_path = data_dir / "edinet/docs.csv", data_dir / "edinet/values.csv"
+    status = json.loads(status_path.read_text(encoding="utf-8")) if status_path.exists() else {}
+    docs = {r["doc_id"]: r for r in read_csv(docs_path)}
+    values = defaultdict(list)
+    for r in read_csv(values_path):
+        values[r["doc_id"]].append(r)
+    log = lambda s: print(s, flush=True)
+
+    errors = []
+    if not args.build_only:
+        client = Client(read_key(args.env_file), args.list_cache, args.doc_cache)
+        codes = target_codes(data_dir)
+        if args.codes:
+            codes &= set(args.codes.split(","))
+        if not args.skip_lists:
+            errors += fetch_lists(client, status, codes, docs, now_dt.date(), args.backfill_days, now, log)
+        deadline = started + args.max_minutes * 60
+        if args.codes:  # 試し：ほかの会社の取得待ちは今回だけ外す
+            for d in docs.values():
+                if d["code"] not in codes and d["status"] == "queued":
+                    d["status"] = "held"
+        def save():
+            write_csv(docs_path, sorted(docs.values(), key=lambda d: (d["submitted"], d["doc_id"])), DOC_HEADERS)
+            write_csv(values_path, [r for k in sorted(values) for r in values[k]], VALUE_HEADERS)
+        doc_errors, _ = fetch_docs(client, docs, values, deadline, args.max_docs, now, log, save)
+        errors += doc_errors
+        for d in docs.values():
+            if d["status"] == "held":
+                d["status"] = "queued"
+        save()
+
+    notices = build(data_dir, values, docs, now, log)
+
+    # 知らせは毎回作り直す（直ったものは消える）：読めなかった書類・欄が足りない書類と、組み立ての知らせ
+    names = {r["code"]: r["name"] for r in read_csv(data_dir / "master.csv")}
+    merged = []
+    for d in sorted(docs.values(), key=lambda d: d["submitted"], reverse=True):
+        if d["message"] and d["status"] in ("error", "ok"):
+            merged.append({"code": d["code"], "doc_id": d["doc_id"], "message": d["message"], "date": d["submitted"][:10]})
+    merged += notices
+    for n in merged:
+        n["name"] = names.get(n["code"], "")
+    counts = defaultdict(int)
+    for d in docs.values():
+        counts[d["status"]] += 1
+    status.update({
+        "finished_at": now,
+        "last_error": "／".join(errors),
+        "notices": merged[:NOTICE_LIMIT],
+        "doc_counts": dict(counts),
+        "companies": len({d["code"] for d in docs.values() if d["status"] == "ok"}),
+    })
+    status_path.write_text(json.dumps(status, ensure_ascii=False, indent=1), encoding="utf-8")
+    log(f"記録: {status_path}（知らせ{len(merged)}件{'、失敗あり' if errors else ''}）")
+    if errors:
+        for e in errors:
+            print(f"失敗: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    main()

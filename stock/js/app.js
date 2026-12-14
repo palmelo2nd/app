@@ -7,30 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=47';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=48';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=47';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=47';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=47';
+} from './modules/github.js?v=48';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=48';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=48';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=47';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=47';
-import { buildAttentionItems } from './modules/dashboardAttention.js?v=47';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=47';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=47';
+} from './modules/brokerCsv.js?v=48';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=48';
+import { buildAttentionItems } from './modules/dashboardAttention.js?v=48';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=48';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=48';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=47';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=47';
+} from './modules/portfolioScore.js?v=48';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=48';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=47';
+} from './modules/scoreConditions.js?v=48';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -62,6 +62,7 @@ const MASTER_COLUMNS = [
 const PRICES_DIR    = 'stock/prices';
 const BENCHMARK_CODE = '1321'; // 日経平均の代わりに使う連動ETF（2026-12-11、brain #-458。それまではN225）
 const BULK_STATUS_PATH = 'stock/bulk_update_status.json'; // 株価更新の記録（どの日まで取ったか・最後の失敗・知らせ）
+const EDINET_STATUS_PATH = 'stock/edinet_status.json'; // EDINETの業績・配当の取得の記録（どの日まで見たか・最後の失敗・知らせ）。[ST-EDINET]
 const VALIDATION_REPORT_PATH = 'stock/validation_report.json';
 const FRESHNESS_REPORT_PATH  = 'stock/freshness_report.json';
 const README_PATH   = 'stock/README.md'; // コードリポジトリ側（アプリ概要ドキュメント）
@@ -100,7 +101,7 @@ const IRBANK_ASSET_TYPE = '内国株式'; // notebooks/C01_IRBANK企業ID取得.
 // delisted.csv/extra_targets.csvと同じ即時コミット方式）。2026-08-29追加
 const IRBANK_EXCLUDED_PATH = 'stock/irbank_excluded.csv';
 const IRBANK_EXCLUDED_HEADERS = ['code', 'note', 'updated_at'];
-const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。notebooks/C04_配当情報取得.ipynbが生成
+const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。2026-12-14からscripts/fetch_edinet.pyがEDINETの値で更新（古い年はIRBANK由来）
 const DIVIDEND_HEADERS = ['code', 'year', 'amount', 'is_forecast', 'updated_at'];
 const LABELS_PATH = 'stock/labels.csv';
 // L_*_atは各ラベルを付けた日時（2026-11-01追加。OFF→ONにした時点で記録し、ONのまま再保存しても変えない。OFFにすると空欄）。
@@ -123,7 +124,7 @@ const SCORES_PATH = 'stock/scores.csv'; // 銘柄選定用のスコア一覧。�
 // updated_atはdefensive_scoreの更新日時。fin_score（減点後の合計）・fin_ng（減点理由。列名はNGフラグだった名残）・fin_updated_atは業績モード（2026-10-31追加）の列。
 // DEF・業績の「登録」はそれぞれ自分の列だけを書き換え、相手の列は既存行の値をそのまま残す
 const SCORES_HEADERS = ['code', 'defensive_score', 'updated_at', 'fin_score', 'fin_ng', 'fin_updated_at'];
-const FINANCIALS_RECENT_PATH = 'stock/financials_recent.csv'; // 業績指標のアプリ用軽量版（横持ち）。notebooks/C07_業績情報取得.ipynbが生成
+const FINANCIALS_RECENT_PATH = 'stock/financials_recent.csv'; // 業績指標のアプリ用軽量版（横持ち）。2026-12-14からscripts/fetch_edinet.pyが作り直す
 // スコア履歴（推進系／防衛系の時系列比較・レーダーチャートの過去スナップショット用）。積み上げるデータ
 // （記録のたびに追記するのみで洗い替えしない）。「スコア」タブの「スコアを記録」ボタンから【全体】ブロックの
 // 結果のみを記録する（所有者別は組み合わせ爆発を避けるため対象外。2026-08-29追加）
@@ -368,7 +369,7 @@ async function loadDashboardSummary() {
 
     try {
         const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText, priceStatusText,
-            freshnessText, validationText, scheduleText, candidatesText] = await Promise.all([
+            freshnessText, validationText, scheduleText, candidatesText, edinetStatusText] = await Promise.all([
             fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
             fetchFileIfExists(token, OWNER, MARKET_REPO, LATEST_PRICES_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
@@ -381,6 +382,7 @@ async function loadDashboardSummary() {
             fetchFileIfExists(token, OWNER, MARKET_REPO, VALIDATION_REPORT_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTING_SCHEDULE_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTING_CANDIDATES_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, EDINET_STATUS_PATH).catch(() => null),
         ]);
         if (seq !== dashboardLoadSeq) return;
 
@@ -426,6 +428,7 @@ async function loadDashboardSummary() {
             holdingsRows: rows, latestPriceRows, dividendRows, scoresRows: rowsOf(scoresText),
             masterMap, dividendCodes: new Set(dividendMap.keys()), today: formatJstTimestamp().slice(0, 10),
             priceStatus: priceStatusText ? JSON.parse(priceStatusText) : null,
+            edinetStatus: edinetStatusText ? JSON.parse(edinetStatusText) : null,
             freshnessReport: freshnessText ? JSON.parse(freshnessText) : null,
             validationReport: validationText ? JSON.parse(validationText) : null,
             delistingSchedule: rowsOf(scheduleText), delistingCandidates: rowsOf(candidatesText),
@@ -3410,29 +3413,41 @@ async function handleIrbankUnexcludeClick(code, buttonEl) {
 // 縦持ち形式（1行=1年分）にしており、旧notebookの「銘柄コード×年の横持ち表」から変更している（他の移行済み
 // データと同じキー名ベースのアクセスに揃えるため。詳細はnotebook側のmarkdownセル参照）。
 
-/** stock/dividends.csv を読み込み、配当情報の取得状況（取得済み／未取得）を集計して表示する。
- * 対象はstock/irbank.csvでstatus=okかつURLがある銘柄（notebooks/C04_配当情報取得.ipynbの対象選定と揃えている）。 */
+/** [ST-EDINET] EDINETの業績・配当の取得の記録（stock/edinet_status.json）を表示する。
+ * 取れない・読めない書類と、分割の基準が決められない年は、前の値のまま「知らせ」に出る（2026-12-14、brain #-492）。 */
 async function loadDividendStatus() {
     const summaryEl = document.getElementById('dividend-status-summary');
+    const noticeEl = document.getElementById('dividend-edinet-notices');
     const token = getTokenValue();
     if (!token) { summaryEl.textContent = 'トークンを入力し「チェック」を押してください。'; return; }
 
     summaryEl.textContent = '状態を確認中...';
-
+    noticeEl.replaceChildren();
     try {
-        const [irbankText, dividendsText] = await Promise.all([
-            fetchFileIfExists(token, OWNER, MARKET_REPO, IRBANK_PATH),
-            fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
-        ]);
+        const text = await fetchFileIfExists(token, OWNER, MARKET_REPO, EDINET_STATUS_PATH);
+        if (!text) { summaryEl.textContent = 'EDINETからの取得はまだ動いていません（stock/edinet_status.jsonがありません）。'; return; }
+        const st = JSON.parse(text);
+        const c = st.doc_counts || {};
+        const lines = [
+            `最後の実行: ${st.finished_at || '－'}`,
+            `書類一覧: ${st.list_backfill_from || '－'} 〜 ${st.list_checked_until || '－'}${st.backfill_done ? '' : '（過去10年分へさかのぼり中）'}`,
+            `報告書: 取り込み済み${c.ok || 0}件・取得待ち${c.queued || 0}件・読めない${c.error || 0}件（${st.companies || 0}社）`,
+        ];
+        if (st.last_error) lines.push(`最後の失敗: ${st.last_error}`);
+        summaryEl.textContent = lines.join(' / ');
 
-        const targetRows = (irbankText ? parseCsv(irbankText) : []).filter(r => r.status === 'ok' && r.url);
-        const dividendRows = dividendsText ? parseCsv(dividendsText) : [];
-        const fetchedCodes = new Set(dividendRows.map(r => r.code));
-
-        const fetchedCount = targetRows.filter(r => fetchedCodes.has(r.code)).length;
-        summaryEl.textContent =
-            `対象（IRBANK取得済み銘柄）: ${targetRows.length}銘柄 / 配当データ取得済み: ${fetchedCount}件 / ` +
-            `未取得: ${targetRows.length - fetchedCount}件`;
+        const notices = st.notices || [];
+        if (notices.length) {
+            const title = document.createElement('p');
+            title.textContent = `知らせ（${notices.length}件。この会社・年は前の値のままです）`;
+            const ul = document.createElement('ul');
+            notices.slice(0, 100).forEach(n => {
+                const li = document.createElement('li');
+                li.textContent = `${n.code} ${n.name || ''}：${n.message}（${n.doc_id}、${n.date}）`;
+                ul.appendChild(li);
+            });
+            noticeEl.replaceChildren(title, ul);
+        }
     } catch (error) {
         console.error(error);
         summaryEl.textContent = `状態の取得に失敗しました: ${error.message}`;
@@ -5238,7 +5253,7 @@ async function runFinCalculation() {
             getMasterNameMap(token).catch(() => new Map()),
         ]);
         if (!recentText) {
-            statusEl.textContent = '業績データ（stock/financials_recent.csv）がまだありません。notebooks/C07_業績情報取得.ipynbをローカルで実行し、app_dataにpushしてください。';
+            statusEl.textContent = '業績データ（stock/financials_recent.csv）がまだありません。EDINETからの取得（Fetch EDINET Financialsのワークフロー）が動くのを待ってください。';
             return;
         }
 

@@ -1,0 +1,96 @@
+# [ST-EDINET] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
+name: Fetch EDINET Financials
+
+# EDINET（金融庁）の有価証券報告書から、内国株式の業績8項目と配当実績を取る（2026-12-14、brain #-492）。
+# 毎日1回、昨日までの書類一覧を見て、新しい報告書・訂正を取り込む。初回は10年前までさかのぼる（数日に分けて進む）。
+# 中身は stock/scripts/fetch_edinet.py、資料は stock/docs/edinet.md。
+# キーはリポジトリのsecret「EDINET_API_KEY」（ご本人が登録。無ければ何もせずに終わる）。
+on:
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "1回にさかのぼる日数（書類一覧）"
+        default: "400"
+      max_minutes:
+        description: "書類を取る時間の上限（分）"
+        default: "300"
+  schedule:
+    # 時刻はUTC。毎日JST 6:23（UTC 21:23の前の日）。時刻を変える場合は stock/docs/edinet.md も更新すること。
+    - cron: '23 21 * * *'
+
+# financials*.csv・dividends.csv・edinet/ を書き込む。株価（stock-prices-write）・銘柄の一覧とは別のグループ
+concurrency:
+  group: stock-edinet-write
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: キーの確認
+        id: key
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+        run: |
+          if [ -z "$EDINET_API_KEY" ]; then
+            echo "::warning::secretのEDINET_API_KEYが未登録のため、何もせずに終わります（登録の手順は stock/docs/edinet.md）"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: コードリポジトリをチェックアウト
+        if: steps.key.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: code-repo
+
+      - name: データリポジトリをチェックアウト
+        if: steps.key.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: palmelo2nd/stock_data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data-repo
+
+      - name: Python セットアップ
+        if: steps.key.outputs.ok == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: EDINETから取る
+        if: steps.key.outputs.ok == 'true'
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+        run: |
+          # 失敗しても取った分はコミットし、最後に失敗で終える（GitHubからメールが届く）
+          python code-repo/stock/scripts/fetch_edinet.py --data-dir data-repo/stock \
+            --backfill-days "${{ github.event.inputs.backfill_days || '400' }}" \
+            --max-minutes "${{ github.event.inputs.max_minutes || '300' }}" \
+            || echo "FETCH_FAILED=1" >> "$GITHUB_ENV"
+
+      - name: コミット
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          cd data-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add stock/edinet stock/edinet_status.json stock/financials.csv stock/financials_recent.csv stock/dividends.csv
+          if git diff --cached --quiet; then
+            echo "変更なし"
+          else
+            git commit -q -m "chore: EDINETから業績・配当を更新"
+            pushed=0
+            for i in 1 2 3 4 5; do
+              if git push; then pushed=1; break; fi
+              echo "pushに失敗しました。リモートの変更を取り込んで再試行します（${i}回目）"
+              git pull --rebase origin main
+            done
+            [ "$pushed" = 1 ] || exit 1
+          fi
+          if [ "${FETCH_FAILED:-0}" = 1 ]; then
+            echo "::error::EDINETの取得に失敗がありました（stock/edinet_status.json の last_error）"
+            exit 1
+          fi

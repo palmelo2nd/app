@@ -17,6 +17,7 @@
 | `[ST-DIV]` | 配当履歴 | `docs/dividend.md` | `js/modules/brokerCsv.js`（旧`notebooks/C04`は非公開へ移した） |
 | `[ST-TARGET]` | 更新の対象（上場廃止・master外の継続更新） | `docs/targets.md` | `scripts/update_listings.py`・`../.github/workflows/update-listings.yml`・`scripts/build_stock_master.py`・`scripts/fetch_softhompo.py` |
 | `[ST-PRICE]` | 株価の取得・自動更新・品質チェック | `docs/prices.md` | `scripts/fetch_softhompo.py`・`scripts/softhompo.py`・`scripts/rebuild_softhompo.py`・`scripts/build_latest_prices.py`・`scripts/validate_prices.py`・`scripts/check_freshness.py`・`scripts/clean_missing_close.py`・`scripts/remove_price_dates.py`・`scripts/trim_old_years.py`・`../.github/workflows/fetch-stock-prices-bulk.yml`・`../.github/workflows/validate-stock-prices.yml`・`../.github/workflows/check-price-freshness.yml`・`../.github/workflows/clean-missing-close.yml`・`../.github/workflows/remove-price-dates.yml` |
+| `[ST-EDINET]` | 業績8項目・配当実績の取得（EDINETの有価証券報告書。株式分割を今の基準にそろえる） | `docs/edinet.md` | `scripts/fetch_edinet.py`・`scripts/edinet.py`・`scripts/build_split_history.py`・`../.github/workflows/fetch-edinet.yml`・`js/app.js`（`loadDividendStatus`）・`js/modules/dashboardAttention.js` |
 | `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | （旧`notebooks/C01`・`C07`は2026-12-13に`data/stock_archive/code_notebooks_irbank/`へ移した。実行しない） |
 | `[ST-SCORE]` | SIM・DEF・業績スコア | `docs/scores.md` | `js/modules/defensiveScore.js`・`js/modules/financialScore.js`・`js/modules/portfolioScore.js`・`js/modules/scoreConditions.js`・`js/modules/holdingsSummary.js` |
 | `[ST-UPLOAD]` | TOPのまとめてアップロード（中身で種類を判定し、保有銘柄・売買履歴・配当履歴を更新。計画書：`app_data/docs/stock/261209_まとめてアップロード.md`） | `README.md`（2. TOP） | `js/modules/brokerCsv.js`（`detectBrokerCsvKind`）・`js/app.js`（`importUploadedText`・`save*ToGitHub`・登録に続くスコア計算`runScoreAfterUpload`） |
@@ -70,7 +71,7 @@
 ### .github/workflows/*.yml の規約
 
 - `workflow_dispatch`で手動起動し、実行時パラメータは`inputs`で受け取る（コード側からは`dispatchWorkflow`でPOSTする）。
-- 同じファイル（群）へ書き込む系のワークフローは、対象ファイルごとのconcurrencyグループ（例: `stock/prices/`書き込み系＝`stock-prices-write`、`stock/irbank.csv`書き込み系＝`stock-irbank-write`）を共有し、同時書き込みによるgit rebase競合を防ぐ（`cancel-in-progress: false`で先行実行を止めずキュー待ちさせる）。新しく書き込み先ファイルを増やす場合は、既存グループに混ぜず新しいグループ名を割り当てる（無関係な書き込み同士が互いを待つ無駄を避けるため）。
+- 同じファイル（群）へ書き込む系のワークフローは、対象ファイルごとのconcurrencyグループ（例: `stock/prices/`書き込み系＝`stock-prices-write`、`stock/irbank.csv`書き込み系＝`stock-irbank-write`、業績・配当（EDINET）＝`stock-edinet-write`）を共有し、同時書き込みによるgit rebase競合を防ぐ（`cancel-in-progress: false`で先行実行を止めずキュー待ちさせる）。新しく書き込み先ファイルを増やす場合は、既存グループに混ぜず新しいグループ名を割り当てる（無関係な書き込み同士が互いを待つ無駄を避けるため）。
 - （2026-12-11から該当なし。株価は1ファイルで全銘柄そろうため1回のコミットで済む）大量データを扱うワークフローは一定件数（既存実装は200件。2026-11-02に20件から変更：1日約209回のコミットで履歴が膨らんだため。失敗しても--mode updateが翌晩に取り直す）のサブバッチ単位で都度コミット・pushし、途中で失敗しても成功分は失われないようにする。
 - コードリポジトリ（`palmelo2nd/app`）・共通データリポジトリ（`palmelo2nd/stock_data`）の両方をcheckoutし、変更は共通データリポジトリ側にのみコミット・pushする。
 
@@ -86,7 +87,7 @@
 | データリポジトリ（個人データ） | `palmelo2nd/app_data` | `main` | `app_data/stock` |
 | 共通データリポジトリ | `palmelo2nd/stock_data` | `main` | `stock_data/stock` |
 
-- **共通／個人の分離（2026-11-02）**：全用途で同じデータ（`prices/`・`latest_prices.csv`・`bulk_update_status.json`・`master.csv`・`delisted.csv`・`delisting_schedule.csv`・`delisting_candidates.csv`・`extra_targets.csv`・`financials*.csv`・`dividends.csv`・`irbank*.csv`・`scores.csv`・品質チェックのレポート類・`input/listed_companies`）は`stock_data`（コード上は`MARKET_REPO`）、個人データ（`holdings.csv`・`realized_gains.csv`・`dividend_history.csv`・`labels.csv`・`label_reviews.csv`・`score_*.csv`・`asset_info.csv`・`users/`・`input/trades`）は`app_data`（`DATA_REPO`）。ワークフロー・notebook・scriptsの出力先は`stock_data`。旧`stock/past/`はローカルの`Desktop/office/app/data/stock_archive/`へ移した（git管理外）
+- **共通／個人の分離（2026-11-02）**：全用途で同じデータ（`prices/`・`latest_prices.csv`・`bulk_update_status.json`・`master.csv`・`delisted.csv`・`delisting_schedule.csv`・`delisting_candidates.csv`・`extra_targets.csv`・`financials*.csv`・`dividends.csv`・`edinet/`・`edinet_status.json`・`split_history.csv`・`irbank*.csv`・`scores.csv`・品質チェックのレポート類・`input/listed_companies`）は`stock_data`（コード上は`MARKET_REPO`）、個人データ（`holdings.csv`・`realized_gains.csv`・`dividend_history.csv`・`labels.csv`・`label_reviews.csv`・`score_*.csv`・`asset_info.csv`・`users/`・`input/trades`）は`app_data`（`DATA_REPO`）。ワークフロー・notebook・scriptsの出力先は`stock_data`。旧`stock/past/`はローカルの`Desktop/office/app/data/stock_archive/`へ移した（git管理外）
 - **株価の保持期間**：`stock/prices`は「過去10年＋今年」を保持し、毎年1/1に最古の1年を`stock_archive`へ移す（初回2027/1/1に2013〜2016年）。手順：stock_dataをpull → `python scripts/trim_old_years.py --dry-run`で確認 → 実行 → stock_dataでcommit・push。保管先は`stock_archive/prices/<年>.csv`（code,date,close）。ディフェンシブ判定の期間入力は最大10年
 
 - **このコードの置き場は公開リポジトリ（2026-12-11、brain #-72）**：証券会社のCSVや、保有・損益の出力が残ったノートブックを置かない（動作確認用の実ファイルは`data/stock_archive/`へ）。`code/.gitignore`で`stock/`の下のCSVを除外している。旧`past/`は`data/stock_archive/code_past_notebooks/`へ移し、履歴からも消した
@@ -118,6 +119,8 @@ brainアプリと異なり、stockは銘柄数×期間で合計データ量が�
 - 上場廃止は、東証の上場廃止一覧で廃止日を過ぎたものだけ月1回自動で`stock/delisted.csv`へ登録し、それ以外は候補を出して人が登録する。新しく上場した会社はEDINETの会社一覧から足す（2026-12-14） → `docs/targets.md`（`[ST-TARGET]`）
 
 - 株価はSoftHompoの日別ファイルから平日の朝に1日1回取る。分割は当日に推定して直し、翌月の分割データで確かめる。yfinanceは使わない（Yahooの規約。2026-12-11） → `docs/prices.md`（`[ST-PRICE]`）
+
+- 業績8項目（`financials*.csv`）と配当実績（`dividends.csv`）は、EDINETの有価証券報告書から毎日取り、株式分割を今の株数の基準にそろえて書く。配当・EPSはその年の報告書の値だけを使う。EDINETで入らなかった古い年はIRBANK由来のまま（2026-12-14、brain #-492） → `docs/edinet.md`（`[ST-EDINET]`）
 
 - IRBANK企業ID取得（旧`notebooks/C01`）は規約により実行しない。ノートブックは非公開の`data/stock_archive/code_notebooks_irbank/`へ移した → `docs/irbank.md`（`[ST-IRBANK]`）
 

@@ -6,7 +6,8 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-01、brain #-
 
 - IRBANKの利用規約（2026-11-30更新、https://corp.irbank.net/terms/ の第9条2項・第13条6号）は、スクレイピングなど自動的手段でのデータ取得を量にかかわらず禁止している（違約金の定めあり）。例外は公式のIRBANK Connect（API・MCP）
 - このため、下の`C01`・`C04`・`C07`は**実行しない**。同じ方式の自動化も作らない。
-- 3本のノートブックは、取得した社名などの一覧が出力に残っていたため、2026-12-13に公開リポジトリから外し、PCの中だけの`app/data/stock_archive/code_notebooks_irbank/`へ移した（brain #788。過去のcommitには残る。履歴からは消していない）。下の説明は当時の記録公式の取得手段に替えるまで、配当は「データ」タブの「1株配当の手動登録」で補う
+- 3本のノートブックは、取得した社名などの一覧が出力に残っていたため、2026-12-13に公開リポジトリから外し、PCの中だけの`app/data/stock_archive/code_notebooks_irbank/`へ移した（brain #788。過去のcommitには残る。履歴からは消していない）。下の説明は当時の記録
+- 2026-12-14から、業績・配当実績はEDINETから取る（`docs/edinet.md`、brain #-492）。IRBANK由来の値は、EDINETの値が入った年から置き換わり、入らなかった古い年だけ残る
 
 ### IRBANK企業ID取得（`notebooks/C01_IRBANK企業ID取得.ipynb`）はローカル（Jupyter）実行専用
 

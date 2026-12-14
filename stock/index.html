@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=47">
+    <link rel="stylesheet" href="css/style.css?v=48">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -700,23 +700,17 @@
                 </details>
             </div>
 
-            <!-- 配当情報：IRBANK配当情報取得。stock/irbank.csvでURLが取得済みの内国株式銘柄を対象に、
-                 年別の1株配当（予想／実績）を取得し、stock/dividends.csvを更新する。past/(chk済)_C04_1_業績情報取得.ipynbを移植。
-                 企業ID同様、IRBANKアクセスのためローカル（Jupyter）実行専用 -->
+            <!-- 配当情報：[ST-EDINET] 1株配当（stock/dividends.csv）と業績（financials*.csv）は、2026-12-14からEDINETの
+                 有価証券報告書をscripts/fetch_edinet.pyが毎日取り込む（古い年はIRBANK由来の値が残る）。ここはその状態と知らせを見る -->
             <div id="dataupdate-dividend-panel" style="display:none">
                 <div class="update-form status-panel">
-                    <p class="update-form-title">現在の状態（1株配当）</p>
+                    <p class="update-form-title">現在の状態（EDINETからの業績・1株配当）</p>
                     <div class="status-actions">
                         <button type="button" id="dividend-status-check-btn" class="run-btn">チェック</button>
                     </div>
                     <div id="dividend-status-summary" class="update-status">トークンを入力し「チェック」を押してください。</div>
-                </div>
-
-                <div class="update-form">
-                    <p class="update-form-title">1株配当の取得（規約により行わない）</p>
-                    <p class="placeholder-text">
-                        企業IDと同じ理由（IRBANKの利用規約が自動取得を禁止）で、この取得は行いません。1株配当は「1株配当の手動登録」で補ってください。
-                    </p>
+                    <div id="dividend-edinet-notices" class="update-status"></div>
+                    <p class="placeholder-text">出典：EDINET（金融庁）のデータを加工して作成。毎日1回、有価証券報告書（訂正を含む）から業績8項目と配当実績を取り込み、株式分割を今の株数の基準にそろえます。取り込めなかった年はIRBANK由来の前の値のままです。</p>
                 </div>
 
                 <!-- 銘柄別の配当履歴確認：証券コードを指定すると、その銘柄の年別配当（予想／実績）を一覧表示する -->
@@ -737,7 +731,7 @@
                      自動取得と違い、入力値を常に優先して上書きする（確定値を予想で退行させない制約は適用しない） -->
                 <div class="update-form">
                     <p class="update-form-title">1株配当の手動登録</p>
-                    <p class="placeholder-text">IRBANKの対象外（投資信託・海外ETF等）や取得漏れの銘柄について、配当額を手動で登録・修正します。入力した内容が既存の値（自動取得分を含む）を常に上書きします。</p>
+                    <p class="placeholder-text">EDINETの対象外（投資信託・ETF・REIT等）や取得漏れの銘柄について、配当額を手動で登録・修正します。入力した内容が既存の値（自動取得分を含む）を常に上書きします。</p>
                     <div class="update-form-row">
                         <label>証券コード</label>
                         <input type="text" id="dividend-manual-code" placeholder="例: 2556">
@@ -848,6 +842,7 @@
                     <div class="table-wrapper">
                         <table id="label-review-series" class="data-table"></table>
                     </div>
+                    <p class="placeholder-text">出典：EDINET（金融庁）のデータを加工して作成（取り込めなかった古い年はIRBANK由来）</p>
                 </details>
 
                 <p class="update-form-title">③ 事業・業績の判断（任意）</p>
@@ -1124,7 +1119,7 @@
                  stock/financials_recent.csvとstock/dividends.csv。DEFモードと同じ「計算→分布・一覧で確認→適用でscores.csvへ保存」の流れ。
                  ラベル自体は自動で付けず、ここで見たスコアを参考に「ラベル」モードで人が付ける -->
             <div id="dataupdate-fin-panel" style="display:none">
-                <p class="placeholder-text">IRBANKから取得した業績（売上高・EPS・利益率・自己資本比率・営業CF・現金等・配当・配当性向・異常時耐性の9項目）から、高配当ラベルを付ける目安になる業績スコア（0〜100）を計算します。「登録」を押すまで保存されません。</p>
+                <p class="placeholder-text">業績（売上高・EPS・利益率・自己資本比率・営業CF・現金等・配当・配当性向・異常時耐性の9項目。出典：EDINET（金融庁）のデータを加工して作成。古い年はIRBANK由来）から、高配当ラベルを付ける目安になる業績スコア（0〜100）を計算します。「登録」を押すまで保存されません。</p>
                 <details class="advanced-settings">
                     <summary>採点ルール</summary>
                     <div class="update-form">
@@ -1417,6 +1412,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=47"></script>
+<script type="module" src="js/app.js?v=48"></script>
 </body>
 </html>
