@@ -1349,6 +1349,15 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
     border-radius: 6px;
     background: #f6f8fa;
 }
+/* 切り取り・コピー・貼り付け（2026-12-14） */
+.calendar-dayplan-actions .calendar-sub-btn { padding: 6px 12px; font-size: 12.5px; font-weight: 600; border: 1px solid #d0d7de; border-radius: 5px; background: #fff !important; color: #24292f; cursor: pointer; }
+.calendar-dayplan-actions .calendar-sub-btn:hover { background: #eef1f4 !important; }
+.calendar-dayplan-paste-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; padding-bottom: 6px; border-bottom: 1px dashed #d0d7de; }
+.calendar-dayplan-paste-row:last-child { padding-bottom: 0; border-bottom: none; }
+.calendar-dayplan-paste-hint { font-size: 12px; color: #57606a; }
+/* 週ビューで別の日へドラッグ中（離すとその日へ移す。Ctrlでコピー） */
+.week-lanes--droptarget { outline: 2px dashed #28a745; outline-offset: -2px; background-color: rgba(40, 167, 69, 0.08); }
+.calendar-time-block--leaving { opacity: 0.4; }
 .calendar-dayplan-actions-label {
     flex: 1 1 160px;
     font-size: 12.5px;

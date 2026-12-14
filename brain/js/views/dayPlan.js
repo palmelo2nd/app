@@ -1,13 +1,13 @@
 // [BR-DAYPLAN] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
-// 日別タイムライン＋1日タスク（DAYPLAN）ビュー。選択日のタイムライン表示・ドラッグ・1日タスクの作成／反映／削除・1日タスクへの追加・選んだブロックの完了／外す・前日の残りの取り込み。2026-10-30にapp.jsから分離
+// 日別タイムライン＋1日タスク（DAYPLAN）ビュー。選択日のタイムライン表示・ドラッグ・1日タスクの作成／反映／削除・1日タスクへの追加・選んだブロックの完了／外す／切り取り・コピー・貼り付け・前日の残りの取り込み・週ビューで別の日へのドラッグ。2026-10-30にapp.jsから分離
 //
 // js/views/ は画面（DOM）を扱うファイルの置き場（js/modules/ は計算だけでDOMを触らない）。
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=98';
-import { formatJpDatetime, nextMainId } from '../modules/task.js?v=98';
-import { KIND_DAYPLAN, isDayPlanRow, getTasksForDate as getTasksForDateM, getDayPlanTask as getDayPlanTaskM, parseDayPlanContent, extractTimeOnDate, assignCalendarColumns, DAYPLAN_COLUMN_COUNT, getCalendarStatusClass, computeDayPlanTimeSlot, getTaskScheduledTimeOnDate, sortDayPlanBlocks, stringifyDayPlanBlocks, placeDayPlanBlock } from '../modules/calendar.js?v=98';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=99';
+import { formatJpDatetime, nextMainId } from '../modules/task.js?v=99';
+import { KIND_DAYPLAN, isDayPlanRow, getTasksForDate as getTasksForDateM, getDayPlanTask as getDayPlanTaskM, parseDayPlanContent, extractTimeOnDate, assignCalendarColumns, DAYPLAN_COLUMN_COUNT, getCalendarStatusClass, computeDayPlanTimeSlot, getTaskScheduledTimeOnDate, sortDayPlanBlocks, stringifyDayPlanBlocks, placeDayPlanBlock } from '../modules/calendar.js?v=99';
 
 /**
  * (2) インプット: ctx = {
@@ -34,6 +34,7 @@ export function createDayPlanView(ctx) {
     let lastRenderedDate   = null;  // 日付を変えたときだけスクロールを8:00へ戻すため
     let editorDirty        = false; // テキスト欄を書き換えて、まだ反映していない
     const CARRY_CLOSED_STATUSES = ['完了', '中断']; // 前日の残りとして取り込まないステータス
+    let clipboard = null;           // 切り取り・コピーしたブロック { mode:'cut'|'copy', fromDate, block }（2026-12-14、別の日へ貼り付けるため）
 
     /**
      * dateJP のtaskorg2行を「時間帯が決まっているもの（timed）」と「時間帯未定（unscheduled、今回は未表示）」に分ける。
@@ -265,9 +266,25 @@ export function createDayPlanView(ctx) {
             return Math.max(1, Math.min(DAYPLAN_COLUMN_COUNT, col));
         }
 
+        /** 週ビューで、指が別の日の列の上にあればその列の要素を返す（日別タイムラインのブロックでは常にnull）。 */
+        function otherDayLanesAt(clientX, clientY) {
+            if (!block.parentElement?.classList.contains('week-lanes')) return null;
+            const lanes = document.elementFromPoint(clientX, clientY)?.closest('.week-lanes');
+            return lanes && lanes.dataset.date && lanes.dataset.date !== dateJP ? lanes : null;
+        }
+        let dropLanes = null; // 別の日の列の上で離すと、その日へ移す（Ctrlを押していればコピー。2026-12-14）
+        function setDropLanes(lanes) {
+            if (dropLanes === lanes) return;
+            dropLanes?.classList.remove('week-lanes--droptarget');
+            dropLanes = lanes;
+            dropLanes?.classList.add('week-lanes--droptarget');
+            block.classList.toggle('calendar-time-block--leaving', !!dropLanes);
+        }
+
         function onPointerMove(e) {
             if (!dragMode) return;
             const deltaMin = snapTimelineMinutes((e.clientY - startClientY) / pxPerMin);
+            if (dragMode === 'move') setDropLanes(otherDayLanesAt(e.clientX, e.clientY));
 
             if (dragMode === 'move') {
                 const duration = origEnd - origStart;
@@ -279,12 +296,33 @@ export function createDayPlanView(ctx) {
             }
         }
 
-        function onPointerUp() {
+        function onPointerUp(e) {
             if (!dragMode) return;
             block.releasePointerCapture(pointerId);
             block.removeEventListener('pointermove', onPointerMove);
             block.removeEventListener('pointerup', onPointerUp);
             block.removeEventListener('pointercancel', onPointerUp);
+
+            // 別の日の列の上で離した：その日へ移す（Ctrlでコピー）。時刻は縦の動きのまま、列は離した位置
+            const target = dropLanes;
+            setDropLanes(null);
+            if (target && e?.type === 'pointerup') {
+                dragMode = null;
+                const toDate = target.dataset.date;
+                const rect = target.getBoundingClientRect();
+                const column = target.classList.contains('week-lanes--compact')
+                    ? DAYPLAN_COLUMN_COUNT
+                    : Math.max(1, Math.min(DAYPLAN_COLUMN_COUNT, Math.floor((e.clientX - rect.left) / (rect.width / DAYPLAN_COLUMN_COUNT)) + 1));
+                const block0 = seg.isDayPlanBlock
+                    ? parseDayPlanContent(getDayPlanTaskM(getMainData(), dateJP)?.['内容'])[seg.dayPlanBlockIndex]
+                    : { refId: String(seg.row['ID']), label: seg.row['タイトル'] || '（無題）', column: null };
+                if (!block0) { renderTaskorg2Timeline(); return; }
+                const placed = { ...block0, startMin: pendingStart, endMin: pendingEnd, column };
+                // 1日タスクにまだ無いタスクは、元の日から消すものが無いのでコピーと同じ
+                const mode = seg.isDayPlanBlock && !(e.ctrlKey || e.metaKey) ? 'cut' : 'copy';
+                transferDayPlanBlock({ fromDate: dateJP, fromIndex: seg.isDayPlanBlock ? seg.dayPlanBlockIndex : null, block: placed, toDate, mode });
+                return;
+            }
 
             const movedMin      = Math.abs(pendingStart - origStart) + Math.abs(pendingEnd - origEnd);
             const columnChanged = dragMode === 'move' && pendingColumn !== origColumn;
@@ -616,10 +654,39 @@ export function createDayPlanView(ctx) {
         // タスクにつながったブロックは、ほかのチップなどで別のタスクを選んだら選択を外す
         if (selected?.row && !isChipSelected(String(selected.row['ID']))) { selectedBlockIndex = null; selected = null; }
         bar.innerHTML = '';
-        if (!selected) { bar.style.display = 'none'; return; }
+        const fmt = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        const date = getSelectedDate();
+        // 切り取り・コピーしたものがあれば、貼り付けの行を出す（ブロックを選んでいなくても出す）
+        if (clipboard) {
+            const pasteRow = document.createElement('div');
+            pasteRow.className = 'calendar-dayplan-paste-row';
+            const info = document.createElement('span');
+            info.className = 'calendar-dayplan-actions-label';
+            info.textContent = `${clipboard.mode === 'cut' ? '切り取り中' : 'コピー中'}：${clipboard.fromDate.slice(5)} ${fmt(clipboard.block.startMin)}-${fmt(clipboard.block.endMin)} ${clipboard.title}`;
+            pasteRow.appendChild(info);
+            if (date && date !== clipboard.fromDate) {
+                const pasteBtn = document.createElement('button');
+                pasteBtn.id = 'calendar2-dayplan-paste-btn';
+                pasteBtn.className = 'calendar-add-btn';
+                pasteBtn.textContent = `${date.slice(5)}に貼り付け`;
+                pasteBtn.addEventListener('click', pasteClipboard);
+                pasteRow.appendChild(pasteBtn);
+            } else {
+                const hint = document.createElement('span');
+                hint.className = 'calendar-dayplan-paste-hint';
+                hint.textContent = '貼り付ける日を選んでください';
+                pasteRow.appendChild(hint);
+            }
+            const cancelBtn = document.createElement('button');
+            cancelBtn.className = 'calendar-sub-btn';
+            cancelBtn.textContent = '取り消し';
+            cancelBtn.addEventListener('click', () => { clipboard = null; renderDayPlanBlockActions(); });
+            pasteRow.appendChild(cancelBtn);
+            bar.appendChild(pasteRow);
+        }
+        if (!selected) { bar.style.display = clipboard ? '' : 'none'; return; }
 
         const { block, row } = selected;
-        const fmt = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
         bar.style.display = '';
         const label = document.createElement('span');
         label.className = 'calendar-dayplan-actions-label';
@@ -642,6 +709,88 @@ export function createDayPlanView(ctx) {
         removeBtn.textContent = '1日タスクから外す';
         removeBtn.addEventListener('click', removeSelectedDayPlanBlock);
         bar.appendChild(removeBtn);
+
+        // 別の日へ移す・写す（貼り付けは日を選び直してから）
+        [['cut', '切り取り'], ['copy', 'コピー']].forEach(([mode, text]) => {
+            const btn = document.createElement('button');
+            btn.id = `calendar2-dayplan-${mode}-btn`;
+            btn.className = 'calendar-sub-btn';
+            btn.textContent = text;
+            btn.title = `${text}して、別の日を選んで「貼り付け」を押すと、同じ時刻・同じ列に置きます`;
+            btn.addEventListener('click', () => setClipboard(mode));
+            bar.appendChild(btn);
+        });
+    }
+
+    // ===== 別の日へ移す・写す（週ビューのドラッグ、切り取り・コピー・貼り付け。2026-12-14） =====
+
+    /**
+     * 1日タスクのブロックを、別の日の1日タスクへ置く。mode='cut'なら元の日から消す（移動）、'copy'なら残す。
+     * block：置くブロック（startMin・endMin・column・refId・label。時刻と列は置く先のもの）。fromIndex：元の日での番号（無ければnull）。
+     * 置く先の日に1日タスクが無ければ作る。同じタスク（#ID）が置く先にもうあれば、新しく足さずにその行を動かす（同じタスクを2行にしない）。
+     * 列2〜4は重なりを押し出し、24:00を超えるなら何も変えずに取りやめる。書き換えるのは1日タスク行だけ（タスク本体は変えない）。
+     * 戻り値：true（置いた）／false（取りやめた）
+     */
+    function transferDayPlanBlock({ fromDate, fromIndex, block, toDate, mode }) {
+        if (!toDate || toDate === fromDate) return false;
+        let target = getDayPlanTaskM(getMainData(), toDate);
+        if (!target) {
+            createTaskorg2DayPlanTask(toDate);
+            target = getDayPlanTaskM(getMainData(), toDate);
+            if (!target) return false;
+        }
+        const existingIndex = block.refId ? parseDayPlanContent(target['内容']).findIndex(b => b.refId === block.refId) : -1;
+        const result = existingIndex >= 0
+            ? placeDayPlanBlock(target['内容'], existingIndex, block.startMin, block.endMin, block.column)
+            : placeDayPlanBlock(target['内容'], null, block.startMin, block.endMin, block.column, { refId: block.refId, label: block.label });
+        if (!result.ok) {
+            alert(`${toDate}の同じ列で後ろへ押し出すと24:00を超えるため、取りやめました。時刻か列を変えてお試しください。`);
+            renderTaskorg2Timeline();
+            return false;
+        }
+        const now = formatJpDatetime(new Date());
+        target['内容']     = result.content;
+        target['更新日時'] = now;
+        if (mode === 'cut' && fromIndex != null) {
+            const source = getDayPlanTaskM(getMainData(), fromDate);
+            if (source) {
+                source['内容']     = removeDayPlanLine(source['内容'], fromIndex);
+                source['更新日時'] = now;
+            }
+        }
+        selectedBlockIndex = null;
+        editorDirty = false;
+        persistLocalCache();
+        renderCalendar2(); // 「対応中タスク」の未設定／設定済みの振り分けも変わるため
+        return true;
+    }
+
+    /** 選んだブロックを切り取り・コピーする（貼り付けるまで何も変えない）。 */
+    function setClipboard(mode) {
+        const selected = getSelectedDayPlanBlock();
+        if (!selected) return;
+        clipboard = { mode, fromDate: getSelectedDate(), block: { ...selected.block }, title: selected.row ? (selected.row['タイトル'] || '（無題）') : (selected.block.label || '（ラベルなし）') };
+        renderDayPlanBlockActions();
+    }
+
+    /** 切り取り・コピーしたブロックを、選んでいる日に同じ時刻・同じ列で貼り付ける。 */
+    function pasteClipboard() {
+        if (!clipboard) return;
+        if (reflectDayPlanEditor({ auto: true }) === 'invalid') { alert('1日タスクのテキスト欄に書式に合わない行があります。直してから貼り付けてください。'); return; }
+        const { mode, fromDate, block } = clipboard;
+        let fromIndex = null;
+        if (mode === 'cut') {
+            // 切り取ってから元の日の内容が変わっていることがあるので、同じ時刻・同じタスクの行を探し直す
+            const source = getDayPlanTaskM(getMainData(), fromDate);
+            fromIndex = source ? parseDayPlanContent(source['内容']).findIndex(b => b.startMin === block.startMin && b.endMin === block.endMin && b.refId === block.refId && b.label === block.label && b.column === block.column) : -1;
+            if (fromIndex < 0) fromIndex = null; // 元の日に見つからなければ、置くだけにする
+        }
+        // 列が無い古い行は、＋と同じ列4に置く
+        const placed = { ...block, column: block.column || DAYPLAN_COLUMN_COUNT };
+        if (transferDayPlanBlock({ fromDate, fromIndex, block: placed, toDate: getSelectedDate(), mode })) {
+            if (mode === 'cut') clipboard = null; // 移動は1回だけ。コピーは続けてほかの日にも貼れる
+            renderDayPlanBlockActions();
+        }
     }
 
     /** 選んだブロックを1日タスクから外す。書き換えるのは1日タスク行だけ（タスク本体は変えない）。 */
