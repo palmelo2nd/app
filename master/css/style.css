@@ -38,3 +38,22 @@
 .space-open[hidden] { display: none; }
 
 .space-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; min-height: 26px; }
+
+/* [MA-MAP] 全体マップ（2026-12-14、brain #-505） */
+.map-view { max-width: 560px; margin-bottom: 12px; }
+.map-view[hidden], .token-box[hidden] { display: none; }
+.map-stage { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.world-map { display: block; width: 100%; height: auto; }
+.map-area[data-area] { cursor: pointer; }
+.map-area[data-area]:hover { opacity: .88; }
+.map-area:focus { outline: none; }
+.map-area-off { opacity: .55; }
+.map-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.map-card { display: block; background: #fff; border-radius: 10px; padding: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #333; text-decoration: none; }
+.map-card-off { opacity: .65; }
+.map-card-name { font-weight: bold; font-size: 14px; color: #1a2744; margin-bottom: 4px; }
+.map-card-notice { font-size: 12px; line-height: 1.5; }
+.map-card-notice.muted { color: #888; }
+@media (max-width: 420px) { .map-cards { grid-template-columns: 1fr; } }
+.token-box { max-width: 560px; margin-bottom: 12px; }
+.token-box summary { cursor: pointer; font-size: 13px; color: #555; padding: 4px 0; margin-bottom: 8px; }

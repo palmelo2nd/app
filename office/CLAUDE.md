@@ -17,6 +17,7 @@
 | `[OF-STALL]` | 上限で止まったままの会話を今日の通知に出す（5時間枠は戻った時刻を過ぎてから・週の枠はすぐ） | `README.md`の「止まった会話の見張り」 | `tools/stall_watch.py`（確かめは`tools/test_stall_watch.py`）・`tools/office_status.py`の`notice_stalls` |
 | `[OF-APPS]` | オフィスの物から各アプリを開く（物との対応・案内板） | `README.md`の「アプリを開く物」 | `js/app.js`の`APP_PLACE`・`appProp` |
 | `[OF-ASK]` | 書類ケースのやりたいことから秘書へ依頼（依頼.json） | `README.md`の「秘書への依頼」 | `js/app.js`の`sendAsk`・`renderOpenSecretary`・`tools/office_status.py`の`build_secretary`・`js/modules/github.js`の`putFile` |
+| `[OF-AREA]` | index_myの「オフィスエリア」（絵）として組み込まれる（`window.OFFICE_EMBED`のとき上のバー・テキストはindex_myのものを使い、絵だけを出す）。このページの案内 | `README.md`の「オフィスエリア」・`index_common/README.md` | `js/app.js`の`EMBED`・`start`・`refreshNow`・`index_common/js/modules/area.js` |
 | `[OF-TEXT]` | テキスト表示（上部のトグル、既定ON。絵の代わりに箇条書き） | `README.md`の「テキスト表示」 | `js/app.js`の`renderText`・`textSec`ほか`text`で始まる関数・`js/modules/storage.js`の`loadTextMode` |
 
 ---
@@ -29,4 +30,5 @@
 - 席（部署）の並びと色は`js/app.js`の`DESK_DEPTS`（個別の机、2列×3段）・`SECRETARY`（上の段）・`MANAGER`（入口の受付）。部署が増えたらここと、`office/CLAUDE.md`の呼び名の表を合わせる
 - アプリが増えたら、`js/app.js`の`APP_NAMES`（名前。index_commonの`APPS`と同じ）に足す。物を決めたら`APP_PLACE`と絵に足す（決めないうちは受付の案内板に出る）
 - localStorageのキーは`office_`で始める
+- **オフィスエリア（2026-12-14、brain #-505）**：このアプリの絵は、index_myの「絵」からも同じ`js/app.js`を読み込んで出す（`[OF-AREA]`）。上のバーやDOMContentLoadedに頼る処理を足すときは、`EMBED`のとき（index_myの中）でも動くか確かめる。CSS・JSの`?v=N`を上げたら、`index_common/js/modules/area.js`の`AREAS.office`の`?v=N`も同じ値にする（index_myのsw.jsは`../office/js/`・`../office/css/`も端末に残す）。テキスト（`[OF-TEXT]`）はこのページだけ（index_myのテキストはアプリの一覧のため）
 - チャレンジの表示用ID・表示名（朝・昼・夜・定期）は`js/app.js`の`CHALLENGE_IDS`に持つ。元は`myself/life.md`の習慣チャレンジ。life.mdで項目が増えたり動いたりしたら合わせる（2026-12-02、brain #-272）

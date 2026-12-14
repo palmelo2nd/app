@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
-    <title>Master</title>
+    <title>全体マップ</title>
     <!-- 管理者（my）用の入口ページ。3つの用途別INDEXへのリンクと、用途ごとのトークン保存を1か所にまとめる（2026-11-02）。
          どのメニューからもリンクしない。css・jsの「?v=N」はキャッシュバスティング用で、index.html・js/app.jsのimport文も含め同じ値に揃える。 -->
-    <link rel="stylesheet" href="../index_common/css/style.css?v=22">
-    <link rel="stylesheet" href="css/style.css?v=1">
+    <link rel="stylesheet" href="../index_common/css/style.css?v=29">
+    <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 <div class="app-shell">
-    <h2>Master</h2>
+    <h2>全体マップ</h2>
 
     <div class="top-bar">
         <span id="network-status-top" class="js-network-status"></span>
@@ -22,9 +22,18 @@
         </div>
     </div>
 
+    <!-- [MA-MAP] 全体マップ（2026-12-14、brain #-505）：絵＝地図と各エリアの知らせ（トークンは下にたたむ）／テキスト＝今までのMaster -->
+    <div class="area-bar">
+        <span></span>
+        <div class="area-switch" role="group" aria-label="表示の切り替え">
+            <button type="button" data-mode="pic">絵</button><button type="button" data-mode="text">テキスト</button>
+        </div>
+    </div>
+    <div id="map-view" class="map-view"></div>
     <p id="gate-message" class="app-links-message"></p>
-    <div id="space-list" class="space-list"></div>
+    <details id="token-box" class="token-box"><summary>トークン（my・save・family）</summary><div id="token-body"></div></details>
+    <div id="text-body"><div id="space-list" class="space-list"></div></div>
 </div>
-<script type="module" src="js/app.js?v=12"></script>
+<script type="module" src="js/app.js?v=13"></script>
 </body>
 </html>

@@ -92,3 +92,14 @@ body {
     font-size: 0.9rem;
     margin: 12px 0;
 }
+
+/* ---- [IX-AREA] エリアの絵／テキストの切り替え（2026-12-14、brain #-505。js/modules/area.js） ---- */
+.area-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; max-width: 560px; }
+.area-back { font-size: 13px; color: #007bff; text-decoration: none; font-weight: 600; }
+.area-switch { display: inline-flex; border: 1px solid #ccd; border-radius: 8px; overflow: hidden; background: #fff; }
+.area-switch button { padding: 6px 14px; font-size: 13px; font-family: inherit; border: none; background: #fff; color: #555; cursor: pointer; }
+.area-switch button + button { border-left: 1px solid #ccd; }
+.area-switch button.active { background: #1a2744; color: #fff; font-weight: 600; }
+.area-stage[hidden], .app-links[hidden] { display: none; }
+/* 絵のときは、入口の幅をオフィスの絵（officeのCSSの560px）に合わせる */
+body.area-pic .app-shell { max-width: 560px; margin: 0 auto; }

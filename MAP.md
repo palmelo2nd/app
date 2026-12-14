@@ -25,10 +25,12 @@
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |
 | soudan | 相談（ルームと人ごとにClaudeへ聞くチャット。答えるのは家のPC） | `app_data/soudan/`（app_data固定。アプリとPCの両方が書く） | SD |
+| master・index_common | 全体マップ（master）と用途別の入口（index_my・index_fam・index_save の中身）。CLAUDE.mdなし（READMEを見る） | 読むだけ（各データリポジトリの`index/apps.json`、masterは全体マップの知らせ） | MA・IX |
 | diary・typing・flickflock・chat | CLAUDE.mdなし（READMEを見る） | `app_data_repo`に従う（chatは未整理） | — |
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
 
 - 入口：`index_my`（my＝`app_data`）／`index_fam`（`family_data`）／`index_save`（`save_data`）。中身は`index_common/`（`js/app.js`の`APPS`がアプリの一覧。メニューは各データリポジトリの`index/apps.json`）。管理者用の`master`は3つの入口とトークンをまとめる
+- 全体マップ（2026-12-14、brain #-505）：`master`は「全体マップ」（絵＝オフィス・家・実家の地図と知らせ、テキスト＝今までのMaster）。地図の部品は`index_common/js/modules/map.js`、各入口の絵／テキストの切り替えは`index_common/js/modules/area.js`。index_myの絵（オフィスエリア）は`office/js/app.js`をそのまま読み込む（`window.OFFICE_EMBED`）。officeのCSS・JSの`?v=N`を上げたら`area.js`の値も合わせる。全体マップの知らせは、masterが3つのトークンでそれぞれの用途のデータだけ読む
 - トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogi・japanはapp_data固定、kakeiboはfamily_data固定）、ほかはapp_data固定。kakeiboのトークンは自分のキー`kakeibo_pat_token`か`index_pat_token_family_data`を読み、`APP_TOKEN_KEYS`には入れない（index_myで上書きされないため）。officeも、読み込めたトークンを同じキー（＋hobby・flickflock）へ書き、`app_data_repo`をapp_dataにする（officeから開いたアプリで入れ直さないため。2026-12-05。キーの一覧は`index_common/js/modules/storage.js`の`APP_TOKEN_KEYS`と`office/js/modules/storage.js`の`HANDOFF_KEYS`の2か所にあるので、アプリが増えたら両方に足す）
 
 ## 2. データの流れ（アプリの外から書くもの）

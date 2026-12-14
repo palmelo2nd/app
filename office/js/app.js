@@ -6,12 +6,16 @@
 // データは app_data/office/status.json と portal.json（どちらもPCの定期処理 tools/office_status.py が書く）。
 // アプリが書くのは office/依頼.json だけ（秘書への依頼）。
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
+// [OF-AREA] index_myの「オフィスエリア」の絵として読まれる（2026-12-14、brain #-505）。index_myが window.OFFICE_EMBED を置いてから
+// このファイルを読み込む。そのときは上のバー（トークン・読込・保存・キャッシュ更新）とテキストのトグルはindex_my側のものを使い、
+// ここでは絵だけを出す（テキストはindex_myのメニュー）。office/index.html から開いたときは今までどおり単独で動く。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=23';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=23';
+import { fetchFile, putFile } from './modules/github.js?v=24';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=24';
 
+const EMBED = window.OFFICE_EMBED || null;   // [OF-AREA] index_myに組み込まれているとき { active: () => 絵を出しているか }
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
-const versionBadgeEl = document.getElementById('app-version-badge');
+const versionBadgeEl = EMBED ? null : document.getElementById('app-version-badge');
 if (versionBadgeEl && CURRENT_VERSION) versionBadgeEl.textContent = `v${CURRENT_VERSION}`;
 
 const OWNER = 'palmelo2nd';
@@ -72,7 +76,7 @@ let offline = false;
 let selected = null;    // { dept, key } 押した人物（key=null は席の全員）／{ view: 'board'|'case'|'inbox'|'shelf'|'apps'|'ask', ... }
 let lastRaw = '';       // 前回描いたデータ（変わらなければ描き直さない）
 let lastMinute = '';
-let textMode = loadTextMode();   // テキスト表示（既定ON。brain #-296）
+let textMode = EMBED ? false : loadTextMode();   // テキスト表示（既定ON。brain #-296）。index_myの中では絵だけ（テキストはindex_myのメニュー）
 let lastMode = null;             // 前回描いたときの表示（切り替えたら開いた枠を引き継がない）
 
 const view = document.getElementById('office-view');
@@ -80,7 +84,8 @@ const view = document.getElementById('office-view');
 function escapeHtml(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-function getToken() { return document.querySelector('.js-token-input')?.value.trim() || ''; }
+function getToken() { return document.querySelector('.js-token-input')?.value.trim() || (EMBED ? loadToken() || '' : ''); }
+function visible() { return document.visibilityState === 'visible' && (!EMBED || EMBED.active()); }
 function setNetworkStatus(html) { const el = document.getElementById('network-status-top'); if (el) el.innerHTML = html; }
 function shortTime(iso) {
     const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(iso || '');
@@ -1239,7 +1244,9 @@ view.addEventListener('click', async (e) => {
     render(true);
 });
 
-// ===== 上のバー =====
+// ===== 上のバー（index_myの中ではindex_myのものを使うので付けない） =====
+
+if (!EMBED) {
 
 document.querySelectorAll('.js-load-btn').forEach(btn => btn.addEventListener('click', async () => { await load(getToken()); render(true); }));
 
@@ -1269,11 +1276,14 @@ document.querySelectorAll('.js-cache-reset-btn').forEach(btn => btn.addEventList
     location.href = location.pathname + '?nocache=' + Date.now();
 }));
 
+}
+
 // ===== 初期化と10秒ごとの読み直し =====
 
-document.addEventListener('DOMContentLoaded', () => {
+// index_myからは画面を開いたあとに読み込まれる（DOMContentLoadedはもう済んでいる）ので、どちらでも始められるようにする
+function start() {
     // [OF-TEXT] テキスト表示のトグル（端末ごとに覚える。既定ON）
-    const toggle = document.getElementById('text-mode-toggle');
+    const toggle = EMBED ? null : document.getElementById('text-mode-toggle');
     if (toggle) {
         toggle.checked = textMode;
         toggle.addEventListener('change', () => {
@@ -1284,17 +1294,26 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const saved = loadToken();
     if (saved) {
-        document.querySelector('.js-token-input').value = saved;
+        const input = document.querySelector('.js-token-input');
+        if (input && !input.value) input.value = saved;
         load(saved, true);
     } else {
         view.innerHTML = '<div class="panel"><p class="sub">トークンを入れて「読込」を押してください。</p></div>';
     }
     setInterval(() => {
         const token = getToken();
-        if (token && document.visibilityState === 'visible') load(token, true);
+        if (token && visible()) load(token, true);
     }, RELOAD_SEC * 1000);
     document.addEventListener('visibilitychange', () => {
         const token = getToken();
-        if (token && document.visibilityState === 'visible') load(token, true);
+        if (token && visible()) load(token, true);
     });
-});
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();
+
+// [OF-AREA] index_myで「絵」に切り替え直したとき、すぐ最新を読み直す
+export function refreshNow() {
+    const token = getToken();
+    if (token) load(token, true).then(() => render(true));
+}

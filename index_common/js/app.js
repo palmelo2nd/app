@@ -1,10 +1,12 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 28
-import { loadToken, saveToken, activate } from './modules/storage.js?v=28';
+// 現在のバージョン: 29
+import { loadToken, saveToken, activate } from './modules/storage.js?v=29';
+import { setupArea } from './modules/area.js?v=29';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
 // index/apps.json（{"apps": ["stock", "cook", ...]}）で決める（コードを変えずに用途ごとの表示を切り替えるため）。
+// area: 'office' の入口（今はindex_myだけ）は、右上の「絵／テキスト」でエリアの絵とアプリの一覧を切り替える（modules/area.js。2026-12-14、brain #-505）
 // shell: true の入口（今はindex_myだけ）は、自分のフォルダのsw.jsで画面を端末に残し、圏外でも開けるようにする（2026-11-27、brain #-105）
 const CONFIG = Object.assign({ dataRepo: 'app_data', label: '', shell: false }, window.INDEX_CONFIG || {});
 const OWNER = 'palmelo2nd';
@@ -178,6 +180,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const saved = loadToken(CONFIG.dataRepo);
     activate(CONFIG.dataRepo, saved);
     if (saved) setTokenInputs(saved);
+    if (CONFIG.area) setupArea(CONFIG);
     renderMenu(saved);
     registerShellWorker();
 });

@@ -134,3 +134,10 @@
 ## トークンの引き継ぎ（2026-12-05）
 
 - 読み込みに成功したトークンを、index_myと同じく各アプリのトークンのキー（`js/modules/storage.js`の`HANDOFF_KEYS`）へ書き、`app_data_repo`をapp_dataにする。officeから日記などを開いたときにトークンを入れ直さずに済ませるため。使えたトークンだけを書くので、古いトークンで上書きしない。index_myも`office_pat_token`へ書く
+
+## オフィスエリア（`[OF-AREA]`、2026-12-14、brain #-505。方針：`office/works/261214_オフィスを全体マップに広げる.md`）
+
+- index_myの右上の「絵／テキスト」で「絵」にすると、`index_common/js/modules/area.js`が`window.OFFICE_EMBED = { active }`を置いてから、このアプリの`css/style.css`と`js/app.js`を読み込み、index_myの中の`#office-view`に絵を出す
+- `EMBED`のときは、上のバー（読込・保存・キャッシュ更新）とテキストのトグルの処理を付けない（index_myのものを使う。トークンはindex_myの欄の値、無ければ`loadToken()`）。いつも絵（`textMode=false`）。10秒ごとの読み直しは、index_myで「絵」を出しているあいだだけ。「絵」に戻したときは`refreshNow()`で読み直す
+- アプリを開く物のリンク（`../<アプリ>/`）はindex_myからも同じ階層なのでそのまま使える
+- このページ（`office/index.html`）はすぐには消さず、上にIndex（my）への案内を出して今までどおり動かす（草案10）。消すかどうかは、使われなくなってから決める
