@@ -8,7 +8,7 @@
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.js/XLSX/Chart.jsはCDNのURLで版を固定しているため対象外（版を上げるときはURLの@の後ろを書き換える）。
          （それまでcss=8・app.js=20と別々にインクリメントされていたが、この変更で1本の値に統一した） -->
-    <link rel="stylesheet" href="css/style.css?v=102">
+    <link rel="stylesheet" href="css/style.css?v=103">
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
@@ -177,7 +177,7 @@
 
                 <!-- 報告（完了日カレンダー。2026-12-13に作り替え、計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）。
                      データはmainData行を流用（システム列 { 種別: '報告', 報告区分 }）。報告区分: 構造＝報告先の一覧（1件）／テーマ＝案件（親案件IDで親子）／
-                     エントリ＝成果1件（テーマID＝案件、開始予定＝開始日、終了予定＝完了にする日）／タイミング＝報告日（下書きは2026-12-14に廃止）。 -->
+                     エントリ＝成果1件（テーマID＝案件、終了予定＝報告日、完了日＝実際に終わった日（任意）。2026-12-14に開始日をやめた）／タイミング＝報告日（下書きは2026-12-14に廃止）。 -->
                 <div id="taskorg2-view-report" class="calendar-panel calendar-panel--full" style="display:none">
                     <!-- 案件・報告先の設定（2026-12-14に一番上へ。案件が上、報告先が下） -->
                     <details class="expander calendar-sub-expander">
@@ -220,8 +220,8 @@
                             <textarea id="report-quick-capture-text" class="calendar-dayplan-textarea" rows="2" placeholder="報告する成果を書いてください"></textarea>
                         </div>
                         <div class="report-quick-row report-date-row">
-                            <label class="report-date-label">完了にする日 <input type="date" id="report-quick-capture-done"></label>
-                            <label class="report-date-label">開始日（任意） <input type="date" id="report-quick-capture-start"></label>
+                            <label class="report-date-label">報告日 <input type="date" id="report-quick-capture-done"></label>
+                            <label class="report-date-label">完了日（任意） <input type="date" id="report-quick-capture-completed"></label>
                             <button type="button" id="report-quick-capture-add-btn" class="calendar-add-btn">＋ 追記</button>
                         </div>
                     </div>
@@ -244,7 +244,7 @@
                         <div id="report-gantt-wrapper" class="table-wrapper report-gantt-wrapper" style="display:none">
                             <table id="report-gantt-table" class="gantt-table report-gantt-table"></table>
                         </div>
-                        <p class="calendar-dayplan-hint">成果をタップすると、下の編集欄で完了にする日などを直せます。報告日は色付きで出ます。</p>
+                        <p class="calendar-dayplan-hint">成果をタップすると、下の編集欄で報告日などを直せます。報告日は色付きで出ます。</p>
                     </div>
 
                     <div id="report-edit-section" class="calendar-dayplan-section report-edit-section" style="display:none">
@@ -252,8 +252,8 @@
                         <textarea id="report-edit-text" class="calendar-dayplan-textarea" rows="3"></textarea>
                         <div class="report-quick-row report-date-row">
                             <label class="report-date-label">案件 <select id="report-edit-theme"></select></label>
-                            <label class="report-date-label">完了にする日 <input type="date" id="report-edit-done"></label>
-                            <label class="report-date-label">開始日 <input type="date" id="report-edit-start"></label>
+                            <label class="report-date-label">報告日 <input type="date" id="report-edit-done"></label>
+                            <label class="report-date-label">完了日（任意） <input type="date" id="report-edit-completed"></label>
                         </div>
                         <div class="calendar-dayplan-toolbar">
                             <button type="button" id="report-edit-save-btn" class="calendar-add-btn">保存</button>
@@ -263,7 +263,7 @@
                     </div>
 
                     <div class="calendar-dayplan-section">
-                        <p class="calendar-section-label">完了にする日が未定の成果</p>
+                        <p class="calendar-section-label">報告日が未定の成果</p>
                         <div id="report-undated-list" class="report-pool-list"></div>
                     </div>
 
@@ -663,6 +663,6 @@
     </div>
 </div>
 
-<script type="module" src="js/app.js?v=102"></script>
+<script type="module" src="js/app.js?v=103"></script>
 </body>
 </html>

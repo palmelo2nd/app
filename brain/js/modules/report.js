@@ -1,7 +1,7 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート（純粋なパース・計算のみ。DOM操作はapp.js側で行う）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=102';
+import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=103';
 
 // 報告データは通常のmainData行を流用し、システム列 { 種別: '報告', 報告区分: … } で行の種類を区別する
 // (1日タスクが { 種別: '1日タスク' } で特殊行を表すのと同じ考え方。2026-10-28まではデータ区分='報告'・PARA区分で区別していた)。
@@ -9,7 +9,7 @@ import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.j
 // 報告タイミング行の備考欄で報告/見送りを仕分ける方式）。
 //   構造行   : 報告先（会議・月報など）の一覧。内容欄にDSL `[sN] ラベル`。通常1件のみ。
 //   テーマ行 : 画面では「案件」。成果をまとめる単位（DSSなど）。タイトル=案件名、システム列の親案件ID=親の案件（任意）。
-//   エントリ行: 成果1件。内容=本文、システム列のテーマID=案件行のID、開始予定=開始日（任意）、終了予定=完了にする日。
+//   エントリ行: 成果1件。内容=本文、システム列のテーマID=案件行のID、終了予定=報告日（2026-12-14まで「完了にする日」）、完了日=実際に終わった日（任意）。開始予定（開始日）は2026-12-14に廃止。
 //   タイミング行: 報告日。システム列の報告先=報告先ID、開始予定=日付（内容の報告用下書きは2026-12-14に画面から廃止。古い行の内容は残している）。
 // （2026-10-28まで、報告先・テーマIDはInput列、報告状態はOutput列に入っていた）
 export const REPORT_PARA_STRUCTURE = '構造';
@@ -159,7 +159,7 @@ export function flattenReportTree(tree) {
 // ===== 案件・成果・報告日 =====
 // 2026-12-13、報告の完了日カレンダーへ作り替え（計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）。
 // テーマ行を画面では「案件」と呼び、システム列の親案件IDで親子を持つ（brainの親ID列は使わない。プロジェクトツリーに混ざらないように）。
-// 成果行は 開始予定（任意）〜終了予定（＝完了にする日）を持つ。brainのタスクとはつながない。
+// 成果行は 終了予定（＝報告日）と完了日（任意）を持つ。brainのタスクとはつながない。
 // 報告先ごとの状態（報告状態）とマトリクスはこのとき外した。
 
 /** 案件行を作成日時の昇順（登録順）で返す。AIの採番はマイナスで減らしていくため、IDの大小では並べない（lab 261121）。 */
@@ -241,14 +241,14 @@ export function wouldCreateThemeCycle(mainData, themeId, newParentId) {
     return getReportThemeDescendantIds(mainData, themeId).has(String(newParentId));
 }
 
-/** 成果行の完了にする日（終了予定の日付部分 yyyy/mm/dd、無ければ空文字）。 */
+/** 成果行の報告日（終了予定の日付部分 yyyy/mm/dd、無ければ空文字）。2026-12-14まで「完了にする日」と呼んでいた。 */
 export function getReportEntryDoneDate(row) {
     return String(row['終了予定'] || '').slice(0, 10);
 }
 
-/** 成果行の開始日（開始予定の日付部分、無ければ空文字）。 */
-export function getReportEntryStartDate(row) {
-    return String(row['開始予定'] || '').slice(0, 10);
+/** 成果行の完了日（任意。実際に終わった日。完了日の日付部分、無ければ空文字）。2026-12-14に開始日（開始予定）から改めた。 */
+export function getReportEntryCompletedDate(row) {
+    return String(row['完了日'] || '').slice(0, 10);
 }
 
 /**
@@ -281,7 +281,7 @@ export function getNextReportOccasionAny(mainData, todayJP) {
 /**
  * 案件（と子孫）の成果のうち、dateJP までに完了扱いになっている件数を返す。
  * (2) インプット: mainData, themeId, dateJP（yyyy/mm/dd）
- * (4) アウトプット: { done, total }（total は案件と子孫の成果の全件。完了にする日が未定のものも含む）
+ * (4) アウトプット: { done, total }（total は案件と子孫の成果の全件。報告日が未定のものも含む）
  */
 export function countReportThemeDoneBy(mainData, themeId, dateJP) {
     const ids = getReportThemeDescendantIds(mainData, themeId);

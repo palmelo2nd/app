@@ -5,9 +5,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { generateChildManually, matchesSchedule, buildChildChartData, formatRecurringFrequencyLabel, getRecurringBaseDate } from '../modules/recurring.js?v=102';
-import { formatJpDatetime } from '../modules/task.js?v=102';
-import { getCalendarStatusClass } from '../modules/calendar.js?v=102';
+import { generateChildManually, matchesSchedule, buildChildChartData, formatRecurringFrequencyLabel, getRecurringBaseDate } from '../modules/recurring.js?v=103';
+import { formatJpDatetime } from '../modules/task.js?v=103';
+import { getCalendarStatusClass } from '../modules/calendar.js?v=103';
 
 /**
  * (2) インプット: ctx = {

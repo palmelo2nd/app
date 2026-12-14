@@ -1,16 +1,16 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // 報告ビュー（完了日カレンダー。2026-12-13に作り替え、計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）
-// brainの実際の完了日とは別に「完了にする日」を成果ごとに持ち、報告日（会議・月報など）の間に置いて報告のタイミングを調整する。
-// 案件＝テーマ行（親案件IDで親子）、成果＝エントリ行（開始予定＝開始日、終了予定＝完了にする日）、報告日＝タイミング行、報告先＝構造行（1件）。
+// brainの実際の完了日とは別に「報告日」（2026-12-14まで「完了にする日」）を成果ごとに持ち、報告日（会議・月報など）の間に置いて報告のタイミングを調整する。
+// 案件＝テーマ行（親案件IDで親子）、成果＝エントリ行（終了予定＝報告日、完了日＝実際に終わった日（任意）。2026-12-14に開始日をやめた）、報告日＝タイミング行、報告先＝構造行（1件）。
 // データ構造の詳細は js/modules/report.js 冒頭を参照。2026-12-13まであった「テーマ × 報告先のマトリクス」は外した。
 //
 // js/views/ は画面（DOM）を扱うファイルの置き場（js/modules/ は計算だけでDOMを触らない）。
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=102';
-import { formatJpDatetime } from '../modules/task.js?v=102';
-import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=102';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=103';
+import { formatJpDatetime } from '../modules/task.js?v=103';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=103';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
@@ -36,13 +36,13 @@ import {
     wouldCreateThemeCycle,
     getReportEntryThemeId,
     getReportEntryDoneDate,
-    getReportEntryStartDate,
+    getReportEntryCompletedDate,
     filterReportEntries,
     getReportOccasionsForVenue,
     getAllReportOccasions,
     getNextReportOccasionAny,
     countReportThemeDoneBy,
-} from '../modules/report.js?v=102';
+} from '../modules/report.js?v=103';
 
 /**
  * (2) インプット: ctx = {
@@ -208,25 +208,24 @@ export function createReportView(ctx) {
         const textEl  = document.getElementById('report-quick-capture-text');
         const sel     = document.getElementById('report-quick-capture-theme');
         const doneEl  = document.getElementById('report-quick-capture-done');
-        const startEl = document.getElementById('report-quick-capture-start');
+        const completedEl = document.getElementById('report-quick-capture-completed');
         const text = (textEl?.value || '').trim();
         if (!text) return;
         if (!getMainData().some(r => isReportThemeRow(r) && String(r['ID']) === sel?.value)) { alert('案件を選んでください'); return; }
-        const done  = fromIso(doneEl?.value);
-        const start = fromIso(startEl?.value);
-        if (start && done && start > done) { alert('開始日が完了にする日より後になっています'); return; }
+        const done      = fromIso(doneEl?.value);      // 報告日（終了予定）
+        const completed = fromIso(completedEl?.value); // 完了日（任意）
 
         const entry = createReportRow(getMainData(), MAIN_DATA_COLUMNS, nowStr(), REPORT_PARA_ENTRY, {
             'タイトル': text.slice(0, 20),
             '内容':     text,
-            '開始予定': start,
             '終了予定': done,
+            '完了日':   completed,
         }, { [REPORT_KEY_THEME]: sel.value });
         getMainData().push(entry);
         persistLocalCache();
 
         textEl.value = '';
-        if (startEl) startEl.value = '';
+        if (completedEl) completedEl.value = '';
         if (doneEl)  doneEl.value  = ''; // 残すと次の成果に同じ日が入ってしまうため空ける
         if (done) { const [y, m] = done.split('/').map(Number); viewYear = y; viewMonth = m - 1; }
         renderData();
@@ -394,7 +393,7 @@ export function createReportView(ctx) {
         const occasionWeek = (days) => occasions.some(o => days.includes(jpDateOnly(o['開始予定'])));
 
         const addEntryRows = (entries, depth) => {
-            entries.filter(r => getReportEntryDoneDate(r) || getReportEntryStartDate(r))
+            entries.filter(r => getReportEntryDoneDate(r) || getReportEntryCompletedDate(r))
                 .sort((a, b) => (getReportEntryDoneDate(a) || '9').localeCompare(getReportEntryDoneDate(b) || '9'))
                 .forEach(r => {
                     const tr = el('tr', 'gantt-task-row');
@@ -406,7 +405,8 @@ export function createReportView(ctx) {
                     weeks.forEach(days => {
                         const c = el('td', 'gantt-day-col');
                         if (occasionWeek(days)) c.classList.add('report-gantt-occasion-col');
-                        const marker = getGanttWeekMarker(r, days);
+                        // 印は報告日（◁）と完了日（▼）だけ。古い成果の開始予定（開始日）は使わない
+                        const marker = getGanttWeekMarker({ '終了予定': getReportEntryDoneDate(r), '完了日': getReportEntryCompletedDate(r) }, days);
                         if (marker) { c.textContent = marker; c.classList.add('gantt-marker', 'report-gantt-marker'); }
                         tr.appendChild(c);
                     });
@@ -418,7 +418,7 @@ export function createReportView(ctx) {
         tree.forEach(n => {
             const ids = getReportThemeDescendantIds(getMainData(), n.id);
             const all = allEntries.filter(r => ids.has(getReportEntryThemeId(r)));
-            const dates = all.flatMap(r => [getReportEntryStartDate(r), getReportEntryDoneDate(r)]).filter(Boolean).sort();
+            const dates = all.flatMap(r => [getReportEntryCompletedDate(r), getReportEntryDoneDate(r)]).filter(Boolean).sort();
             const span = { '開始予定': dates[0] || '', '終了予定': dates[dates.length - 1] || '' };
             const { done, total } = countReportThemeDoneBy(getMainData(), n.id, countDate);
 
@@ -476,7 +476,7 @@ export function createReportView(ctx) {
         const cur = getReportEntryThemeId(entry);
         fillThemeSelect(themeSel, cur, getMainData().some(r => isReportThemeRow(r) && String(r['ID']) === cur) ? [] : [{ value: cur, label: '（案件未設定）' }]);
         document.getElementById('report-edit-done').value  = toIso(getReportEntryDoneDate(entry));
-        document.getElementById('report-edit-start').value = toIso(getReportEntryStartDate(entry));
+        document.getElementById('report-edit-completed').value = toIso(getReportEntryCompletedDate(entry));
     }
 
     document.getElementById('report-edit-save-btn')?.addEventListener('click', () => {
@@ -485,12 +485,12 @@ export function createReportView(ctx) {
         const text = document.getElementById('report-edit-text').value.trim();
         if (!text) { alert('成果の内容を入力してください（消すときは「削除」を押してください）'); return; }
         const done  = fromIso(document.getElementById('report-edit-done').value);
-        const start = fromIso(document.getElementById('report-edit-start').value);
-        if (start && done && start > done) { alert('開始日が完了にする日より後になっています'); return; }
+        const completed = fromIso(document.getElementById('report-edit-completed').value);
         entry['内容']     = text;
         entry['タイトル'] = text.slice(0, 20);
         entry['終了予定'] = done;
-        entry['開始予定'] = start;
+        entry['完了日']   = completed;
+        entry['開始予定'] = ''; // 開始日は2026-12-14に廃止。直した成果からは消す
         setReportField(entry, REPORT_KEY_THEME, document.getElementById('report-edit-theme').value);
         entry['更新日時'] = nowStr();
         persistLocalCache();
@@ -511,7 +511,7 @@ export function createReportView(ctx) {
         renderData();
     });
 
-    // ----- 完了にする日が未定の成果 -----
+    // ----- 報告日が未定の成果 -----
 
     function renderUndated() {
         const list = document.getElementById('report-undated-list');
