@@ -9,6 +9,7 @@ EDINET（金融庁）の有価証券報告書のCSV（API v2 の type=5）から
 import csv
 import io
 import math
+import re
 import zipfile
 from calendar import monthrange
 from datetime import date, timedelta
@@ -19,8 +20,8 @@ NON = "NonConsolidatedMember"
 
 # 連結の表の要素（jpcrp_cor:<名前>SummaryOfBusinessResults）。先に当たったものを使う
 CAND = {
-    "revenue": ["RevenueIFRS", "NetSalesIFRS", "RevenuesUSGAAP", "NetSalesUSGAAP", "NetSales",
-                "OperatingRevenue1", "OperatingRevenue2", "OrdinaryIncome"],
+    "revenue": ["RevenueIFRS", "NetSalesIFRS", "RevenuesUSGAAP", "NetSalesUSGAAP", "NetSales", "Revenue",
+                "OperatingRevenue1", "OperatingRevenue2", "GrossOperatingRevenue", "OrdinaryIncome"],
     "eps": ["BasicEarningsLossPerShareIFRS", "BasicEarningsLossPerShareUSGAAP", "BasicEarningsLossPerShare"],
     "roe": ["RateOfReturnOnEquityIFRS", "RateOfReturnOnEquityUSGAAP", "RateOfReturnOnEquity"],
     # IFRSの EquityToAssetRatioIFRS は1株当たり持分なので使わない
@@ -98,6 +99,8 @@ def is_revenue(el: str, label: str) -> bool:
     if label:
         return any(w in label for w in REVENUE_WORDS) and "原価" not in label
     name = el.split(":")[-1]
+    if re.fullmatch(r"(Operating)?(Revenues?|Income)(IFRS)?KeyFinancialData", name):
+        return True  # 項目名が空のIFRSの売上（ユキグニファクトリーの IncomeIFRSKeyFinancialData など）
     return any(w in name for w in ("Revenue", "NetSales")) and not any(w in name for w in ("Cost", "PerShare", "Ratio"))
 
 
@@ -162,7 +165,10 @@ def extract(rows) -> dict:
     if dei.get("TypeOfCurrentPeriodDEI") not in (None, "", "FY"):
         raise ReadError(f"年度の報告書ではありません（{dei.get('TypeOfCurrentPeriodDEI')}）")
 
-    has_cons = any(k.startswith("jpcrp_cor:") and k.endswith(SUMMARY) for k in cons)
+    # 連結の表があるか。子会社がなくなった会社は、連結の欄が「－」のまま残るので、値があるかで見る
+    has_cons = dei.get("WhetherConsolidatedFinancialStatementsArePreparedDEI") != "false" and any(
+        k.startswith("jpcrp_cor:") and k.endswith(SUMMARY) and any(num(v) is not None for v in vals.values())
+        for k, vals in cons.items())
     main = cons if has_cons else non
     main_mem = "" if has_cons else NON
     years = {r: {} for r in range(5)}
@@ -170,8 +176,10 @@ def extract(rows) -> dict:
     standard = ""
     for field, names in CAND.items():
         for n in names:
-            el = f"jpcrp_cor:{n}{SUMMARY}"
-            if el in main:
+            # 標準の欄は「…SummaryOfBusinessResults」、会社によって「…KeyFinancialData」（売上収益など）
+            el = next((e for e in (f"jpcrp_cor:{n}{SUMMARY}", f"jpcrp_cor:{n}KeyFinancialData")
+                       if e in main and any(num(x) is not None for x in main[e].values())), None)
+            if el:
                 for rel, v in main[el].items():
                     years[rel][field] = v
                 if field == "eps":
@@ -261,12 +269,13 @@ def adjust(rep: dict, splits: list[tuple[date, float]]) -> tuple[dict, list[str]
                 else:
                     # 期末〜提出日に分割：報告書のEPSと当時の額の倍率 k＝配当÷（単体の配当性向×単体EPS）
                     k = dv / (pr * en) if dv and pr and en and pr > 0 and en > 0 else None
-                    if k is None or abs(k / (f_ye / f_sub) - 1) <= BASIS_TOLERANCE:
+                    if k is not None and abs(k / (f_ye / f_sub) - 1) <= BASIS_TOLERANCE:
                         o["eps"] = eps / f_sub      # 提出日の基準（会計の決まりどおり）
-                    elif abs(k - 1) <= BASIS_TOLERANCE:
+                    elif k is not None and abs(k - 1) <= BASIS_TOLERANCE:
                         o["eps"] = eps / f_ye       # 当時のまま
                     else:
-                        notes.append(f"{year}年のEPSの分割の基準が決められません（倍率{k:.3f}、期末〜提出日の分割{f_ye / f_sub:g}倍）")
+                        kt = "配当性向が無く確かめられない" if k is None else f"倍率{k:.3f}"
+                        notes.append(f"{year}年のEPSの分割の基準が決められません（{kt}、期末〜提出日の分割{f_ye / f_sub:g}倍）")
         for field in ("revenue", "op_cf", "cash"):
             if v.get(field) is not None:
                 o[field] = v[field]
@@ -284,12 +293,20 @@ def adjust(rep: dict, splits: list[tuple[date, float]]) -> tuple[dict, list[str]
     return out, notes
 
 
-def combine(reports: list[dict], adjusted: list[dict]) -> dict:
+MISMATCH = 0.3  # その年の報告書と、後の報告書の同じ年の売上がこれ以上違えば、決算期の変更などで年がずれたとみなす
+
+
+def combine(reports: list[dict], adjusted: list[dict]) -> tuple[dict, list[str]]:
     """同じ会社の報告書たちから、年・項目ごとに、決算期末が新しい報告書（同じ期末なら後に出た訂正）の値を採る。
-    返り値 {year: {metric: 値}}。payout（連結の配当性向）は採った配当÷EPS。EPSが0以下なら出さない（None）。"""
+    ただし、その年の報告書（当期の欄）と売上が3割以上違う年は、決算期の変更で5年の表の年がずれたとみて、
+    その年の報告書の値を採り、知らせる。
+    返り値 ({year: {metric: 値}}, 知らせ)。payout（連結の配当性向）は採った配当÷EPS。EPSが0以下なら出さない（None）。"""
     order = sorted(range(len(reports)), key=lambda i: (reports[i]["fy_end"], reports[i]["submitted"], reports[i]["doc_id"]), reverse=True)
-    # 同じ期末の訂正は、後に出たほうが先（submittedは実際の提出日）
-    result = {}
+    own = {}  # year -> その年の報告書（新しい訂正を先に）の値
+    for i in order:
+        if reports[i]["fy_end"].year not in own:
+            own[reports[i]["fy_end"].year] = adjusted[i].get(reports[i]["fy_end"].year, {})
+    result, notes = {}, []
     for i in order:
         for year, vals in adjusted[i].items():
             cur = result.setdefault(year, {})
@@ -297,7 +314,14 @@ def combine(reports: list[dict], adjusted: list[dict]) -> dict:
                 if m not in cur:
                     cur[m] = val
     for year, cur in result.items():
+        o = own.get(year)
+        if o and o.get("revenue") and cur.get("revenue") and abs(cur["revenue"] / o["revenue"] - 1) > MISMATCH:
+            notes.append(f"{year}年の売上が、その年の報告書と後の報告書で3割以上違います（決算期の変更など。その年の報告書の値を使いました）")
+            for m in list(cur):
+                if m in o:
+                    cur[m] = o[m]
+    for year, cur in result.items():
         d, e = cur.get("dividend"), cur.get("eps")
         if d is not None and e is not None:
             cur["payout"] = d / e * 100 if e > 0 else None
-    return result
+    return result, notes

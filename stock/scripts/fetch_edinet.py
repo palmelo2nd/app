@@ -301,7 +301,8 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
             a, notes = ed.adjust(rep, splits.get(code, []))
             adjusted.append(a)
             notices += [{"code": code, "doc_id": rep["doc_id"], "message": m, "date": now[:10]} for m in notes]
-        final[code] = ed.combine(reps, adjusted)
+        final[code], notes = ed.combine(reps, adjusted)
+        notices += [{"code": code, "doc_id": "", "message": m, "date": now[:10]} for m in notes]
 
     # financials.csv
     fin = {(r["code"], r["metric"], r["year"]): r for r in read_csv(data_dir / "financials.csv")}
