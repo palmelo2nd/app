@@ -8,7 +8,7 @@
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.js/XLSX/Chart.jsはCDNのURLで版を固定しているため対象外（版を上げるときはURLの@の後ろを書き換える）。
          （それまでcss=8・app.js=20と別々にインクリメントされていたが、この変更で1本の値に統一した） -->
-    <link rel="stylesheet" href="css/style.css?v=101">
+    <link rel="stylesheet" href="css/style.css?v=102">
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
@@ -177,7 +177,7 @@
 
                 <!-- 報告（完了日カレンダー。2026-12-13に作り替え、計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）。
                      データはmainData行を流用（システム列 { 種別: '報告', 報告区分 }）。報告区分: 構造＝報告先の一覧（1件）／テーマ＝案件（親案件IDで親子）／
-                     エントリ＝成果1件（テーマID＝案件、開始予定＝開始日、終了予定＝完了にする日）／タイミング＝報告日と下書き。 -->
+                     エントリ＝成果1件（テーマID＝案件、開始予定＝開始日、終了予定＝完了にする日）／タイミング＝報告日（下書きは2026-12-14に廃止）。 -->
                 <div id="taskorg2-view-report" class="calendar-panel calendar-panel--full" style="display:none">
                     <!-- 案件・報告先の設定（2026-12-14に一番上へ。案件が上、報告先が下） -->
                     <details class="expander calendar-sub-expander">
@@ -194,6 +194,22 @@
                             <textarea id="report-venue-editor-text" class="calendar-dayplan-textarea" rows="5"></textarea>
                             <div class="calendar-dayplan-toolbar">
                                 <button type="button" id="report-venue-editor-save-btn" class="calendar-add-btn">報告先を保存</button>
+                            </div>
+                        </div>
+                    </details>
+                    <!-- 報告日（2026-12-14に設定の下へ移し、下書きは廃止） -->
+                    <details class="expander calendar-sub-expander">
+                        <summary class="expander-title">報告日</summary>
+                        <div class="calendar-dayplan-section">
+                            <div class="calendar-dayplan-toolbar">
+                                <select id="report-occasion-venue" aria-label="報告先"></select>
+                                <input type="date" id="report-occasion-new-date">
+                                <button type="button" id="report-occasion-add-btn" class="calendar-add-btn">＋ 報告日を追加</button>
+                            </div>
+                            <div id="report-occasion-list" class="calendar-unscheduled-list"></div>
+                            <div id="report-occasion-detail" class="calendar-dayplan-toolbar" style="display:none">
+                                <span class="calendar-section-label" id="report-occasion-detail-title"></span>
+                                <button type="button" id="report-occasion-delete-btn" class="calendar-danger-btn">この報告日を削除</button>
                             </div>
                         </div>
                     </details>
@@ -251,27 +267,6 @@
                         <div id="report-undated-list" class="report-pool-list"></div>
                     </div>
 
-                    <details class="expander calendar-sub-expander">
-                        <summary class="expander-title">報告日と下書き</summary>
-                        <div class="calendar-dayplan-section">
-                            <div class="calendar-dayplan-toolbar">
-                                <select id="report-occasion-venue" aria-label="報告先"></select>
-                                <input type="date" id="report-occasion-new-date">
-                                <button type="button" id="report-occasion-add-btn" class="calendar-add-btn">＋ 報告日を追加</button>
-                            </div>
-                            <div id="report-occasion-list" class="calendar-unscheduled-list"></div>
-                            <div id="report-occasion-detail" style="display:none">
-                                <p class="calendar-section-label" id="report-occasion-detail-title"></p>
-                                <textarea id="report-detail-draft" class="calendar-dayplan-textarea" rows="8" placeholder="報告用の文章を自由に下書きしてください"></textarea>
-                                <div class="calendar-dayplan-toolbar">
-                                    <button type="button" id="report-draft-generate-btn" class="calendar-filter-bulk-btn">前回からの成果で下書きを作成</button>
-                                    <button type="button" id="report-detail-save-btn" class="calendar-add-btn">下書きを保存</button>
-                                    <button type="button" id="report-occasion-delete-btn" class="calendar-danger-btn">この報告日を削除</button>
-                                </div>
-                                <p class="calendar-dayplan-hint">下書きは、同じ報告先の前回の報告日の翌日〜この報告日に完了にする成果を、案件ごとに並べます（上の案件の絞り込みが効きます）。</p>
-                            </div>
-                        </div>
-                    </details>
                 </div>
 
                 <!-- 選択した日のタイムスケジュール（左）＋ タスク編集（右） -->
@@ -668,6 +663,6 @@
     </div>
 </div>
 
-<script type="module" src="js/app.js?v=101"></script>
+<script type="module" src="js/app.js?v=102"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート（純粋なパース・計算のみ。DOM操作はapp.js側で行う）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=101';
+import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=102';
 
 // 報告データは通常のmainData行を流用し、システム列 { 種別: '報告', 報告区分: … } で行の種類を区別する
 // (1日タスクが { 種別: '1日タスク' } で特殊行を表すのと同じ考え方。2026-10-28まではデータ区分='報告'・PARA区分で区別していた)。
@@ -10,7 +10,7 @@ import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.j
 //   構造行   : 報告先（会議・月報など）の一覧。内容欄にDSL `[sN] ラベル`。通常1件のみ。
 //   テーマ行 : 画面では「案件」。成果をまとめる単位（DSSなど）。タイトル=案件名、システム列の親案件ID=親の案件（任意）。
 //   エントリ行: 成果1件。内容=本文、システム列のテーマID=案件行のID、開始予定=開始日（任意）、終了予定=完了にする日。
-//   タイミング行: 報告日。システム列の報告先=報告先ID、開始予定=日付、内容=報告用下書き。
+//   タイミング行: 報告日。システム列の報告先=報告先ID、開始予定=日付（内容の報告用下書きは2026-12-14に画面から廃止。古い行の内容は残している）。
 // （2026-10-28まで、報告先・テーマIDはInput列、報告状態はOutput列に入っていた）
 export const REPORT_PARA_STRUCTURE = '構造';
 export const REPORT_PARA_THEME     = 'テーマ';
@@ -288,38 +288,4 @@ export function countReportThemeDoneBy(mainData, themeId, dateJP) {
     const entries = filterReportEntries(mainData, ids);
     const done = entries.filter(r => { const d = getReportEntryDoneDate(r); return d && d <= dateJP; }).length;
     return { done, total: entries.length };
-}
-
-/** 本文を箇条書き1項目にする（2行目以降は2スペースでインデント）。 */
-function formatReportBullet(text) {
-    const lines = String(text || '').split(/\r?\n/);
-    return ['- ' + lines[0], ...lines.slice(1).map(l => '  ' + l)].join('\n');
-}
-
-/**
- * 報告日の下書きを作る。完了にする日が fromJP より後で toJP 以前（前回の報告日の翌日〜今回の報告日）の成果を、
- * 案件ごとの見出し付き箇条書きにする。fromJP が空なら toJP 以前の全部。
- *
- * (2) インプット: mainData, fromJP, toJP, themeFilterIds（null で全案件）
- * (3) メイン: 案件の木の順に、完了にする日の古い順で並べる
- * (4) アウトプット: 下書きテキスト（該当なしなら空文字）
- */
-export function buildReportDraftForRange(mainData, fromJP, toJP, themeFilterIds = null) {
-    const entries = filterReportEntries(mainData, themeFilterIds).filter(r => {
-        const d = getReportEntryDoneDate(r);
-        return d && d <= toJP && (!fromJP || d > fromJP);
-    }).sort((a, b) => getReportEntryDoneDate(a).localeCompare(getReportEntryDoneDate(b)));
-    const tree = getReportThemeTree(mainData);
-    const known = new Set(tree.map(n => n.id));
-    const groups = [...tree.map(n => ({ id: n.id, name: n.name })), { id: null, name: '（案件未設定）' }];
-    const blocks = [];
-    for (const g of groups) {
-        const items = entries.filter(r => {
-            const tid = getReportEntryThemeId(r);
-            return g.id === null ? !known.has(tid) : tid === g.id;
-        });
-        if (items.length === 0) continue;
-        blocks.push(`■${g.name}\n` + items.map(r => formatReportBullet(r['内容'] || r['タイトル'])).join('\n'));
-    }
-    return blocks.join('\n\n');
 }

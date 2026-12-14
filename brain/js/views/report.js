@@ -8,9 +8,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=101';
-import { formatJpDatetime } from '../modules/task.js?v=101';
-import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=101';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=102';
+import { formatJpDatetime } from '../modules/task.js?v=102';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=102';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
@@ -42,8 +42,7 @@ import {
     getAllReportOccasions,
     getNextReportOccasionAny,
     countReportThemeDoneBy,
-    buildReportDraftForRange,
-} from '../modules/report.js?v=101';
+} from '../modules/report.js?v=102';
 
 /**
  * (2) インプット: ctx = {
@@ -66,7 +65,7 @@ export function createReportView(ctx) {
     let viewMode = loadLocal(MODE_KEY) === 'gantt' ? 'gantt' : 'calendar'; // 'calendar' | 'gantt'
     let filterThemeId = loadLocal(FILTER_KEY);   // ''＝すべての案件
     let editingEntryId = null;                    // 編集欄に出している成果のID
-    let selectedOccasionId = null;                // 「報告日と下書き」で選んでいる報告日のID
+    let selectedOccasionId = null;                // 「報告日」で選んでいる報告日のID（削除のため）
     const now = new Date();
     let viewYear = now.getFullYear();
     let viewMonth = now.getMonth();               // 0始まり
@@ -532,7 +531,7 @@ export function createReportView(ctx) {
         });
     }
 
-    // ----- 報告日と下書き -----
+    // ----- 報告日（下書きは2026-12-14に廃止） -----
 
     function getSelectedOccasion() {
         return selectedOccasionId ? getMainData().find(r => isReportOccasionRow(r) && String(r['ID']) === selectedOccasionId) : null;
@@ -575,9 +574,7 @@ export function createReportView(ctx) {
         const occ = getSelectedOccasion();
         if (!occ) { detail.style.display = 'none'; selectedOccasionId = null; return; }
         detail.style.display = '';
-        document.getElementById('report-occasion-detail-title').textContent = `${venueLabel(getReportField(occ, REPORT_KEY_VENUES))} ${occ['開始予定'] || ''} の下書き`;
-        const draftEl = document.getElementById('report-detail-draft');
-        if (document.activeElement !== draftEl) draftEl.value = occ['内容'] || '';
+        document.getElementById('report-occasion-detail-title').textContent = `${venueLabel(getReportField(occ, REPORT_KEY_VENUES))} ${occ['開始予定'] || ''}`;
     }
 
     document.getElementById('report-occasion-add-btn')?.addEventListener('click', () => {
@@ -592,31 +589,6 @@ export function createReportView(ctx) {
         persistLocalCache();
         selectedOccasionId = String(occ['ID']);
         renderMain();
-        renderOccasions();
-    });
-
-    function saveDraft() {
-        const occ = getSelectedOccasion();
-        if (!occ) return;
-        occ['内容']     = document.getElementById('report-detail-draft').value;
-        occ['更新日時'] = nowStr();
-        persistLocalCache();
-    }
-    document.getElementById('report-detail-save-btn')?.addEventListener('click', () => { saveDraft(); renderOccasions(); });
-
-    document.getElementById('report-draft-generate-btn')?.addEventListener('click', () => {
-        const occ = getSelectedOccasion();
-        if (!occ) return;
-        const venueId = getReportField(occ, REPORT_KEY_VENUES);
-        const toJP = jpDateOnly(occ['開始予定']);
-        const prev = getReportOccasionsForVenue(getMainData(), venueId).find(o => jpDateOnly(o['開始予定']) < toJP);
-        const fromJP = prev ? jpDateOnly(prev['開始予定']) : '';
-        const draft = buildReportDraftForRange(getMainData(), fromJP, toJP, getFilterIds());
-        if (!draft) { alert(`${fromJP ? shortDate(fromJP) + 'の翌日〜' : ''}${shortDate(toJP)}に完了にする成果がありません`); return; }
-        const draftEl = document.getElementById('report-detail-draft');
-        if (draftEl.value.trim() && !confirm('今の下書きを、成果から作った内容で置き換えます。よろしいですか？')) return;
-        draftEl.value = draft;
-        saveDraft();
         renderOccasions();
     });
 
