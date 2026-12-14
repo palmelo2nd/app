@@ -1576,7 +1576,7 @@ function npBySectionHtml(articles, mode) {
     return html;
 }
 
-// テーマへ振替の1行（2026-12-05、brain #-342）：テーマ記事へ移した中段・下段の記事の数を、その日の1ページ目の最後に出す
+// テーマへ振替の1行（2026-12-05、brain #-342）：テーマ記事へ移した記事の数（2026-12-14、#-496から上段も）を、その日の1ページ目の最後に出す
 function npTransferHtml(page) {
     return page['振替'] ? `<p class="np-transfer">${escapeHtml(page['振替'])}</p>` : '';
 }
