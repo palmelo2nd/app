@@ -593,6 +593,24 @@ def notice_news():
     return out
 
 
+def notice_report_genre():
+    """[OF-NOTICE] 報告書の「ジャンル：」の書き忘れ・一覧に無いジャンル（2026-12-14、brain #-500。決まりは handoff の「ご本人への報告書」）。
+    readingではこれらが「その他」の章に入る（reading_copy.py の build_l05 と同じ見方）。秘書が見て、書いた部署へ直しを頼む。"""
+    path = REPORT_DIR / "_ジャンル一覧.md"
+    genres = {l[2:].strip() for l in (read_text(path) or "").splitlines() if l.startswith("- ")}
+    out = []
+    for f in sorted(REPORT_DIR.glob("*.md"), reverse=True):
+        if f.name.startswith("_"):
+            continue
+        m = re.search(r"^(?:- )?ジャンル：\s*([^｜\n]+)", read_text(f) or "", re.M)
+        g = m.group(1).strip() if m else ""
+        if g in genres:
+            continue
+        why = f"ジャンル「{g}」が一覧に無い" if g else "「ジャンル：」の行が無い"
+        out.append({"種類": "報告書", "本文": f"{f.stem}：{why}（readingで「その他」の章。書いた部署へ直しを頼む）"})
+    return out
+
+
 _task_watcher = None
 
 
@@ -625,7 +643,7 @@ def notice_stalls():
 
 def build_notice():
     out = []
-    for f in (notice_tasks, notice_stalls, notice_routine, notice_periodic, notice_git, notice_d02, notice_info, notice_news):
+    for f in (notice_tasks, notice_stalls, notice_routine, notice_periodic, notice_git, notice_d02, notice_info, notice_news, notice_report_genre):
         try:
             out += f()
         except Exception as e:

@@ -22,7 +22,7 @@
 | `[RD-OFFLINE]` | 端末に保存した本・圏外（SW） | `docs/offline.md` | `js/modules/offline.js`・`js/modules/shell.js`・`sw.js` |
 | `[RD-TABS]` | コンテンツ領域の上部タブ（サマリー／本文／TIPS／要点／QA） | `docs/content_tabs.md` | `js/modes/book.js` |
 | `[RD-MODES]` | dream・rules・log（棚の読み取り専用ビューア・まとめて端末に保存） | `docs/shelf_modes.md` | `js/modes/shelf.js`・`js/modes/dream.js`・`js/modes/rules.js`・`js/modes/log.js`・`js/modules/shelfStorage.js`・`js/modules/shelfOffline.js` |
-| `[RD-REPORT]` | 報告書の確認の状態（logの「報告書」で未確認・保留・承認・却下を押して変える） | `docs/report_status.md` | `js/modules/reportStatus.js`・`js/modes/shelf.js` |
+| `[RD-REPORT]` | 報告書の確認の状態（logの「報告書」で未確認・保留・承認・却下を押して変える）と、章＝ジャンル・目次の上の絞り込み（状態・ジャンル） | `docs/report_status.md` | `js/modules/reportStatus.js`・`js/modes/shelf.js` |
 | `[RD-ZOOM]` | 図の全画面・拡大（Mermaid） | このファイルの1. ファイル構成 | `js/modules/diagramZoom.js` |
 
 ---

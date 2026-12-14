@@ -2,16 +2,16 @@
 // readingの「dream」「rules」「log」が共通で使う、棚（一覧）→目次付きページの読み取り専用ビューア。
 // 旧dreamアプリ（v2）を2026-11-17に移し、データの置き場所を引数で受け取るようにした（brain #1695）。
 // JS/CSSを変更した際は、index.html・js/app.js・各modeの?v=Nを同じ値に揃えること。
-import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=20';
-import { fetchFile } from '../modules/github.js?v=20';
-import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=20';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=20';
-import * as offline from '../modules/offline.js?v=20';
-import * as report from '../modules/reportStatus.js?v=20';
+import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=21';
+import { fetchFile } from '../modules/github.js?v=21';
+import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=21';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=21';
+import * as offline from '../modules/offline.js?v=21';
+import * as report from '../modules/reportStatus.js?v=21';
 import {
     getShelfEntry, getSavedText, saveShelf, refreshShelf, removeShelf, estimateShelfSize,
     shelfEntrySize, shelfFileCount, loadMermaid
-} from '../modules/shelfOffline.js?v=20';
+} from '../modules/shelfOffline.js?v=21';
 
 const OWNER = 'palmelo2nd';
 const REPO  = 'app_data';
@@ -324,6 +324,7 @@ function renderDreamSidebarShell(dream) {
         <div class="book-block">
             <div class="book-title">${escapeHtml(dream['名前'] || dream['ID'])}</div>
             <div class="book-meta">${escapeHtml([dream['概要'], dream['ステータス']].filter(Boolean).join(' ・ '))}</div>
+            ${report.isReportBook(MODE, dream['ID']) ? '<div class="report-filter" id="report-filter"></div>' : ''}
             <details class="chapter-toc" open>
                 <summary class="chapter-toc-summary">目次</summary>
                 <div class="chapter-holder" id="chapter-holder"></div>
@@ -357,7 +358,7 @@ function renderChapterList(detail) {
 
 // 表示中のページが属する章を目次でハイライトする
 function markActiveChapter() {
-    const detail = selectedDream && dreamDetailCache[selectedDream['ID']];
+    const detail = selectedDream && viewDetail(dreamDetailCache[selectedDream['ID']]);
     const page = selectedPages[selectedPageIdx];
     if (!detail || !page) return;
     const chapters = getSortedChapters(detail.chapterData);
@@ -374,9 +375,10 @@ async function openDream(dream, pageIdx = 0) {
     content.innerHTML = '<p class="loading">読み込み中...</p>';
     renderDreamSidebarShell(dream);
 
-    const detail = await loadDreamDetail(dream['ID']);
+    const detail = viewDetail(await loadDreamDetail(dream['ID']));
     selectedPages = getSortedPages(detail.pageData);
     selectedPageIdx = Math.min(Math.max(pageIdx, 0), Math.max(selectedPages.length - 1, 0));
+    if (isReportOpen()) renderReportFilter();
     renderChapterList(detail);
     renderPageView();
 }
@@ -386,7 +388,9 @@ async function openDream(dream, pageIdx = 0) {
 function renderPageView() {
     if (!selectedDream) return;
     if (selectedPages.length === 0) {
-        content.innerHTML = '<p class="placeholder">まだページが登録されていません。</p>';
+        content.innerHTML = isReportOpen()
+            ? '<p class="placeholder">絞り込みに合う報告書はありません。目次の上の絞り込みを変えてください。</p>'
+            : '<p class="placeholder">まだページが登録されていません。</p>';
         return;
     }
 
@@ -426,7 +430,8 @@ function renderPageView() {
 }
 
 // ===== 報告書の確認の状態（logの「報告書」だけ。2026-12-12、brain #-466） =====
-// [RD-REPORT] 押すと端末に未送信として残し、ページを新しい状態の章へ移してから、元の報告書と写しへ送る（modules/reportStatus.js）
+// [RD-REPORT] 押すと端末に未送信として残し、ページの【状態】を直してから、元の報告書と写しへ送る（modules/reportStatus.js）。
+// 目次の章はジャンル。目次の上の絞り込み欄で状態とジャンルを選ぶ（2026-12-14、brain #-500）
 
 function isReportOpen() {
     return !!selectedDream && report.isReportBook(MODE, selectedDream['ID']);
@@ -457,34 +462,85 @@ function bindReportStatusBar(page) {
     });
 }
 
-// 押したあとも見ていた章（未確認など）にとどまり、同じ章の次の報告書を開く（2026-12-14、brain #-498）。
-// 次が無ければ同じ章の前の報告書、章が空になったら押した報告書（移った先の章）を開く
+// 押したあとも絞り込み（未確認など）はそのまま（2026-12-14、brain #-498・#-500）。押した報告書が絞り込みから外れたら、
+// 絞り込みの中の次の報告書を開く（次が無ければ前、どれも無ければ「合う報告書はありません」）。外れなければ押した報告書のまま
 function changeReportStatus(page, status) {
     const path = report.pageSourcePath(page);
     const before = report.pageStatus(page);
     if (!path || status === before) return;
-    const sameChapter = selectedPages.filter(p => report.pageStatus(p) === before);
-    const pos = sameChapter.findIndex(p => p['ID'] === page['ID']);
-    const stay = sameChapter[pos + 1] || sameChapter[pos - 1] || page;
+    const pos = selectedPages.findIndex(p => p['ID'] === page['ID']);
     report.setPending(path, status);
-    reportMovedNote = stay === page ? null : { pageId: stay['ID'], text: `「${(page['表示ページ'] || '').replace(/^【[^】]*】/, '')}」を${status}にしました。続けて${before}の報告書です` };
-    applyReportDetail(report.regroup(dreamDetailCache[selectedDream['ID']]), stay['ID']);
+    const filter = report.loadFilter();
+    const stay = filter.statuses.includes(status) ? page : (selectedPages[pos + 1] || selectedPages[pos - 1] || null);
+    reportMovedNote = stay && stay !== page
+        ? { pageId: stay['ID'], text: `「${(page['表示ページ'] || '').replace(/^【[^】]*】/, '')}」を${status}にしました。続けて次の報告書です` }
+        : null;
+    applyReportDetail(report.regroup(dreamDetailCache[selectedDream['ID']]), stay ? stay['ID'] : null);
     content.scrollTo(0, 0);
     sendReportPending(getTokenValue());
 }
 // 押したあとに開いた報告書の上に出す一言。ページを送ったら消す
 let reportMovedNote = null;
 
-// 章分けを作り直した写しを表示に反映する。開いていたページ（keepPageId）を、移った先で開き直す
+// 報告書は絞り込みに合う分だけを目次・ページ送りに使う。ほかの本はそのまま（dreamDetailCacheには全部を持つ）
+function viewDetail(detail) {
+    if (!detail || !isReportOpen()) return detail;
+    return report.filterDetail(detail, report.loadFilter());
+}
+
+// 写し（全部）を表示に反映する。開いていたページ（keepPageId）を開き直す。絞り込みから外れていたら先頭
 function applyReportDetail(detail, keepPageId) {
     const id = selectedDream?.['ID'];
     dreamDetailCache['l05_報告書'] = detail;
     if (!id || !report.isReportBook(MODE, id)) return;
-    selectedPages = getSortedPages(detail.pageData);
+    const view = viewDetail(detail);
+    selectedPages = getSortedPages(view.pageData);
     const idx = selectedPages.findIndex(p => p['ID'] === keepPageId);
-    if (idx >= 0) selectedPageIdx = idx;
-    renderChapterList(detail);
+    selectedPageIdx = idx >= 0 ? idx : 0;
+    renderReportFilter();
+    renderChapterList(view);
     renderPageView();
+}
+
+// [RD-REPORT] 絞り込み欄（目次の上。2026-12-14、brain #-500）：状態（複数選べる）とジャンル（1段目を押すと2段目が出る）。
+// 選んだ絞り込みは端末に覚える（reading_report_filter）。最初は「未確認・ジャンル全部」
+function renderReportFilter() {
+    const box = document.getElementById('report-filter');
+    const detail = selectedDream && dreamDetailCache[selectedDream['ID']];
+    if (!box || !detail) return;
+    const filter = report.normalizeFilter(detail, report.loadFilter());
+    const { statusCounts, tops } = report.filterOptions(detail, filter);
+    const btn = (attrs, label, count, active) =>
+        `<button type="button" class="report-filter-btn${active ? ' active' : ''}" ${attrs}>${escapeHtml(label)}${count != null ? `<span class="report-filter-count">${count}</span>` : ''}</button>`;
+    const top = tops.find(t => t.name === filter.top);
+    const total = tops.reduce((n, t) => n + t.count, 0);
+    box.innerHTML = `
+        <div class="report-filter-row"><span class="report-filter-label">状態</span>
+            ${report.REPORT_STATUSES.map(s => btn(`data-status="${s}"`, s, statusCounts[s], filter.statuses.includes(s))).join('')}</div>
+        <div class="report-filter-row"><span class="report-filter-label">ジャンル</span>
+            ${btn('data-top=""', '全部', total, !filter.top)}
+            ${tops.map(t => btn(`data-top="${escapeHtml(t.name)}"`, t.name, t.count, t.name === filter.top)).join('')}</div>
+        ${top && top.subs.length ? `<div class="report-filter-row report-filter-sub"><span class="report-filter-label">${escapeHtml(top.name)}</span>
+            ${btn('data-sub=""', '全部', top.count, !filter.sub)}
+            ${top.subs.map(x => btn(`data-sub="${escapeHtml(x.name)}"`, x.name, x.count, x.name === filter.sub)).join('')}</div>` : ''}`;
+    box.querySelectorAll('[data-status]').forEach(b => b.addEventListener('click', () => {
+        const set = new Set(filter.statuses);
+        if (set.has(b.dataset.status)) { if (set.size === 1) return; set.delete(b.dataset.status); } // 1つは残す
+        else set.add(b.dataset.status);
+        changeReportFilter({ ...filter, statuses: report.REPORT_STATUSES.filter(s => set.has(s)) });
+    }));
+    box.querySelectorAll('[data-top]').forEach(b => b.addEventListener('click', () => {
+        changeReportFilter({ ...filter, top: b.dataset.top || null, sub: null });
+    }));
+    box.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => {
+        changeReportFilter({ ...filter, sub: b.dataset.sub || null });
+    }));
+}
+
+function changeReportFilter(filter) {
+    report.saveFilter(filter);
+    reportMovedNote = null;
+    applyReportDetail(dreamDetailCache[selectedDream['ID']], selectedPages[selectedPageIdx]?.['ID']);
 }
 
 async function sendReportPending(token) {

@@ -1116,3 +1116,51 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
   color: #fff;
   font-weight: 700;
 }
+
+/* [RD-REPORT] 報告書の絞り込み欄（目次の上。2026-12-14、brain #-500） */
+.report-filter {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.report-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.report-filter-row + .report-filter-row {
+  margin-top: 8px;
+}
+.report-filter-sub {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.report-filter-label {
+  width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.report-filter-btn {
+  min-height: 40px;
+  padding: 4px 12px;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--navy);
+  cursor: pointer;
+}
+.report-filter-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.report-filter-count {
+  margin-left: 4px;
+  font-size: 12px;
+  opacity: 0.75;
+}
