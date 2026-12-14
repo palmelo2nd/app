@@ -103,3 +103,15 @@ body {
 .area-stage[hidden], .app-links[hidden] { display: none; }
 /* 絵のときは、入口の幅をオフィスの絵（officeのCSSの560px）に合わせる */
 body.area-pic .app-shell { max-width: 560px; margin: 0 auto; }
+
+/* ---- [IX-SCENE] 家・実家エリアの絵と知らせ（2026-12-14、brain #-506。js/modules/scene.js・area.js） ---- */
+.area-scene-box { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.area-scene { display: block; width: 100%; height: auto; }
+.area-notices { display: grid; gap: 8px; margin-top: 10px; }
+.area-notice { display: block; background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #333; font-size: 14px; text-decoration: none; }
+a.area-notice:hover { background: #f3f6fb; }
+.scene-sway { animation: scene-sway 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes scene-sway { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+.scene-tail { animation: scene-tail 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 0% 100%; }
+@keyframes scene-tail { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-12deg); } }
+@media (prefers-reduced-motion: reduce) { .scene-sway, .scene-tail { animation: none; } }

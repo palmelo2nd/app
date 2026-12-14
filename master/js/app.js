@@ -1,7 +1,8 @@
 // キャッシュバスティング：index.html・このファイルのimport文の「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 13
-import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=29';
-import { mapSvg } from '../../index_common/js/modules/map.js?v=29';
+// 現在のバージョン: 14
+import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=30';
+import { mapSvg } from '../../index_common/js/modules/map.js?v=30';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=30';
 
 // Master（2026-11-02）：管理者（my）の動線用。3つの用途のトークンをここで保存しておき、リンクで各INDEXへ移る。
 // トークンは用途別INDEXと同じキー（index_pat_token_<データリポジトリ名>）に保存するだけで、移動先のINDEXが
@@ -51,15 +52,15 @@ function saveLastOk(map) {
 
 function loadMode() { try { return localStorage.getItem(MODE_KEY) || 'pic'; } catch { return 'pic'; } }
 function saveMode(mode) { try { localStorage.setItem(MODE_KEY, mode); } catch { /* 保存できない環境では何もしない */ } }
-function loadNotices() { try { return JSON.parse(localStorage.getItem(NOTICE_KEY)) || {}; } catch { return {}; } }
-function saveNotices(map) { try { localStorage.setItem(NOTICE_KEY, JSON.stringify(map)); } catch { /* 保存できない環境では何もしない */ } }
+const loadNotices = () => loadNoticeCache(NOTICE_KEY);
+const saveNotices = map => saveNoticeCache(NOTICE_KEY, map);
 function escapeHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 let mode = loadMode();
 let opened = {};    // { dataRepo: 開けるか }（refreshで決まる）
-let notices = loadNotices();   // { area: ['1行', ...] }
+let notices = loadNotices();   // { area: [{ text, app }, ...] }
 
 function badge(kind, text) {
     return `<span class="status-badge ${kind}">${text}</span>`;
@@ -121,55 +122,12 @@ async function refresh() {
 
 // ===== [MA-MAP] 全体マップ（絵）と各エリアの知らせ =====
 
-async function gh(dataRepo, path, accept = 'application/vnd.github+json') {
-    const res = await fetch(`https://api.github.com/repos/${OWNER}/${dataRepo}/${path}`, {
-        headers: { Authorization: `token ${loadToken(dataRepo)}`, Accept: accept },
-        cache: 'no-cache',
-    });
-    if (!res.ok) throw Object.assign(new Error(`${dataRepo}/${path}（${res.status}）`), { status: res.status });
-    return res.json();
-}
-// そのフォルダの最後のコミットの日時（無ければnull）
-async function lastCommit(dataRepo, dir) {
-    const list = await gh(dataRepo, `commits?path=${encodeURIComponent(dir)}&per_page=1`);
-    return list[0]?.commit?.committer?.date || null;
-}
-function daysAgo(iso) {
-    const d = new Date(iso); const now = new Date();
-    const day = x => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
-    return Math.round((day(now) - day(d)) / 86400000);
-}
-function md(iso) { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; }
-function agoText(iso) { const n = daysAgo(iso); return n <= 0 ? '今日' : `${n}日前`; }
-
-// (2) インプット: area  (4) アウトプット — 知らせの行（文字列の配列）。各エリアは自分の用途のトークンで、ほかの用途のデータは読まない
-const NOTICE_READERS = {
-    // オフィス：未決ボックスの件数（officeのportal.json。PCの定期処理が書く）
-    office: async () => {
-        const p = await gh('app_data', 'contents/office/portal.json', 'application/vnd.github.raw+json');
-        const reports = (p.未確認の報告書 || []).length;
-        const waits = (p.判断待ち || []).length;
-        return [`未決：報告書${reports}件・判断待ち${waits}件`];
-    },
-    // 家：家計簿の最後の入力（family_data/kakeiboの最後のコミット）から何日
-    home: async () => {
-        const at = await lastCommit('family_data', 'kakeibo');
-        return [at ? `家計簿：最後の入力は${agoText(at)}（${md(at)}）` : '家計簿：まだ入力がありません'];
-    },
-    // 実家：日記・操作ノートの最後の書き込み（save_data/diary・opnoteの最後のコミット）
-    parents: async () => {
-        const [diary, opnote] = await Promise.all([lastCommit('save_data', 'diary'), lastCommit('save_data', 'opnote')]);
-        return [
-            diary ? `日記：最新は${md(diary)}（${agoText(diary)}）` : '日記：まだありません',
-            opnote ? `操作ノート：最新の書き込みは${md(opnote)}（${agoText(opnote)}）` : '操作ノート：まだありません',
-        ];
-    },
-};
+// 知らせの読み方は index_common/js/modules/notices.js（家・実家エリアと共通。2026-12-14、brain #-506）
 
 async function refreshNotices(checked) {
     await Promise.all(SPACES.map(async (s, i) => {
         if (checked[i] !== 'ok') return;
-        try { notices[s.area] = await NOTICE_READERS[s.area](); }
+        try { notices[s.area] = await readNotices(s.area); }
         catch (error) { console.warn('知らせを読めませんでした', s.area, error); }
     }));
     saveNotices(notices);
@@ -190,7 +148,7 @@ function renderMap() {
     });
     box.innerHTML = `<div class="map-stage">${mapSvg(areas)}</div>
       <div class="map-cards">${areas.map(a => {
-        const lines = notices[a.key] || [];
+        const lines = noticeItems(notices[a.key]).map(n => n.text);
         const inner = `<div class="map-card-name">${escapeHtml(a.space.areaName)}</div>
           ${lines.map(l => `<div class="map-card-notice">${escapeHtml(l)}</div>`).join('') || '<div class="map-card-notice muted">知らせはまだありません</div>'}`;
         return a.enabled
