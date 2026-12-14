@@ -8,9 +8,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=104';
-import { formatJpDatetime } from '../modules/task.js?v=104';
-import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=104';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=105';
+import { formatJpDatetime } from '../modules/task.js?v=105';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=105';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
@@ -19,6 +19,9 @@ import {
     REPORT_KEY_VENUES,
     REPORT_KEY_THEME,
     REPORT_KEY_PARENT,
+    REPORT_KEY_DATE_STATUS,
+    REPORT_DATE_TENTATIVE,
+    isReportEntryDateTentative,
     isReportStructureRow,
     isReportThemeRow,
     isReportEntryRow,
@@ -38,11 +41,10 @@ import {
     getReportEntryDoneDate,
     getReportEntryCompletedDate,
     filterReportEntries,
-    getReportOccasionsForVenue,
     getAllReportOccasions,
     getNextReportOccasionAny,
     countReportThemeDoneBy,
-} from '../modules/report.js?v=104';
+} from '../modules/report.js?v=105';
 
 /**
  * (2) インプット: ctx = {
@@ -182,7 +184,10 @@ export function createReportView(ctx) {
 
     // ----- 成果を書く -----
 
+    let completedDefaultSet = false; // 完了日の欄に今日を入れるのは最初の1回と追記のあとだけ（消した欄を描き直しで戻さないため）
     function renderQuickCapture() {
+        const completedEl = document.getElementById('report-quick-capture-completed');
+        if (completedEl && !completedDefaultSet) { completedEl.value = toIso(todayJP()); completedDefaultSet = true; }
         const sel = document.getElementById('report-quick-capture-theme');
         if (!sel) return;
         const cur = (sel.value && sel.value !== '__new__') ? sel.value : (loadLocal(LAST_THEME_KEY) || filterThemeId);
@@ -209,6 +214,7 @@ export function createReportView(ctx) {
         const sel     = document.getElementById('report-quick-capture-theme');
         const doneEl  = document.getElementById('report-quick-capture-done');
         const completedEl = document.getElementById('report-quick-capture-completed');
+        const tentativeEl = document.getElementById('report-quick-capture-tentative');
         const text = (textEl?.value || '').trim();
         if (!text) return;
         if (!getMainData().some(r => isReportThemeRow(r) && String(r['ID']) === sel?.value)) { alert('案件を選んでください'); return; }
@@ -220,12 +226,13 @@ export function createReportView(ctx) {
             '内容':     text,
             '終了予定': done,
             '完了日':   completed,
-        }, { [REPORT_KEY_THEME]: sel.value });
+        }, { [REPORT_KEY_THEME]: sel.value, ...(done && tentativeEl?.checked ? { [REPORT_KEY_DATE_STATUS]: REPORT_DATE_TENTATIVE } : {}) });
         getMainData().push(entry);
         persistLocalCache();
 
         textEl.value = '';
-        if (completedEl) completedEl.value = '';
+        if (completedEl) completedEl.value = toIso(todayJP()); // 完了日は登録した日を初めに入れておく（2026-12-14）
+        if (tentativeEl) tentativeEl.checked = false;
         if (doneEl)  doneEl.value  = ''; // 残すと次の成果に同じ日が入ってしまうため空ける
         if (done) { const [y, m] = done.split('/').map(Number); viewYear = y; viewMonth = m - 1; }
         renderData();
@@ -344,6 +351,7 @@ export function createReportView(ctx) {
                 b.type = 'button';
                 b.title = `${themeName(getReportEntryThemeId(r))}：${r['内容'] || ''}`;
                 if (String(r['ID']) === editingEntryId) b.classList.add('report-cal-entry--active');
+                if (isReportEntryDateTentative(r)) { b.classList.add('report-cal-entry--tentative'); b.title = `（報告日は予定）${b.title}`; }
                 const tag = el('span', 'report-cal-entry-theme', themeName(getReportEntryThemeId(r)));
                 b.prepend(tag);
                 b.addEventListener('click', () => openEdit(String(r['ID'])));
@@ -407,7 +415,12 @@ export function createReportView(ctx) {
                         if (occasionWeek(days)) c.classList.add('report-gantt-occasion-col');
                         // 印は報告日（◁）と完了日（▼）だけ。古い成果の開始予定（開始日）は使わない
                         const marker = getGanttWeekMarker({ '終了予定': getReportEntryDoneDate(r), '完了日': getReportEntryCompletedDate(r) }, days);
-                        if (marker) { c.textContent = marker; c.classList.add('gantt-marker', 'report-gantt-marker'); }
+                        if (marker) {
+                            c.textContent = marker;
+                            c.classList.add('gantt-marker', 'report-gantt-marker');
+                            // 薄くするのは報告日の印（◁）だけ。完了日（▼）は確定の事実なのでそのまま
+                            if (isReportEntryDateTentative(r) && marker !== '▼') { c.classList.add('report-gantt-marker--tentative'); c.title = '報告日は予定'; }
+                        }
                         tr.appendChild(c);
                     });
                     tr.addEventListener('click', () => openEdit(String(r['ID'])));
@@ -420,13 +433,13 @@ export function createReportView(ctx) {
             const all = allEntries.filter(r => ids.has(getReportEntryThemeId(r)));
             const dates = all.flatMap(r => [getReportEntryCompletedDate(r), getReportEntryDoneDate(r)]).filter(Boolean).sort();
             const span = { '開始予定': dates[0] || '', '終了予定': dates[dates.length - 1] || '' };
-            const { done, total } = countReportThemeDoneBy(getMainData(), n.id, countDate);
+            const { done, total, tentative } = countReportThemeDoneBy(getMainData(), n.id, countDate);
 
             const tr = el('tr', 'report-gantt-theme-row');
             const td = el('td', 'gantt-fixed-col report-gantt-title-col');
             td.style.paddingLeft = `${4 + n.depth * 14}px`;
             td.appendChild(el('span', 'report-gantt-theme-name', n.name));
-            td.appendChild(el('span', 'report-gantt-count', `${countLabel} ${done}／${total}件`));
+            td.appendChild(el('span', 'report-gantt-count', `${countLabel} ${done}／${total}件${tentative ? `（うち予定${tentative}）` : ''}`));
             tr.appendChild(td);
             weeks.forEach(days => {
                 const c = el('td', 'gantt-day-col');
@@ -477,6 +490,7 @@ export function createReportView(ctx) {
         fillThemeSelect(themeSel, cur, getMainData().some(r => isReportThemeRow(r) && String(r['ID']) === cur) ? [] : [{ value: cur, label: '（案件未設定）' }]);
         document.getElementById('report-edit-done').value  = toIso(getReportEntryDoneDate(entry));
         document.getElementById('report-edit-completed').value = toIso(getReportEntryCompletedDate(entry));
+        document.getElementById('report-edit-tentative').checked = isReportEntryDateTentative(entry);
     }
 
     document.getElementById('report-edit-save-btn')?.addEventListener('click', () => {
@@ -492,6 +506,8 @@ export function createReportView(ctx) {
         entry['完了日']   = completed;
         entry['開始予定'] = ''; // 開始日は2026-12-14に廃止。直した成果からは消す
         setReportField(entry, REPORT_KEY_THEME, document.getElementById('report-edit-theme').value);
+        // 報告日が空なら予定の印も外す
+        setReportField(entry, REPORT_KEY_DATE_STATUS, done && document.getElementById('report-edit-tentative').checked ? REPORT_DATE_TENTATIVE : '');
         entry['更新日時'] = nowStr();
         persistLocalCache();
         editingEntryId = null;

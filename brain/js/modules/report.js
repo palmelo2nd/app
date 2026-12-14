@@ -1,7 +1,7 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート（純粋なパース・計算のみ。DOM操作はapp.js側で行う）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=104';
+import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=105';
 
 // 報告データは通常のmainData行を流用し、システム列 { 種別: '報告', 報告区分: … } で行の種類を区別する
 // (1日タスクが { 種別: '1日タスク' } で特殊行を表すのと同じ考え方。2026-10-28まではデータ区分='報告'・PARA区分で区別していた)。
@@ -21,6 +21,8 @@ export const REPORT_PARA_OCCASION  = 'タイミング';
 export const REPORT_KEY_VENUES = '報告先';   // タイミング行：報告先ID（2026-12-13までテーマ行の既定の報告先にも使っていた）
 export const REPORT_KEY_THEME  = 'テーマID'; // エントリ行：所属案件（テーマ行）のID
 export const REPORT_KEY_PARENT = '親案件ID'; // テーマ（案件）行：親の案件ID（2026-12-13）
+export const REPORT_KEY_DATE_STATUS = '報告日の状態'; // エントリ行：報告日が仮の予定なら '予定'（確定なら項目なし。2026-12-14）
+export const REPORT_DATE_TENTATIVE = '予定';
 // 2026-12-13まで、エントリ行は報告先ごとの状態（報告状態：`sN 予定|済 日付|見送り`）を持っていた。マトリクスとともに外した。
 
 /** row が指定の報告区分の報告行かどうかを判定する。 */
@@ -246,6 +248,11 @@ export function getReportEntryDoneDate(row) {
     return String(row['終了予定'] || '').slice(0, 10);
 }
 
+/** 成果行の報告日が仮の予定か（確定ならfalse）。 */
+export function isReportEntryDateTentative(row) {
+    return getReportField(row, REPORT_KEY_DATE_STATUS) === REPORT_DATE_TENTATIVE;
+}
+
 /** 成果行の完了日（任意。実際に終わった日。完了日の日付部分、無ければ空文字）。2026-12-14に開始日（開始予定）から改めた。 */
 export function getReportEntryCompletedDate(row) {
     return String(row['完了日'] || '').slice(0, 10);
@@ -281,11 +288,12 @@ export function getNextReportOccasionAny(mainData, todayJP) {
 /**
  * 案件（と子孫）の成果のうち、dateJP までに完了扱いになっている件数を返す。
  * (2) インプット: mainData, themeId, dateJP（yyyy/mm/dd）
- * (4) アウトプット: { done, total }（total は案件と子孫の成果の全件。報告日が未定のものも含む）
+ * (4) アウトプット: { done, total, tentative }（total は案件と子孫の成果の全件。報告日が未定のものも含む。
+ *                  tentative は done のうち報告日が仮の予定のもの。2026-12-14）
  */
 export function countReportThemeDoneBy(mainData, themeId, dateJP) {
     const ids = getReportThemeDescendantIds(mainData, themeId);
     const entries = filterReportEntries(mainData, ids);
-    const done = entries.filter(r => { const d = getReportEntryDoneDate(r); return d && d <= dateJP; }).length;
-    return { done, total: entries.length };
+    const doneRows = entries.filter(r => { const d = getReportEntryDoneDate(r); return d && d <= dateJP; });
+    return { done: doneRows.length, total: entries.length, tentative: doneRows.filter(isReportEntryDateTentative).length };
 }

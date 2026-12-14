@@ -8,7 +8,7 @@
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.js/XLSX/Chart.jsはCDNのURLで版を固定しているため対象外（版を上げるときはURLの@の後ろを書き換える）。
          （それまでcss=8・app.js=20と別々にインクリメントされていたが、この変更で1本の値に統一した） -->
-    <link rel="stylesheet" href="css/style.css?v=104">
+    <link rel="stylesheet" href="css/style.css?v=105">
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
@@ -221,6 +221,7 @@
                         </div>
                         <div class="report-quick-row report-date-row">
                             <label class="report-date-label">報告日 <input type="date" id="report-quick-capture-done"></label>
+                            <label class="report-date-label" title="大体の日だけ決まっているときに付けます。カレンダーでは点線の枠で出ます"><input type="checkbox" id="report-quick-capture-tentative"> 予定</label>
                             <label class="report-date-label">完了日（任意） <input type="date" id="report-quick-capture-completed"></label>
                             <button type="button" id="report-quick-capture-add-btn" class="calendar-add-btn">＋ 追記</button>
                         </div>
@@ -253,6 +254,7 @@
                         <div class="report-quick-row report-date-row">
                             <label class="report-date-label">案件 <select id="report-edit-theme"></select></label>
                             <label class="report-date-label">報告日 <input type="date" id="report-edit-done"></label>
+                            <label class="report-date-label"><input type="checkbox" id="report-edit-tentative"> 予定</label>
                             <label class="report-date-label">完了日（任意） <input type="date" id="report-edit-completed"></label>
                         </div>
                         <div class="calendar-dayplan-toolbar">
@@ -663,6 +665,6 @@
     </div>
 </div>
 
-<script type="module" src="js/app.js?v=104"></script>
+<script type="module" src="js/app.js?v=105"></script>
 </body>
 </html>

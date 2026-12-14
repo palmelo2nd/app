@@ -464,6 +464,10 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .report-cal-occasion { font-size: 11px; color: #fff; border-radius: 4px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .report-cal-entry { display: block; width: 100%; text-align: left; font-size: 11.5px; line-height: 1.3; padding: 1px 3px; border: 1px solid #b6e3ff; border-radius: 4px; background: #ddf4ff; color: #0a3069; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .report-cal-entry--active { border-color: #0969da; box-shadow: 0 0 0 1px #0969da; }
+/* 報告日が仮の予定の成果（2026-12-14）：点線の枠・薄い背景 */
+.report-cal-entry--tentative { border-style: dashed; border-color: #8c959f; background: #f6f8fa; color: #57606a; }
+.report-gantt-marker--tentative { opacity: 0.5; }
+.report-cal-entry--tentative.report-cal-entry--active { border-color: #0969da; }
 .report-cal-entry-theme { font-weight: 600; margin-right: 4px; color: #0550ae; }
 .report-cal-entry-theme::after { content: '：'; }
 /* 報告：ガント（2026-12-13） */
