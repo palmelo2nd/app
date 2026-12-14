@@ -504,10 +504,11 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .gantt-day-col--selected { background: #cfe2ff !important; }
 .gantt-day-col--today    { background: #fff6e0 !important; }
 
-/* 勤務カレンダー連携（--today / --selected の !important には負ける） */
-.gantt-day-col--work-休日     { background: #fff0f0; color: #c0392b; }
-.gantt-day-col--work-有給     { background: #f0fff4; }
-.gantt-day-col--work-特別休暇 { background: #f5f0ff; }
+/* 勤務カレンダー連携（--today / --selected の !important には負ける）。
+   見出しの灰色（.gantt-table th）より強くするため .gantt-table th を付ける（2026-12-14、有給・特別休暇の色が灰色に上書きされていた） */
+.gantt-table th.gantt-day-col--work-休日     { background: #fff0f0; color: #c0392b; }
+.gantt-table th.gantt-day-col--work-有給     { background: #f0fff4; }
+.gantt-table th.gantt-day-col--work-特別休暇 { background: #f5f0ff; }
 
 .gantt-marker {
     font-weight: 700;
