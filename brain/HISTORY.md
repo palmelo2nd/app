@@ -4,6 +4,7 @@ CLAUDE.mdから移した履歴（開発・不具合修正・用語変更など�
 
 ## 不具合修正履歴
 
+- 2026-12-14（v94）: Infoタブをなくし、中身（アプリ概要・メインデータ一覧・マスタデータ一覧の3つのExpander）をタスク管理の画面の一番下（タスク一覧の下）へ移した（brain #-497、ご本人の依頼：ほとんど使わないため）。3つとも既定で閉じ、開くまで読み込み・描画しない（README取得・表の描画は従来どおりtoggleで行う）。`app.js`の`summaryView`・`SUMMARY_VIEWS`とタブのボタンを削除。
 - 2026-12-13（v93）: コード整理（brain #-471）。使っていない関数（習慣ビューの名残の`RECURRING_WEEKBOARD_DAY_LABELS`・`extractRecurringStartMinutes`・`sortRecurringParentsByStart`、どこからも呼ばれていない`task.js`の`isEligibleParentRow`・`report.js`の`splitReportIds`）と、どこからも使っていないCSSの規則34件（トリアージフォーム・プロジェクト管理の旧部品・`.calendar-day-tasks`など）を外した。app.js冒頭の古い「現在のバージョン: 28」を消した。markedのCDNを版の固定なし（実際は15.0.12が配信されていた）から`marked@15.0.12`に固定した（18系は`marked.min.js`が無く、固定しないと将来読めなくなるおそれがあるため）。localStorageの書き込みの例外処理は`storage.js`の`saveToken`・`saveCache`で対応済みだったので変えていない。
 - 2026-12-13（v92）: 削除の確認にタスクのタイトルを出した（brain #-473、ご本人の依頼）。1件は「「タイトル」を削除しますか？」、複数選択は件数のあとにタイトルを10件まで並べる
 - 2026-12-13（v91）: 手動保存の成功のalert「保存が成功しました！」をやめた（brain #-472、ご本人の依頼）。成功はサイドバー・TOPのバッジで分かるため。失敗・通信できないときのalertは残した

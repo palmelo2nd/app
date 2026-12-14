@@ -8,7 +8,7 @@
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.js/XLSX/Chart.jsはCDNのURLで版を固定しているため対象外（版を上げるときはURLの@の後ろを書き換える）。
          （それまでcss=8・app.js=20と別々にインクリメントされていたが、この変更で1本の値に統一した） -->
-    <link rel="stylesheet" href="css/style.css?v=93">
+    <link rel="stylesheet" href="css/style.css?v=94">
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
@@ -554,6 +554,42 @@
                     <table id="calendar2-task-list-table" class="calendar-task-list-table"></table>
                 </div>
 
+                <!-- 情報（旧Infoタブ。2026-12-14、#-497でタスク一覧の下へ移した）：アプリ概要（README）・メインデータ一覧・マスタデータ一覧。
+                     いずれも既定は閉じ、開いたときに読み込み・描画する -->
+                <div id="info-group">
+                    <details id="info-readme-toggle" class="expander">
+                        <summary class="expander-title">アプリ概要（README）</summary>
+                        <div class="triage-toolbar">
+                            <button type="button" id="info-reload-btn" class="triage-btn triage-btn--primary">再読込</button>
+                        </div>
+                        <div id="info-content" class="markdown-body">Loadが済んだ状態で開くと、README.mdの内容を表示します。</div>
+                    </details>
+
+                    <details id="info-main-toggle" class="expander">
+                        <summary class="expander-title" id="summary-main">
+                            メインデータ 一覧
+                        </summary>
+                        <div class="edit-table-toolbar">
+                            <button id="add-main-row-btn">行を追加</button>
+                        </div>
+                        <div class="table-wrapper table-wrapper--limited">
+                            <table id="table-main"></table>
+                        </div>
+                    </details>
+
+                    <details id="info-master-toggle" class="expander">
+                        <summary class="expander-title" id="summary-master">
+                            マスタデータ 一覧
+                        </summary>
+                        <div class="edit-table-toolbar">
+                            <button id="add-master-data-row-btn">行を追加</button>
+                        </div>
+                        <div class="table-wrapper table-wrapper--limited">
+                            <table id="table-master"></table>
+                            </details>
+                </div>
+                </div>
+
             </div>
         </div>
 
@@ -604,53 +640,11 @@
                 </div>
             </div>
 
-            <!-- 表示切り替え（タスク管理／Info） -->
-            <div class="taskorg-view-toggle summary-main-tabs">
-                <button type="button" id="summary-tab-taskorg2" class="taskorg-view-btn taskorg-view-btn--active" data-view="taskorg2">タスク管理</button>
-                <button type="button" id="summary-tab-info" class="taskorg-view-btn" data-view="info">Info</button>
-            </div>
-
             <!-- タスク整理（表示切り替え時に本体を移動して表示） -->
-            <div id="summary-view-taskorg2" class="summary-view-panel" style="display:none">
+            <div id="summary-view-taskorg2" class="summary-view-panel">
                 <div id="taskorg2-anchor-summary"></div>
             </div>
 
-            <!-- Info：アプリ概要（README.md）・メインデータ一覧・マスタデータ一覧の3つのExpander（いずれも既定は閉じる） -->
-            <div id="summary-view-info" class="summary-view-panel" style="display:none">
-                <details id="info-readme-toggle" class="expander">
-                    <summary class="expander-title">アプリ概要（README）</summary>
-                    <div class="triage-toolbar">
-                        <button type="button" id="info-reload-btn" class="triage-btn triage-btn--primary">再読込</button>
-                    </div>
-                    <div id="info-content" class="markdown-body">Loadが済んだ状態で開くと、README.mdの内容を表示します。</div>
-                </details>
-
-            <div id="data-group">
-                <details id="info-main-toggle" class="expander">
-                    <summary class="expander-title" id="summary-main">
-                        メインデータ 一覧
-                    </summary>
-                    <div class="edit-table-toolbar">
-                        <button id="add-main-row-btn">行を追加</button>
-                    </div>
-                    <div class="table-wrapper table-wrapper--limited">
-                        <table id="table-main"></table>
-                    </div>
-                </details>
-
-                <details id="info-master-toggle" class="expander">
-                    <summary class="expander-title" id="summary-master">
-                        マスタデータ 一覧
-                    </summary>
-                    <div class="edit-table-toolbar">
-                        <button id="add-master-data-row-btn">行を追加</button>
-                    </div>
-                    <div class="table-wrapper table-wrapper--limited">
-                        <table id="table-master"></table>
-                    </div>
-                </details>
-            </div>
-            </div>
 
         </div>
 
@@ -672,6 +666,6 @@
     </div>
 </div>
 
-<script type="module" src="js/app.js?v=93"></script>
+<script type="module" src="js/app.js?v=94"></script>
 </body>
 </html>

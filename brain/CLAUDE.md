@@ -45,7 +45,7 @@
 `github.js`（リモート通信）／`storage.js`（LocalStorageキャッシュ）／`dataModel.js`（列定義・Markdownパース／文字列化）／`task.js`（タスクロジック・フィルタ、1日タスク判定`isDayPlanRow`・通常タスク判定`isNormalTaskRow`）／`calendar.js`（カレンダー表示ロジック）／`master.js`（マスタ整合性チェック）／`recurring.js`（繰り返しタスク）／`excel.js`（Excelエクスポート・インポート）／`workCalendar.js`／`merge.js`（mainDataの3-wayマージ。ID列をキーに base/local/remote を比較し自動解決。保存フロー内 `app.js` の `mergeMainData` 呼び出しから使用）／`report.js`（報告タブ）／`author.js`（投稿者・最終更新者。2026-11-23に旧`aiReview.js`（AI確認タブ）から改めた）／`gantt.js`（ガントチャートのマーカー・週の列）／`mindMap.js`（MMタブの描くノードとMermaidの文）
 
 ### 現在の views 構成（2026-10-30〜）
-`projectTree.js`（プロジェクトツリー）／`gantt.js`（ガントチャート）／`workCalendar.js`（勤務歴）／`info.js`（Infoタブ）／`conflictModal.js`（競合解決モーダル）／`report.js`（報告）／`dayPlan.js`（日別タイムライン・1日タスク）／`taskLists.js`（対応中／対応待ち／属性未設定の一覧）／`projectAdmin.js`（プロジェクト管理表）／`recurringList.js`（繰返しタスク）／`filters.js`（フィルタの描画）／`taskTable.js`（タスク一覧・PJ一括編集）／`weekPlan.js`（週ビュー。1日分の描画は`dayPlan.js`の`renderDayLanes`を使う）／`mindMap.js`（MM＝マインドマップ）／`diagramZoom.js`（図の全画面・拡大。readingの同名部品の複製）
+`projectTree.js`（プロジェクトツリー）／`gantt.js`（ガントチャート）／`workCalendar.js`（勤務歴）／`info.js`（タスク一覧の下のREADME・生データのExpander。旧Infoタブ）／`conflictModal.js`（競合解決モーダル）／`report.js`（報告）／`dayPlan.js`（日別タイムライン・1日タスク）／`taskLists.js`（対応中／対応待ち／属性未設定の一覧）／`projectAdmin.js`（プロジェクト管理表）／`recurringList.js`（繰返しタスク）／`filters.js`（フィルタの描画）／`taskTable.js`（タスク一覧・PJ一括編集）／`weekPlan.js`（週ビュー。1日分の描画は`dayPlan.js`の`renderDayLanes`を使う）／`mindMap.js`（MM＝マインドマップ）／`diagramZoom.js`（図の全画面・拡大。readingの同名部品の複製）
 
 ### modules の関数構成（必須4段落）
 1. インポート（外部モジュール・ライブラリ）

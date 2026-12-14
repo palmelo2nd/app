@@ -7,13 +7,13 @@
 // recurring.js（dataModel.js・task.js）が内部importする分の「?v=N」は、値を変数化できず文字列として
 // 個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に一括で書き換える
 // こと（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
-import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=93';
-import { fetchFile, saveFile } from './modules/github.js?v=93';
-import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=93';
-import { mergeMainData, rowsEqual } from './modules/merge.js?v=93';
-import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=93';
-import { resolveMergeConflicts } from './views/conflictModal.js?v=93';
-import { exportToExcel, importFromExcel } from './modules/excel.js?v=93';
+import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=94';
+import { fetchFile, saveFile } from './modules/github.js?v=94';
+import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=94';
+import { mergeMainData, rowsEqual } from './modules/merge.js?v=94';
+import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=94';
+import { resolveMergeConflicts } from './views/conflictModal.js?v=94';
+import { exportToExcel, importFromExcel } from './modules/excel.js?v=94';
 import {
     RECURRING_FREQ_KEY,
     RECURRING_FREQ_OPTIONS,
@@ -24,8 +24,8 @@ import {
     stringifyChildTemplates,
     getRecurringTemplatesValue,
     RECURRING_TEMPLATE_KEY
-} from './modules/recurring.js?v=93';
-import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=93';
+} from './modules/recurring.js?v=94';
+import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=94';
 import {
     parseJpDatetime,
     formatJpDatetime,
@@ -52,7 +52,7 @@ import {
     getRowKind,
     setSystemField,
     getSystemInfo
-} from './modules/task.js?v=93';
+} from './modules/task.js?v=94';
 import {
     isDayPlanRow,
     isTaskDoneForCalendar,
@@ -67,24 +67,24 @@ import {
     getPriorityDotClass,
     taskOrganizeStatusRank,
     detachDayPlanRefs
-} from './modules/calendar.js?v=93';
+} from './modules/calendar.js?v=94';
 import {
     computeMasterWarnings as computeMasterWarningsM
-} from './modules/master.js?v=93';
-import { createProjectTreeView } from './views/projectTree.js?v=93';
-import { createMindMapView } from './views/mindMap.js?v=93';
-import { createGanttView } from './views/gantt.js?v=93';
-import { createWorkCalendarView } from './views/workCalendar.js?v=93';
-import { createInfoView } from './views/info.js?v=93';
-import { createReportView } from './views/report.js?v=93';
-import { createDayPlanView } from './views/dayPlan.js?v=93';
-import { createWeekPlanView } from './views/weekPlan.js?v=93';
-import { createTaskListsView } from './views/taskLists.js?v=93';
-import { createProjectAdminView } from './views/projectAdmin.js?v=93';
-import { createRecurringListView } from './views/recurringList.js?v=93';
-import { createFiltersView } from './views/filters.js?v=93';
-import { createTaskTableView } from './views/taskTable.js?v=93';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=93';
+} from './modules/master.js?v=94';
+import { createProjectTreeView } from './views/projectTree.js?v=94';
+import { createMindMapView } from './views/mindMap.js?v=94';
+import { createGanttView } from './views/gantt.js?v=94';
+import { createWorkCalendarView } from './views/workCalendar.js?v=94';
+import { createInfoView } from './views/info.js?v=94';
+import { createReportView } from './views/report.js?v=94';
+import { createDayPlanView } from './views/dayPlan.js?v=94';
+import { createWeekPlanView } from './views/weekPlan.js?v=94';
+import { createTaskListsView } from './views/taskLists.js?v=94';
+import { createProjectAdminView } from './views/projectAdmin.js?v=94';
+import { createRecurringListView } from './views/recurringList.js?v=94';
+import { createFiltersView } from './views/filters.js?v=94';
+import { createTaskTableView } from './views/taskTable.js?v=94';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=94';
 
 // 画面右上の「vバッジ」表示（top-barの「キャッシュ更新」ボタン右）。import.meta.urlはこのモジュール
 // 自身の完全URL（?v=N込み）を返すため、キャッシュバスティングの値を別途手入力・同期する必要がない
@@ -114,7 +114,6 @@ let lastSyncedMarkdown = null;   // 直近でGitHub/キャッシュと一致し�
 let saveConflictPending = false; // true: 自動保存が他デバイスとの更新競合を検出し、自動マージを保留中（手動保存で解決するまでtrue）
 let currentCategory   = 'すべて';        // カテゴリフィルタの選択値
 let categoryInitialized = false;         // 初回ロード時にデフォルトカテゴリを設定済みか
-let summaryView          = 'taskorg2';  // Summary ページの表示ビュー（'taskorg2' | 'info'）
 
 // ===== 新方式（親ID）タブ用の状態 =====
 // ステータス／プロジェクト（最上位の親ID）は複数選択、その他フィルタ（プロジェクト行・繰返し親タスク・繰返し子タスクの表示）は表示ON/OFFの単純なチェックボックス。
@@ -283,34 +282,20 @@ function mountSection(elId, anchorId) {
 
 // --- ページレンダラー ---
 
-const SUMMARY_VIEWS = ['taskorg2', 'info'];
-
-/** Summary ページ（タスク管理／Infoの表示切り替え。クイック登録（旧INBOX）はタスク管理タブ最上部、メインデータ・マスタデータ一覧はInfoタブのExpanderに常駐。PW・Load〜Import・カテゴリは常時表示バーで共通）を描画する */
+/** Summary ページ（タスク管理の1画面。クイック登録（旧INBOX）は最上部、アプリ概要・メインデータ・マスタデータ一覧はタスク一覧の下のExpander（旧Infoタブ。2026-12-14、#-497でタブをなくした）。PW・Load〜Import・カテゴリは常時表示バーで共通）を描画する */
 function renderSummary() {
-    // 選択中のビューに応じて、セクション本体をこのページへ移動する
-    if (summaryView === 'taskorg2')  mountSection('taskorg2-details',  'taskorg2-anchor-summary');
+    mountSection('taskorg2-details', 'taskorg2-anchor-summary');
 
     renderCategoryFilter(); // 常時表示バーのカテゴリ選択を最新化
     renderWarnings(computeMasterWarnings());
     renderInboxBadge();
-    if (summaryView === 'taskorg2')  renderCalendar2();
-    if (summaryView === 'info')      renderInfoDataTables();
+    renderCalendar2();
+    // 下の3つのExpander（README・メインデータ・マスタデータ）は開いているものだけ描画する（閉じている間は読み込まない）
+    renderInfoDataTables();
     // 「プロジェクト管理」表は、パフォーマンスのためExpanderが開いている時のみ再描画する
     // （閉じている間の操作では再描画しない。開いた瞬間はtoggleイベント側で描画）
-    if (summaryView === 'taskorg2') {
-        if (document.getElementById('taskorg2-project-admin-table-toggle')?.open) renderProject2AdminTable();
-    }
-
-    SUMMARY_VIEWS.forEach(view => {
-        document.getElementById(`summary-tab-${view}`)?.classList.toggle('taskorg-view-btn--active', summaryView === view);
-        const panel = document.getElementById(`summary-view-${view}`);
-        if (panel) panel.style.display = summaryView === view ? '' : 'none';
-    });
+    if (document.getElementById('taskorg2-project-admin-table-toggle')?.open) renderProject2AdminTable();
 }
-
-SUMMARY_VIEWS.forEach(view => {
-    document.getElementById(`summary-tab-${view}`)?.addEventListener('click', () => { summaryView = view; renderSummary(); });
-});
 
 /** クイック登録欄のカテゴリバッジを更新する */
 function renderInboxBadge() {
