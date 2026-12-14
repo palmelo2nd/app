@@ -1,7 +1,7 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // (1) インポート（純粋なパース・計算のみ。DOM操作はapp.js側で行う）
 // キャッシュバスティング用の「?v=N」はjs/app.js冒頭のコメント参照。値を変更する際はそちらと揃えること。
-import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=103';
+import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.js?v=104';
 
 // 報告データは通常のmainData行を流用し、システム列 { 種別: '報告', 報告区分: … } で行の種類を区別する
 // (1日タスクが { 種別: '1日タスク' } で特殊行を表すのと同じ考え方。2026-10-28まではデータ区分='報告'・PARA区分で区別していた)。
@@ -10,7 +10,7 @@ import { getSystemInfo, setSystemField, KIND_REPORT, nextMainId } from './task.j
 //   構造行   : 報告先（会議・月報など）の一覧。内容欄にDSL `[sN] ラベル`。通常1件のみ。
 //   テーマ行 : 画面では「案件」。成果をまとめる単位（DSSなど）。タイトル=案件名、システム列の親案件ID=親の案件（任意）。
 //   エントリ行: 成果1件。内容=本文、システム列のテーマID=案件行のID、終了予定=報告日（2026-12-14まで「完了にする日」）、完了日=実際に終わった日（任意）。開始予定（開始日）は2026-12-14に廃止。
-//   タイミング行: 報告日。システム列の報告先=報告先ID、開始予定=日付（内容の報告用下書きは2026-12-14に画面から廃止。古い行の内容は残している）。
+//   タイミング行: 開催日（2026-12-14まで「報告日」）。システム列の報告先=報告先ID、開始予定=日付（内容の報告用下書きは2026-12-14に画面から廃止。古い行の内容は残している）。
 // （2026-10-28まで、報告先・テーマIDはInput列、報告状態はOutput列に入っていた）
 export const REPORT_PARA_STRUCTURE = '構造';
 export const REPORT_PARA_THEME     = 'テーマ';
@@ -260,20 +260,20 @@ export function filterReportEntries(mainData, themeFilterIds) {
         .filter(r => !themeFilterIds || themeFilterIds.has(getReportEntryThemeId(r)));
 }
 
-/** 指定報告先の報告日（タイミング行）を、開始予定（日付）の新しい順で返す。 */
+/** 指定報告先の開催日（タイミング行）を、開始予定（日付）の新しい順で返す。 */
 export function getReportOccasionsForVenue(mainData, venueId) {
     return mainData
         .filter(r => isReportOccasionRow(r) && getReportField(r, REPORT_KEY_VENUES) === venueId)
         .sort((a, b) => (b['開始予定'] || '').localeCompare(a['開始予定'] || ''));
 }
 
-/** すべての報告日（タイミング行）を日付の古い順で返す。 */
+/** すべての開催日（タイミング行）を日付の古い順で返す。 */
 export function getAllReportOccasions(mainData) {
     return mainData.filter(isReportOccasionRow)
         .sort((a, b) => (a['開始予定'] || '').localeCompare(b['開始予定'] || ''));
 }
 
-/** 今日（yyyy/mm/dd）以降で最も近い報告日（報告先を問わない）を返す（無ければnull）。 */
+/** 今日（yyyy/mm/dd）以降で最も近い開催日（報告先を問わない）を返す（無ければnull）。 */
 export function getNextReportOccasionAny(mainData, todayJP) {
     return getAllReportOccasions(mainData).find(r => (r['開始予定'] || '') >= todayJP) || null;
 }

@@ -5,9 +5,9 @@
 // 外部ライブラリ marked.js は index.html でCDNロードし、window.marked 経由で使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from '../modules/dataModel.js?v=103';
-import { nextMainId } from '../modules/task.js?v=103';
-import { createEmptyMasterRow } from '../modules/master.js?v=103';
+import { MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from '../modules/dataModel.js?v=104';
+import { nextMainId } from '../modules/task.js?v=104';
+import { createEmptyMasterRow } from '../modules/master.js?v=104';
 
 /**
  * (2) インプット: ctx = {

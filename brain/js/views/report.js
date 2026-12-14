@@ -1,16 +1,16 @@
 // [BR-REPORT] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // 報告ビュー（完了日カレンダー。2026-12-13に作り替え、計画書：app_data/docs/brain/261213_報告の完了日カレンダー.md）
-// brainの実際の完了日とは別に「報告日」（2026-12-14まで「完了にする日」）を成果ごとに持ち、報告日（会議・月報など）の間に置いて報告のタイミングを調整する。
-// 案件＝テーマ行（親案件IDで親子）、成果＝エントリ行（終了予定＝報告日、完了日＝実際に終わった日（任意）。2026-12-14に開始日をやめた）、報告日＝タイミング行、報告先＝構造行（1件）。
+// brainの実際の完了日とは別に「報告日」（2026-12-14まで「完了にする日」）を成果ごとに持ち、報告先の開催日（会議・月報など）の間に置いて報告のタイミングを調整する。
+// 案件＝テーマ行（親案件IDで親子）、成果＝エントリ行（終了予定＝報告日、完了日＝実際に終わった日（任意）。2026-12-14に開始日をやめた）、開催日＝タイミング行（2026-12-14まで「報告日」と呼んでいた）、報告先＝構造行（1件）。
 // データ構造の詳細は js/modules/report.js 冒頭を参照。2026-12-13まであった「テーマ × 報告先のマトリクス」は外した。
 //
 // js/views/ は画面（DOM）を扱うファイルの置き場（js/modules/ は計算だけでDOMを触らない）。
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=103';
-import { formatJpDatetime } from '../modules/task.js?v=103';
-import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=103';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=104';
+import { formatJpDatetime } from '../modules/task.js?v=104';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=104';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
@@ -42,7 +42,7 @@ import {
     getAllReportOccasions,
     getNextReportOccasionAny,
     countReportThemeDoneBy,
-} from '../modules/report.js?v=103';
+} from '../modules/report.js?v=104';
 
 /**
  * (2) インプット: ctx = {
@@ -65,7 +65,7 @@ export function createReportView(ctx) {
     let viewMode = loadLocal(MODE_KEY) === 'gantt' ? 'gantt' : 'calendar'; // 'calendar' | 'gantt'
     let filterThemeId = loadLocal(FILTER_KEY);   // ''＝すべての案件
     let editingEntryId = null;                    // 編集欄に出している成果のID
-    let selectedOccasionId = null;                // 「報告日」で選んでいる報告日のID（削除のため）
+    let selectedOccasionId = null;                // 「開催日」で選んでいる開催日のID（削除のため）
     const now = new Date();
     let viewYear = now.getFullYear();
     let viewMonth = now.getMonth();               // 0始まり
@@ -336,7 +336,7 @@ export function createReportView(ctx) {
                 const venueId = getReportField(o, REPORT_KEY_VENUES);
                 const badge = el('div', 'report-cal-occasion', venueLabel(venueId));
                 badge.style.background = venueColor(venueId);
-                badge.title = `報告日：${venueLabel(venueId)} ${o['開始予定']}`;
+                badge.title = `開催日：${venueLabel(venueId)} ${o['開始予定']}`;
                 cell.appendChild(badge);
             });
             (byDate.get(d) || []).forEach(r => {
@@ -364,7 +364,7 @@ export function createReportView(ctx) {
         const occasions = getAllReportOccasions(getMainData());
         const next = getNextReportOccasionAny(getMainData(), today);
         const countDate = next ? jpDateOnly(next['開始予定']) : today;
-        const countLabel = next ? `次の報告日 ${shortDate(countDate)} までに` : `今日までに`;
+        const countLabel = next ? `次の開催日 ${shortDate(countDate)} までに` : `今日までに`;
 
         const thead = el('thead');
         const hRow = el('tr');
@@ -377,7 +377,7 @@ export function createReportView(ctx) {
                 const venueId = getReportField(o, REPORT_KEY_VENUES);
                 const mark = el('div', 'report-gantt-occasion', venueLabel(venueId).slice(0, 2));
                 mark.style.background = venueColor(venueId);
-                mark.title = `報告日：${venueLabel(venueId)} ${o['開始予定']}`;
+                mark.title = `開催日：${venueLabel(venueId)} ${o['開始予定']}`;
                 th.appendChild(mark);
                 th.classList.add('report-gantt-occasion-col');
             });
@@ -531,7 +531,7 @@ export function createReportView(ctx) {
         });
     }
 
-    // ----- 報告日（下書きは2026-12-14に廃止） -----
+    // ----- 開催日（報告先ごとの会議などの日。2026-12-14に「報告日」から改名、下書きは廃止） -----
 
     function getSelectedOccasion() {
         return selectedOccasionId ? getMainData().find(r => isReportOccasionRow(r) && String(r['ID']) === selectedOccasionId) : null;
@@ -558,7 +558,7 @@ export function createReportView(ctx) {
         const today = todayJP();
         const occasions = getAllReportOccasions(getMainData()).slice().reverse();
         if (getVenues().length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '先に一番上の「案件・報告先の設定」で報告先を登録してください'));
-        else if (occasions.length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '報告日がまだありません'));
+        else if (occasions.length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '開催日がまだありません'));
         occasions.forEach(o => {
             const venueId = getReportField(o, REPORT_KEY_VENUES);
             const chip = el('button', 'report-occasion-chip', `${venueLabel(venueId)} ${o['開始予定'] || ''}`);
@@ -595,7 +595,7 @@ export function createReportView(ctx) {
     document.getElementById('report-occasion-delete-btn')?.addEventListener('click', () => {
         const occ = getSelectedOccasion();
         if (!occ) return;
-        if (!confirm(`報告日「${venueLabel(getReportField(occ, REPORT_KEY_VENUES))} ${occ['開始予定'] || ''}」を削除します。よろしいですか？`)) return;
+        if (!confirm(`開催日「${venueLabel(getReportField(occ, REPORT_KEY_VENUES))} ${occ['開始予定'] || ''}」を削除します。よろしいですか？`)) return;
         setMainData(getMainData().filter(r => r !== occ));
         selectedOccasionId = null;
         persistLocalCache();
@@ -685,7 +685,7 @@ export function createReportView(ctx) {
         if (removed.length > 0) {
             const removedIds = new Set(removed.map(v => v.id));
             const occCount = getMainData().filter(r => isReportOccasionRow(r) && removedIds.has(getReportField(r, REPORT_KEY_VENUES))).length;
-            if (!confirm(`報告先「${removed.map(v => v.label).join('、')}」を削除します。その報告日 ${occCount} 件も削除します。よろしいですか？`)) return;
+            if (!confirm(`報告先「${removed.map(v => v.label).join('、')}」を削除します。その開催日 ${occCount} 件も削除します。よろしいですか？`)) return;
             setMainData(getMainData().filter(r => !(isReportOccasionRow(r) && removedIds.has(getReportField(r, REPORT_KEY_VENUES)))));
         }
         const row = getOrCreateStructureRow();
