@@ -1072,6 +1072,14 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
 .menu-card-desc { font-size: 0.9rem; color: #4b5563; line-height: 1.5; }
 
 /* [RD-REPORT] 報告書の確認の状態（logの「報告書」だけ。2026-12-12、brain #-466）。スマホで押しやすい大きさ */
+.report-moved-note {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 13px;
+}
 .report-status-bar {
   margin: 8px 0 12px;
   padding: 10px 12px;

@@ -2,16 +2,16 @@
 // readingの「dream」「rules」「log」が共通で使う、棚（一覧）→目次付きページの読み取り専用ビューア。
 // 旧dreamアプリ（v2）を2026-11-17に移し、データの置き場所を引数で受け取るようにした（brain #1695）。
 // JS/CSSを変更した際は、index.html・js/app.js・各modeの?v=Nを同じ値に揃えること。
-import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=19';
-import { fetchFile } from '../modules/github.js?v=19';
-import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=19';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=19';
-import * as offline from '../modules/offline.js?v=19';
-import * as report from '../modules/reportStatus.js?v=19';
+import { loadToken, saveToken, loadCache, saveCache } from '../modules/shelfStorage.js?v=20';
+import { fetchFile } from '../modules/github.js?v=20';
+import { parseFrontMatter, getSortedChapters, getSortedPages } from '../modules/dataModel.js?v=20';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=20';
+import * as offline from '../modules/offline.js?v=20';
+import * as report from '../modules/reportStatus.js?v=20';
 import {
     getShelfEntry, getSavedText, saveShelf, refreshShelf, removeShelf, estimateShelfSize,
     shelfEntrySize, shelfFileCount, loadMermaid
-} from '../modules/shelfOffline.js?v=19';
+} from '../modules/shelfOffline.js?v=20';
 
 const OWNER = 'palmelo2nd';
 const REPO  = 'app_data';
@@ -438,9 +438,11 @@ function withReportPending(dreamId, detail) {
 
 function reportStatusBar(page) {
     if (!report.pageSourcePath(page)) return '';
+    if (reportMovedNote && reportMovedNote.pageId !== page['ID']) reportMovedNote = null;
+    const moved = reportMovedNote ? `<p class="report-moved-note">${escapeHtml(reportMovedNote.text)}</p>` : '';
     const current = report.pageStatus(page);
     const unsent = report.loadPending()[report.pageSourcePath(page)];
-    return `
+    return `${moved}
         <div class="report-status-bar">
             <div class="report-status-label">確認：<strong>${escapeHtml(current)}</strong><span class="report-status-note" id="report-status-note">${unsent ? '（未送信）' : ''}</span></div>
             <div class="report-status-btns">
@@ -455,15 +457,25 @@ function bindReportStatusBar(page) {
     });
 }
 
+// 押したあとも見ていた章（未確認など）にとどまり、同じ章の次の報告書を開く（2026-12-14、brain #-498）。
+// 次が無ければ同じ章の前の報告書、章が空になったら押した報告書（移った先の章）を開く
 function changeReportStatus(page, status) {
     const path = report.pageSourcePath(page);
-    if (!path || status === report.pageStatus(page)) return;
+    const before = report.pageStatus(page);
+    if (!path || status === before) return;
+    const sameChapter = selectedPages.filter(p => report.pageStatus(p) === before);
+    const pos = sameChapter.findIndex(p => p['ID'] === page['ID']);
+    const stay = sameChapter[pos + 1] || sameChapter[pos - 1] || page;
     report.setPending(path, status);
-    applyReportDetail(report.regroup(dreamDetailCache[selectedDream['ID']]), page['ID']);
+    reportMovedNote = stay === page ? null : { pageId: stay['ID'], text: `「${(page['表示ページ'] || '').replace(/^【[^】]*】/, '')}」を${status}にしました。続けて${before}の報告書です` };
+    applyReportDetail(report.regroup(dreamDetailCache[selectedDream['ID']]), stay['ID']);
+    content.scrollTo(0, 0);
     sendReportPending(getTokenValue());
 }
+// 押したあとに開いた報告書の上に出す一言。ページを送ったら消す
+let reportMovedNote = null;
 
-// 章分けを作り直した写しを表示に反映する。開いていたページは、移った先で開き直す
+// 章分けを作り直した写しを表示に反映する。開いていたページ（keepPageId）を、移った先で開き直す
 function applyReportDetail(detail, keepPageId) {
     const id = selectedDream?.['ID'];
     dreamDetailCache['l05_報告書'] = detail;
