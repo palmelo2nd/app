@@ -1851,6 +1851,13 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
     text-overflow: ellipsis;
 }
 
+/* スマホ幅の週ビュー（2026-12-14）：7日を並べ、選んだ日だけ広く4列、ほかの日は列1〜3を細い帯にまとめて列4中心で出す */
+.week-head--narrow, .week-body--narrow { gap: 0 2px; }
+.week-day-head--compact { white-space: pre-line; padding: 2px 0; font-size: 11px; line-height: 1.2; text-align: center; }
+.week-lanes--compact { cursor: pointer; }
+.week-lanes--compact .calendar-time-block { padding: 1px 2px; font-size: 9px; cursor: pointer; }
+.week-lanes .calendar-time-block--strip { padding: 0; opacity: 0.55; border-radius: 2px; }
+
 /* スマホ幅では表示切り替えのボタンを折り返す（7つ並ぶと1つずつが縦長に潰れ、右端がはみ出していたため。2026-11-09） */
 @media (max-width: 640px) {
     .taskorg-view-toggle { flex-wrap: wrap; gap: 6px; }

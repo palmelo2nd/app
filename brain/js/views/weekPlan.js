@@ -1,12 +1,12 @@
 // [BR-DAYPLAN] 機能の記号（資料はbrain/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
-// 週ビュー。1日タスクのタイムラインを数日分（PC 7日・スマホ2日）横に並べ、その期間のタスクのチップを下にまとめて出す。2026-11-09新設
+// 週ビュー。1日タスクのタイムラインを7日分横に並べ（スマホは選んだ日だけ広く、2026-12-14）、その期間のタスクのチップを下にまとめて出す。2026-11-09新設
 //
 // js/views/ は画面（DOM）を扱うファイルの置き場（js/modules/ は計算だけでDOMを触らない）。
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 // 1日分のブロックの描画・ドラッグは dayPlan.js の renderDayLanes を使い回す（書き換えるのは1日タスク行だけ。brain/CLAUDE.md 2章）。
 
 // (1) インポート
-import { getDayPlanTask, parseDayPlanContent } from '../modules/calendar.js?v=97';
+import { getDayPlanTask, parseDayPlanContent } from '../modules/calendar.js?v=98';
 
 /**
  * (2) インプット: ctx = {
@@ -29,10 +29,18 @@ export function createWeekPlanView(ctx) {
     let startDate = null;             // 表示の始まりの日。選んだ日が表示の外に出たら、選んだ日に合わせる
     let lastStartDate = null;         // 始まりの日を変えたときだけ8:00へスクロールするため
 
-    /** 並べる日数（スマホの幅では2日。3日でもブロックが約25pxで題名が読めなかったため）。 */
-    function getDayCount() {
-        return window.matchMedia('(max-width: 640px)').matches ? 2 : 7;
+    /** スマホの幅か。 */
+    function isNarrow() {
+        return window.matchMedia('(max-width: 640px)').matches;
     }
+
+    /** 並べる日数。PCもスマホも7日（2026-12-14。それまでスマホは2日で、1週間の計画が組めなかった）。
+     * スマホは選んだ日だけ広く4列で出し、ほかの日は列4（計画）中心の狭い表示にする（renderDayLanesのcompact）。 */
+    function getDayCount() {
+        return 7;
+    }
+
+    const SELECTED_DAY_WEIGHT = 3; // スマホで選んだ日の幅（ほかの日の何倍か）
 
     /** YYYY/MM/DD に n 日足した日。 */
     function addDays(dateJP, n) {
@@ -75,7 +83,12 @@ export function createWeekPlanView(ctx) {
         const dates    = getDates();
         const selected = getSelectedDate();
         const todayJP  = getTodayJP();
-        const cols     = `40px repeat(${dates.length}, minmax(0, 1fr))`;
+        const narrow   = isNarrow();
+        const cols     = narrow
+            ? `30px ${dates.map(d => `minmax(0, ${d === selected ? SELECTED_DAY_WEIGHT : 1}fr)`).join(' ')}`
+            : `40px repeat(${dates.length}, minmax(0, 1fr))`;
+        headEl.classList.toggle('week-head--narrow', narrow);
+        bodyEl.classList.toggle('week-body--narrow', narrow);
 
         const label = document.getElementById('week2-range-label');
         if (label) label.textContent = `${formatDay(dates[0])} 〜 ${formatDay(dates[dates.length - 1])}`;
@@ -93,7 +106,13 @@ export function createWeekPlanView(ctx) {
             if (dateJP === todayJP)  cell.classList.add('week-day-head--today');
             if (dateJP === selected) cell.classList.add('week-day-head--selected');
             const hasPlan = !!getDayPlanTask(getMainData(), dateJP);
-            cell.textContent = formatDay(dateJP);
+            if (narrow && dateJP !== selected) {
+                // 狭い日は「14」と「月」の2行にする（「12/14(月)」では入らないため）
+                const [y, m, d] = dateJP.split('/').map(Number);
+                cell.textContent = `${d}
+${WEEKDAYS[new Date(y, m - 1, d).getDay()]}`;
+                cell.classList.add('week-day-head--compact');
+            } else cell.textContent = formatDay(dateJP);
             cell.title = hasPlan ? `${dateJP}（1日タスクあり）` : `${dateJP}（1日タスクなし）`;
             if (!hasPlan) cell.classList.add('week-day-head--noplan');
             cell.addEventListener('click', () => selectDate(dateJP));
@@ -120,7 +139,13 @@ export function createWeekPlanView(ctx) {
             lanesEl.dataset.date = dateJP;
             lanesEl.style.setProperty('--week-hour', `${WEEK_HOUR_HEIGHT}px`);
             bodyEl.appendChild(lanesEl);
-            renderDayLanes(lanesEl, dateJP, { hourHeight: WEEK_HOUR_HEIGHT, gridBackground: true });
+            const compact = narrow && dateJP !== selected;
+            renderDayLanes(lanesEl, dateJP, { hourHeight: WEEK_HOUR_HEIGHT, gridBackground: true, compact });
+            if (compact) {
+                // 狭い日はドラッグさせず、押すとその日を選んで広げる
+                lanesEl.classList.add('week-lanes--compact');
+                lanesEl.addEventListener('click', () => selectDate(dateJP));
+            }
         });
         if (startDate !== lastStartDate) scrollEl.scrollTop = 8 * WEEK_HOUR_HEIGHT;
         lastStartDate = startDate;

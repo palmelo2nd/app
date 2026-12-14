@@ -5,9 +5,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=97';
-import { formatJpDatetime, nextMainId } from '../modules/task.js?v=97';
-import { KIND_DAYPLAN, isDayPlanRow, getTasksForDate as getTasksForDateM, getDayPlanTask as getDayPlanTaskM, parseDayPlanContent, extractTimeOnDate, assignCalendarColumns, DAYPLAN_COLUMN_COUNT, getCalendarStatusClass, computeDayPlanTimeSlot, getTaskScheduledTimeOnDate, sortDayPlanBlocks, stringifyDayPlanBlocks, placeDayPlanBlock } from '../modules/calendar.js?v=97';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=98';
+import { formatJpDatetime, nextMainId } from '../modules/task.js?v=98';
+import { KIND_DAYPLAN, isDayPlanRow, getTasksForDate as getTasksForDateM, getDayPlanTask as getDayPlanTaskM, parseDayPlanContent, extractTimeOnDate, assignCalendarColumns, DAYPLAN_COLUMN_COUNT, getCalendarStatusClass, computeDayPlanTimeSlot, getTaskScheduledTimeOnDate, sortDayPlanBlocks, stringifyDayPlanBlocks, placeDayPlanBlock } from '../modules/calendar.js?v=98';
 
 /**
  * (2) インプット: ctx = {
@@ -128,11 +128,15 @@ export function createDayPlanView(ctx) {
         afterTimelineRender?.(); // 週ビューが表示中なら描き直す（1日タスクを変える操作は、すべてここを通る）
     }
 
+    const COMPACT_STRIP_PX = 6;           // compact（スマホの週ビューの選んでいない日）で列1〜3をまとめる帯の幅
+
     /**
      * dateJP の1日分のブロック（目盛り・列の区切り・ブロックとドラッグ）を lanesEl に描く。日別タイムラインと週ビューで共有する。
      * hourHeight：1時間の高さ(px)。gridBackground：目盛りをdivではなくCSSの背景で描く（週ビュー用）。
+     * compact：スマホの週ビューで選んでいない日（2026-12-14）。列1〜3は左端の細い帯にまとめて埋まり具合だけを見せ、
+     * 残りの幅を列4（計画）に使う。狭いのでドラッグはさせない（押すと週ビュー側でその日を選ぶ）。
      */
-    function renderDayLanes(lanesEl, dateJP, { hourHeight = CALENDAR_HOUR_HEIGHT, gridBackground = false } = {}) {
+    function renderDayLanes(lanesEl, dateJP, { hourHeight = CALENDAR_HOUR_HEIGHT, gridBackground = false, compact = false } = {}) {
         lanesEl.innerHTML = '';
         lanesEl.style.height = `${hourHeight * 24}px`;
         const { timed } = getTaskorg2SegmentsForDate(dateJP);
@@ -151,8 +155,14 @@ export function createDayPlanView(ctx) {
             lanesEl.appendChild(line);
         }
 
-        // 固定4列（列1=決まっている予定／列2〜4=空き時間消化）の区切りを縦の点線で明示する
-        for (let i = 1; i < DAYPLAN_COLUMN_COUNT; i++) {
+        // 固定4列（列1=決まっている予定／列2〜4=空き時間消化）の区切りを縦の点線で明示する（compactは帯と列4の境だけ）
+        if (compact) {
+            const divider = document.createElement('div');
+            divider.className = 'calendar-timeline-column-divider';
+            divider.style.left = `${COMPACT_STRIP_PX + 1}px`;
+            lanesEl.appendChild(divider);
+        }
+        else for (let i = 1; i < DAYPLAN_COLUMN_COUNT; i++) {
             const divider = document.createElement('div');
             divider.className = 'calendar-timeline-column-divider';
             divider.style.left = `${(100 / DAYPLAN_COLUMN_COUNT) * i}%`;
@@ -170,11 +180,29 @@ export function createDayPlanView(ctx) {
             block.style.height = `${(seg.endMin - seg.startMin) * pxPerMin}px`;
             block.style.left   = `${seg.lane * laneWidthPct}%`;
             block.style.width  = `calc(${laneWidthPct}% - 4px)`;
+            if (compact) {
+                const stripLanes = DAYPLAN_COLUMN_COUNT - 1; // 列1〜3
+                if (seg.lane < stripLanes) {
+                    // 列1〜3は細い帯に重ねて描き、埋まっている時間だけを見せる（題名は出さない）
+                    block.classList.add('calendar-time-block--strip');
+                    block.style.left  = '0px';
+                    block.style.width = `${COMPACT_STRIP_PX}px`;
+                    block.title = seg.row['タイトル'] || '（無題）';
+                    lanesEl.appendChild(block);
+                    return;
+                }
+                const mainLanes = seg.laneCount - stripLanes; // 列4（あふれた列があればそれも）で残りの幅を分ける
+                const offset = COMPACT_STRIP_PX + 3;
+                block.style.left  = `calc(${offset}px + (100% - ${offset}px) * ${(seg.lane - stripLanes) / mainLanes})`;
+                block.style.width = `calc((100% - ${offset}px) / ${mainLanes} - 1px)`;
+            }
 
             const labelSpan = document.createElement('span');
             labelSpan.textContent = seg.row['タイトル'] || '（無題）';
             block.appendChild(labelSpan);
             if (gridBackground) block.title = labelSpan.textContent; // 週ビューは列が狭く題名が切れるため
+
+            if (compact) { lanesEl.appendChild(block); return; } // ドラッグさせない（押すと週ビュー側でその日を選ぶ）
 
             const handle = document.createElement('div');
             handle.className = 'calendar-time-block-resize-handle';
