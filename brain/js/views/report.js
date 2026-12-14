@@ -8,9 +8,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=100';
-import { formatJpDatetime } from '../modules/task.js?v=100';
-import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=100';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=101';
+import { formatJpDatetime } from '../modules/task.js?v=101';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=101';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
@@ -43,7 +43,7 @@ import {
     getNextReportOccasionAny,
     countReportThemeDoneBy,
     buildReportDraftForRange,
-} from '../modules/report.js?v=100';
+} from '../modules/report.js?v=101';
 
 /**
  * (2) インプット: ctx = {
@@ -558,7 +558,7 @@ export function createReportView(ctx) {
         listEl.innerHTML = '';
         const today = todayJP();
         const occasions = getAllReportOccasions(getMainData()).slice().reverse();
-        if (getVenues().length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '先に「報告先・案件の設定」で報告先を登録してください'));
+        if (getVenues().length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '先に一番上の「案件・報告先の設定」で報告先を登録してください'));
         else if (occasions.length === 0) listEl.appendChild(el('p', 'calendar-empty-text', '報告日がまだありません'));
         occasions.forEach(o => {
             const venueId = getReportField(o, REPORT_KEY_VENUES);
@@ -631,7 +631,7 @@ export function createReportView(ctx) {
         renderOccasions();
     });
 
-    // ----- 報告先・案件の設定 -----
+    // ----- 案件・報告先の設定（画面の一番上。2026-12-14） -----
 
     function renderSettings() {
         const editor = document.getElementById('report-venue-editor-text');
