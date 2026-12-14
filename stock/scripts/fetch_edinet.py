@@ -155,14 +155,16 @@ def add_hits(results: list[dict], codes: set[str], docs: dict, now: str) -> int:
         code = (r.get("secCode") or "")[:4]
         if code not in codes or r.get("docTypeCode") not in ("120", "130"):
             continue
-        if r.get("withdrawalStatus") not in (None, "0") or r.get("csvFlag") != "1":
+        if r.get("withdrawalStatus") not in (None, "0"):
             continue
         doc_id = r["docID"]
         if doc_id in docs:
             continue
+        no_csv = r.get("csvFlag") != "1"  # CSVの無い書類は取らず、知らせに出す
         docs[doc_id] = {"doc_id": doc_id, "code": code, "doc_type": r["docTypeCode"], "parent_doc_id": r.get("parentDocID") or "",
                         "period_end": r.get("periodEnd") or "", "submitted": (r.get("submitDateTime") or "")[:16],
-                        "status": "queued", "message": "", "updated_at": now}
+                        "status": "error" if no_csv else "queued", "message": "CSVが無い書類（一覧のcsvFlag）" if no_csv else "",
+                        "updated_at": now}
         n += 1
     return n
 
