@@ -8,9 +8,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=105';
-import { formatJpDatetime } from '../modules/task.js?v=105';
-import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=105';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=106';
+import { formatJpDatetime } from '../modules/task.js?v=106';
+import { getGanttWeekColumns, getGanttWeekMarker } from '../modules/gantt.js?v=106';
 import {
     REPORT_PARA_STRUCTURE,
     REPORT_PARA_THEME,
@@ -44,7 +44,7 @@ import {
     getAllReportOccasions,
     getNextReportOccasionAny,
     countReportThemeDoneBy,
-} from '../modules/report.js?v=105';
+} from '../modules/report.js?v=106';
 
 /**
  * (2) インプット: ctx = {
@@ -184,7 +184,7 @@ export function createReportView(ctx) {
 
     // ----- 成果を書く -----
 
-    let completedDefaultSet = false; // 完了日の欄に今日を入れるのは最初の1回と追記のあとだけ（消した欄を描き直しで戻さないため）
+    let completedDefaultSet = false; // 完了日の欄に今日を入れるのは画面を開いた最初の1回だけ（追記のあと・描き直しでは戻さない）
     function renderQuickCapture() {
         const completedEl = document.getElementById('report-quick-capture-completed');
         if (completedEl && !completedDefaultSet) { completedEl.value = toIso(todayJP()); completedDefaultSet = true; }
@@ -231,7 +231,7 @@ export function createReportView(ctx) {
         persistLocalCache();
 
         textEl.value = '';
-        if (completedEl) completedEl.value = toIso(todayJP()); // 完了日は登録した日を初めに入れておく（2026-12-14）
+        // 完了日の欄は追記のあとも触らない（今日を入れるのは画面を開いた最初の1回だけ。2026-12-14、ご本人）
         if (tentativeEl) tentativeEl.checked = false;
         if (doneEl)  doneEl.value  = ''; // 残すと次の成果に同じ日が入ってしまうため空ける
         if (done) { const [y, m] = done.split('/').map(Number); viewYear = y; viewMonth = m - 1; }

@@ -7,13 +7,13 @@
 // recurring.js（dataModel.js・task.js）が内部importする分の「?v=N」は、値を変数化できず文字列として
 // 個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に一括で書き換える
 // こと（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
-import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=105';
-import { fetchFile, saveFile } from './modules/github.js?v=105';
-import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=105';
-import { mergeMainData, rowsEqual } from './modules/merge.js?v=105';
-import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=105';
-import { resolveMergeConflicts } from './views/conflictModal.js?v=105';
-import { exportToExcel, importFromExcel } from './modules/excel.js?v=105';
+import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=106';
+import { fetchFile, saveFile } from './modules/github.js?v=106';
+import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=106';
+import { mergeMainData, rowsEqual } from './modules/merge.js?v=106';
+import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=106';
+import { resolveMergeConflicts } from './views/conflictModal.js?v=106';
+import { exportToExcel, importFromExcel } from './modules/excel.js?v=106';
 import {
     RECURRING_FREQ_KEY,
     RECURRING_FREQ_OPTIONS,
@@ -24,8 +24,8 @@ import {
     stringifyChildTemplates,
     getRecurringTemplatesValue,
     RECURRING_TEMPLATE_KEY
-} from './modules/recurring.js?v=105';
-import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=105';
+} from './modules/recurring.js?v=106';
+import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=106';
 import {
     parseJpDatetime,
     formatJpDatetime,
@@ -52,7 +52,7 @@ import {
     getRowKind,
     setSystemField,
     getSystemInfo
-} from './modules/task.js?v=105';
+} from './modules/task.js?v=106';
 import {
     isDayPlanRow,
     isTaskDoneForCalendar,
@@ -67,24 +67,24 @@ import {
     getPriorityDotClass,
     taskOrganizeStatusRank,
     detachDayPlanRefs
-} from './modules/calendar.js?v=105';
+} from './modules/calendar.js?v=106';
 import {
     computeMasterWarnings as computeMasterWarningsM
-} from './modules/master.js?v=105';
-import { createProjectTreeView } from './views/projectTree.js?v=105';
-import { createMindMapView } from './views/mindMap.js?v=105';
-import { createGanttView } from './views/gantt.js?v=105';
-import { createWorkCalendarView } from './views/workCalendar.js?v=105';
-import { createInfoView } from './views/info.js?v=105';
-import { createReportView } from './views/report.js?v=105';
-import { createDayPlanView } from './views/dayPlan.js?v=105';
-import { createWeekPlanView } from './views/weekPlan.js?v=105';
-import { createTaskListsView } from './views/taskLists.js?v=105';
-import { createProjectAdminView } from './views/projectAdmin.js?v=105';
-import { createRecurringListView } from './views/recurringList.js?v=105';
-import { createFiltersView } from './views/filters.js?v=105';
-import { createTaskTableView } from './views/taskTable.js?v=105';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=105';
+} from './modules/master.js?v=106';
+import { createProjectTreeView } from './views/projectTree.js?v=106';
+import { createMindMapView } from './views/mindMap.js?v=106';
+import { createGanttView } from './views/gantt.js?v=106';
+import { createWorkCalendarView } from './views/workCalendar.js?v=106';
+import { createInfoView } from './views/info.js?v=106';
+import { createReportView } from './views/report.js?v=106';
+import { createDayPlanView } from './views/dayPlan.js?v=106';
+import { createWeekPlanView } from './views/weekPlan.js?v=106';
+import { createTaskListsView } from './views/taskLists.js?v=106';
+import { createProjectAdminView } from './views/projectAdmin.js?v=106';
+import { createRecurringListView } from './views/recurringList.js?v=106';
+import { createFiltersView } from './views/filters.js?v=106';
+import { createTaskTableView } from './views/taskTable.js?v=106';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=106';
 
 // 画面右上の「vバッジ」表示（top-barの「キャッシュ更新」ボタン右）。import.meta.urlはこのモジュール
 // 自身の完全URL（?v=N込み）を返すため、キャッシュバスティングの値を別途手入力・同期する必要がない
