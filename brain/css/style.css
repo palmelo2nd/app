@@ -498,7 +498,12 @@ details[open] > .expander-title::after { transform: rotate(90deg); }
 .gantt-day-col { min-width: 22px; color: #8b949e; }
 .gantt-week-col { min-width: 34px; }
 .gantt-task-row { cursor: pointer; }
-.gantt-task-row:hover td { background: #eef5ff; }
+.gantt-task-row:hover td:not(.gantt-marker) { background: #eef5ff; }
+/* 印のマス（白文字＋ステータス色の背景）は、行のホバー・選択の水色で上書きしない（2026-12-14、白文字が見えなくなっていた） */
+.gantt-table .selected-row td.gantt-marker.calendar-time-block--todo    { background: #8b949e !important; }
+.gantt-table .selected-row td.gantt-marker.calendar-time-block--doing   { background: #0d6efd !important; }
+.gantt-table .selected-row td.gantt-marker.calendar-time-block--waiting { background: #6f42c1 !important; }
+.gantt-table .selected-row td.gantt-marker.calendar-time-block--done    { background: #28a745 !important; }
 .gantt-table th.gantt-day-col { cursor: pointer; }
 .gantt-table th.gantt-day-col:hover { background: #e2e6ea; }
 .gantt-day-col--selected { background: #cfe2ff !important; }
