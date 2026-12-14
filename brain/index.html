@@ -8,7 +8,7 @@
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.js/XLSX/Chart.jsはCDNのURLで版を固定しているため対象外（版を上げるときはURLの@の後ろを書き換える）。
          （それまでcss=8・app.js=20と別々にインクリメントされていたが、この変更で1本の値に統一した） -->
-    <link rel="stylesheet" href="css/style.css?v=99">
+    <link rel="stylesheet" href="css/style.css?v=100">
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
@@ -78,8 +78,10 @@
                     <div id="week2-scroll" class="week-scroll">
                         <div id="week2-body" class="week-body"></div>
                     </div>
+                    <!-- 選んだ1日タスクのブロックの操作（日別の欄の下と同じもの。2026-12-14） -->
+                    <div id="week2-dayplan-actions" class="calendar-dayplan-actions" style="display:none"></div>
                     <p class="calendar-section-label">この期間のタスク<span id="week2-chip-count" class="expander-count"></span></p>
-                    <p class="calendar-dayplan-hint">＋で、選んだ日（<span id="week2-target-label"></span>、枠の付いた列）の1日タスクに足します。日付を押すと選ぶ日を変えられます。1日タスクの書き換え・完了・外すは、下の日別の欄で行います。</p>
+                    <p class="calendar-dayplan-hint">＋で、選んだ日（<span id="week2-target-label"></span>、枠の付いた列）の1日タスクに足します。日付を押すと選ぶ日を変えられます。ブロックを押すと、表のすぐ下に完了・外す・切り取り・コピーが出ます。1日タスクのテキストの書き換えは、下の日別の欄で行います。</p>
                     <div id="week2-chip-list"></div>
                     <p class="calendar-section-label calendar-section-label--sub">選んだ日の1日タスクに追加済み</p>
                     <div id="week2-added-list"></div>
@@ -666,6 +668,6 @@
     </div>
 </div>
 
-<script type="module" src="js/app.js?v=99"></script>
+<script type="module" src="js/app.js?v=100"></script>
 </body>
 </html>

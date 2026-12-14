@@ -5,9 +5,9 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=99';
-import { formatJpDatetime, nextMainId } from '../modules/task.js?v=99';
-import { KIND_DAYPLAN, isDayPlanRow, getTasksForDate as getTasksForDateM, getDayPlanTask as getDayPlanTaskM, parseDayPlanContent, extractTimeOnDate, assignCalendarColumns, DAYPLAN_COLUMN_COUNT, getCalendarStatusClass, computeDayPlanTimeSlot, getTaskScheduledTimeOnDate, sortDayPlanBlocks, stringifyDayPlanBlocks, placeDayPlanBlock } from '../modules/calendar.js?v=99';
+import { MAIN_DATA_COLUMNS } from '../modules/dataModel.js?v=100';
+import { formatJpDatetime, nextMainId } from '../modules/task.js?v=100';
+import { KIND_DAYPLAN, isDayPlanRow, getTasksForDate as getTasksForDateM, getDayPlanTask as getDayPlanTaskM, parseDayPlanContent, extractTimeOnDate, assignCalendarColumns, DAYPLAN_COLUMN_COUNT, getCalendarStatusClass, computeDayPlanTimeSlot, getTaskScheduledTimeOnDate, sortDayPlanBlocks, stringifyDayPlanBlocks, placeDayPlanBlock } from '../modules/calendar.js?v=100';
 
 /**
  * (2) インプット: ctx = {
@@ -646,10 +646,18 @@ export function createDayPlanView(ctx) {
         return { dayPlan, block, row };
     }
 
-    /** タイムラインの下に、選んだブロックの「完了」「1日タスクから外す」を出す。 */
+    /**
+     * 選んだブロックの操作帯（完了・1日タスクから外す・切り取り・コピー・貼り付け）を出す。
+     * 日別タイムラインの下と、Planの週の表の直下の2か所に同じものを出す（2026-12-14。週の画面では日別の欄が遠く、見えなかったため）。
+     */
     function renderDayPlanBlockActions() {
-        const bar = document.getElementById('calendar2-dayplan-actions');
-        if (!bar) return;
+        ['calendar2-dayplan-actions', 'week2-dayplan-actions'].forEach(id => {
+            const bar = document.getElementById(id);
+            if (bar) fillDayPlanBlockActions(bar);
+        });
+    }
+
+    function fillDayPlanBlockActions(bar) {
         let selected = getSelectedDayPlanBlock();
         // タスクにつながったブロックは、ほかのチップなどで別のタスクを選んだら選択を外す
         if (selected?.row && !isChipSelected(String(selected.row['ID']))) { selectedBlockIndex = null; selected = null; }
@@ -666,7 +674,6 @@ export function createDayPlanView(ctx) {
             pasteRow.appendChild(info);
             if (date && date !== clipboard.fromDate) {
                 const pasteBtn = document.createElement('button');
-                pasteBtn.id = 'calendar2-dayplan-paste-btn';
                 pasteBtn.className = 'calendar-add-btn';
                 pasteBtn.textContent = `${date.slice(5)}に貼り付け`;
                 pasteBtn.addEventListener('click', pasteClipboard);
@@ -696,7 +703,6 @@ export function createDayPlanView(ctx) {
         if (row) {
             const isDone = row['ステータス'] === '完了';
             const doneBtn = document.createElement('button');
-            doneBtn.id = 'calendar2-dayplan-done-btn';
             doneBtn.className = 'calendar-add-btn';
             doneBtn.textContent = isDone ? '完了済み' : '完了';
             doneBtn.disabled = isDone;
@@ -704,7 +710,6 @@ export function createDayPlanView(ctx) {
             bar.appendChild(doneBtn);
         }
         const removeBtn = document.createElement('button');
-        removeBtn.id = 'calendar2-dayplan-remove-btn';
         removeBtn.className = 'calendar-danger-btn';
         removeBtn.textContent = '1日タスクから外す';
         removeBtn.addEventListener('click', removeSelectedDayPlanBlock);
@@ -713,7 +718,6 @@ export function createDayPlanView(ctx) {
         // 別の日へ移す・写す（貼り付けは日を選び直してから）
         [['cut', '切り取り'], ['copy', 'コピー']].forEach(([mode, text]) => {
             const btn = document.createElement('button');
-            btn.id = `calendar2-dayplan-${mode}-btn`;
             btn.className = 'calendar-sub-btn';
             btn.textContent = text;
             btn.title = `${text}して、別の日を選んで「貼り付け」を押すと、同じ時刻・同じ列に置きます`;
