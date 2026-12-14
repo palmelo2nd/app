@@ -10,7 +10,7 @@ fetch-stock-prices-bulk.ymlが平日の朝に実行する。全銘柄で1ファ�
   - 取れない・形が違うときは、その日以降の株価を変えずに終了コード1で終わる（記録のlast_errorをTOPの「要対応」に出す）
 
 入力: --data-dir（stock_data/stock）のmaster.csv・delisted.csv・extra_targets.csv・prices/・price_splits.csv
-出力: prices/・price_splits.csv・bulk_update_status.json（どの日まで取ったか・最後の失敗・保留の銘柄など）
+出力: prices/・price_splits.csv・bulk_update_status.json（どの日まで取ったか・最後の失敗・保留の銘柄・対象外の銘柄など）
 """
 import argparse
 import csv
@@ -230,6 +230,8 @@ def main():
             covered = day
             # 載っているのに取引がない銘柄（更新が止まっているのとは違うので、鮮度チェックで数えない）
             status["no_trade_codes"] = sorted(c for c in targets & quotes.keys() if quotes[c]["close"] is None)
+            # 載っているが対象外の銘柄（update_listings.pyが、新しく上場した会社を東証の銘柄か見分けるのに使う）
+            status["untracked_codes"] = sorted(quotes.keys() - targets)
         status["checked_month"] = checked_month
 
         entries, checked_split = fetch_split_entries(links, status.get("split_checked_month", ""), get)

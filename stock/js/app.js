@@ -7,30 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=46';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=47';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=46';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=46';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=46';
+} from './modules/github.js?v=47';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=47';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=47';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=46';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=46';
-import { buildAttentionItems } from './modules/dashboardAttention.js?v=46';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=46';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=46';
+} from './modules/brokerCsv.js?v=47';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=47';
+import { buildAttentionItems } from './modules/dashboardAttention.js?v=47';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=47';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=47';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=46';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=46';
+} from './modules/portfolioScore.js?v=47';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=47';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=46';
+} from './modules/scoreConditions.js?v=47';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -153,8 +153,10 @@ const SCORE_CONDITIONS_HEADERS = [
     'yield_good', 'yield_bad', 'industry_cap', 'industry_lower', 'stock_cap', 'target_dividend',
     'excluded_industries', 'min_invest', 'top_n',
 ];
-const DELISTED_PATH = 'stock/delisted.csv'; // 上場廃止銘柄一覧。人が確認して登録する（自動判定はしない）
+const DELISTED_PATH = 'stock/delisted.csv'; // 上場廃止銘柄一覧。東証の上場廃止一覧で廃止日を過ぎたものは自動で、それ以外は人が確認して登録する
 const DELISTED_HEADERS = ['code', 'note', 'updated_at'];
+const DELISTING_SCHEDULE_PATH = 'stock/delisting_schedule.csv';     // 東証の上場廃止一覧（コード・廃止日・理由。update_listings.pyが月1回作る）
+const DELISTING_CANDIDATES_PATH = 'stock/delisting_candidates.csv'; // 上場廃止の候補（EDINETにも東証の廃止一覧にも無い銘柄。同上）
 const EXTRA_TARGETS_PATH = 'stock/extra_targets.csv'; // master.csvには無いが継続更新したい追加対象（未反映の新規上場銘柄など）
 const EXTRA_TARGETS_HEADERS = ['code', 'yf_ticker', 'note', 'updated_at'];
 
@@ -366,7 +368,7 @@ async function loadDashboardSummary() {
 
     try {
         const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText, priceStatusText,
-            freshnessText, validationText] = await Promise.all([
+            freshnessText, validationText, scheduleText, candidatesText] = await Promise.all([
             fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
             fetchFileIfExists(token, OWNER, MARKET_REPO, LATEST_PRICES_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
@@ -377,6 +379,8 @@ async function loadDashboardSummary() {
             fetchFileIfExists(token, OWNER, MARKET_REPO, BULK_STATUS_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, FRESHNESS_REPORT_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, VALIDATION_REPORT_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTING_SCHEDULE_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTING_CANDIDATES_PATH),
         ]);
         if (seq !== dashboardLoadSeq) return;
 
@@ -424,6 +428,7 @@ async function loadDashboardSummary() {
             priceStatus: priceStatusText ? JSON.parse(priceStatusText) : null,
             freshnessReport: freshnessText ? JSON.parse(freshnessText) : null,
             validationReport: validationText ? JSON.parse(validationText) : null,
+            delistingSchedule: rowsOf(scheduleText), delistingCandidates: rowsOf(candidatesText),
         }, ATTENTION_LIMITS), masterMap);
     } catch (error) {
         if (seq !== dashboardLoadSeq) return;
@@ -714,13 +719,15 @@ async function loadFreshnessStatus() {
         // 品質チェックの結果・上場廃止一覧・追加対象一覧は未実行/未登録だとファイル自体が存在しないため、
         // fetchFileIfExistsでnull許容にする。asset_typeのMap取得も失敗時はnullにフォールバックし
         // （分類無しの旧表示に戻すだけで）状態パネル全体は表示できるようにする
-        const [reportText, validationText, delistedText, extraTargetsText, assetTypeMap] = await Promise.all([
+        const [reportText, validationText, delistedText, extraTargetsText, assetTypeMap, candidatesText] = await Promise.all([
             fetchFile(token, OWNER, MARKET_REPO, FRESHNESS_REPORT_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, VALIDATION_REPORT_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTED_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, EXTRA_TARGETS_PATH),
             getMasterAssetTypeMap(token).catch(error => { console.error(error); return null; }),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTING_CANDIDATES_PATH),
         ]);
+        const candidateRows = candidatesText ? parseCsv(candidatesText) : [];
         const report = JSON.parse(reportText);
         const validation = validationText ? JSON.parse(validationText) : null;
         delistedRows = delistedText ? parseCsv(delistedText) : [];
@@ -739,6 +746,7 @@ async function loadFreshnessStatus() {
             { text: `日付問題（${report.stale_days}日超過）：${report.stale_count}件`, warning: report.stale_count > 0 },
             { text: `品質問題：${validation ? `${validation.issue_count}件` : '未実行'}`, warning: !!validation && validation.issue_count > 0 },
             { text: `上場廃止（除外）：${delistedRows.length}件` },
+            { text: `上場廃止の候補：${candidateRows.length}件`, warning: candidateRows.length > 0 },
         ].forEach(({ text, warning }) => {
             const p = document.createElement('p');
             p.textContent = text;
@@ -804,7 +812,7 @@ async function loadFreshnessStatus() {
             delistedList.className = 'status-distribution';
             delistedRows.forEach(row => {
                 const li = document.createElement('li');
-                li.textContent = `${row.code}（${row.updated_at || ''}） `;
+                li.textContent = `${row.code}${row.note ? ` ${row.note}` : ''}（${row.updated_at || ''}） `;
                 const delBtn = document.createElement('button');
                 delBtn.type = 'button';
                 delBtn.className = 'run-btn run-btn--danger status-inline-btn';
@@ -815,6 +823,32 @@ async function loadFreshnessStatus() {
             });
             delistedDetail.appendChild(delistedList);
             freshnessSection.appendChild(delistedDetail);
+        }
+        // 上場廃止の候補（update_listings.pyが月1回作る）。確かめて登録するため、コードを登録欄へ入れるボタンを付ける
+        if (candidateRows.length > 0) {
+            const candidateDetail = document.createElement('details');
+            candidateDetail.className = 'status-date-detail';
+            const candidateSummary = document.createElement('summary');
+            candidateSummary.textContent = `上場廃止の候補（${candidateRows.length}件。EDINETにも東証の上場廃止一覧にも無い）`;
+            candidateDetail.appendChild(candidateSummary);
+            const candidateList = document.createElement('ul');
+            candidateList.className = 'status-distribution';
+            candidateRows.forEach(row => {
+                const li = document.createElement('li');
+                li.textContent = `${row.code} ${row.name || ''}（${row.detected_at || ''}）`;
+                candidateList.appendChild(li);
+            });
+            candidateDetail.appendChild(candidateList);
+            const fillBtn = document.createElement('button');
+            fillBtn.type = 'button';
+            fillBtn.className = 'run-btn status-inline-btn';
+            fillBtn.textContent = '登録欄へ入れる';
+            fillBtn.addEventListener('click', () => {
+                document.getElementById('delisted-codes').value = candidateRows.map(r => r.code).join(', ');
+                document.getElementById('delisted-status').textContent = '候補のコードを入れました。上場廃止でないものを消してから「登録」を押してください。';
+            });
+            candidateDetail.appendChild(fillBtn);
+            freshnessSection.appendChild(candidateDetail);
         }
         // 登録済み追加対象銘柄の一覧（削除で登録取り消し可能）。デフォルト閉のサブExpanderにする
         if (extraTargetsRows.length > 0) {

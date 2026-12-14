@@ -1,0 +1,58 @@
+# [ST-TARGET] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
+name: Update Stock Listings
+
+# 銘柄の一覧を月1回見直す（2026-12-14、brain #788）。東証の上場廃止一覧で廃止を登録し、
+# EDINETの会社一覧で新しく上場した会社を足し、どちらでも確かめられない銘柄を候補に出す。中身はupdate_listings.py。
+on:
+  workflow_dispatch:
+  schedule:
+    # 時刻はUTC。毎月3日のJST 10:41。時刻を変える場合は stock/docs/targets.md も更新すること。
+    - cron: '41 1 3 * *'
+
+# master.csv・delisted.csvなど銘柄の一覧を書き込む。株価の書き込み（stock-prices-write）とは別のグループ
+concurrency:
+  group: stock-listings-write
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: コードリポジトリをチェックアウト
+        uses: actions/checkout@v4
+        with:
+          path: code-repo
+
+      - name: データリポジトリをチェックアウト
+        uses: actions/checkout@v4
+        with:
+          repository: palmelo2nd/stock_data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data-repo
+
+      - name: Python セットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 銘柄の一覧を見直す
+        run: python code-repo/stock/scripts/update_listings.py --data-dir data-repo/stock
+
+      - name: コミット
+        run: |
+          cd data-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add stock/master.csv stock/delisted.csv stock/delisting_schedule.csv stock/delisting_candidates.csv
+          if git diff --cached --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git commit -q -m "chore: 銘柄の一覧を見直し（東証の上場廃止一覧・EDINET）"
+          for i in 1 2 3 4 5; do
+            if git push; then exit 0; fi
+            echo "pushに失敗しました。リモートの変更を取り込んで再試行します（${i}回目）"
+            git pull --rebase origin main
+          done
+          exit 1

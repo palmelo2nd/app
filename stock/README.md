@@ -438,6 +438,7 @@ myself/TODO.md（別リポジトリ）の「stock」セクション参照。
 
 ### 対応済み
 
+- 2026-12-14：銘柄の一覧を月1回見直すようにした（brain #788、旧#1372を兼ねる）。東証の上場廃止一覧で廃止日を過ぎた銘柄を自動で除外に登録し、EDINETの会社一覧で新しく上場した会社を足し、どちらでも確かめられない銘柄を候補に出す。TOPの「要対応」に保有銘柄の上場廃止の予定と候補の件数を出す。仕組みは`docs/targets.md`。
 - 2026-12-13：TOPの「要対応」に保存データの健全性（株価の日付問題・品質問題・チェックの古さ）を追加した（brain #788、旧#1370の1）。
 - 2026-12-11：株価の取得元をyfinanceからSoftHompoに替えた（brain #-458）。日経平均は1321で代え、2021年12月以降の株価を作り直し、株式分割を自動で調整するようにした。「主要銘柄更新」「まとめて再取得」は廃止。TOPの「要対応」に株価の取得失敗・分割の未確定を追加。
 - 2026-12-11：入力と文言を全体に揃えた（brain #-72）。ボタンは「読込」（取り込み）→「仮登録」（まだ保存しない）→「登録」（保存する）に統一し、保有銘柄の行の書き換えは「更新」とした。所有者の初期値は管理者が「T」、それ以外は空欄で全入力欄共通（保有銘柄の手動入力は所有者を必須にした）。画面の説明からファイルの内部名を省き、長い説明は「説明」の折りたたみへ。モード名の「**」を外し、「配当」を「1株配当」に改めた。
@@ -554,7 +555,9 @@ TOP／データ／スコア／Infoの4ページを切り替える（データペ
 | `stock/labels.csv` | 銘柄属性ラベル。列：`code, L_高配当, L_優待, L_米国ETF, updated_at, L_高配当_at, L_優待_at, L_米国ETF_at`（`L_*_at`は各ラベルを付けた日時。2026-11-01追加）。[3.6 ラベル](#36-ラベル)ページから証券コード検索＋トグルで編集・保存（アプリからの保存時に一覧全体を洗い替え）。ラベルがすべてOFFの銘柄は行自体を持たない。旧`past/(chk済)_C02-1_ラベル付け.ipynb`のハードコードリストを初期データとして移行済み（高配当・優待のみ。米国ETFは2026-08-29追加のため初期データなし） |
 | `stock/delisted.csv` | 上場廃止銘柄一覧。列：`code, note, updated_at`。[3.3](#33-保存データの確認)「上場廃止銘柄の登録」から証券コード入力で登録・保存（追加のたびに即コミット。人が確認して登録する方式で自動判定はしない）。登録済みコードは株価取得・鮮度チェックの対象から除外される |
 | `stock/extra_targets.csv` | `master.csv`には無いが継続更新したい追加対象銘柄一覧。列：`code, yf_ticker, note, updated_at`。[3.3](#33-保存データの確認)「追加対象銘柄の登録」から証券コード入力で登録・保存（追加のたびに即コミット）。`master.csv`由来の対象と合流して株価一括取得の対象になる（`master.csv`未反映の新規上場銘柄など。`yf_ticker`は使わない） |
-| `stock/bulk_update_status.json` | 株価更新の記録（2026-12-11追加・同日作り直し）。`covered_date`（どの取引日まで取ったか）・`checked_date`（最後に確認を終えた日）・`last_error`（最後の失敗。成功すると空）・`notes`（1週間残す知らせ）・`pending_splits`（分割の比率が未確定の銘柄）・`no_trade_codes`（最新の日に取引がない銘柄）など。`fetch_softhompo.py`が書き、TOPの「要対応」と鮮度チェックが読む |
+| `stock/bulk_update_status.json` | 株価更新の記録（2026-12-11追加・同日作り直し）。`covered_date`（どの取引日まで取ったか）・`checked_date`（最後に確認を終えた日）・`last_error`（最後の失敗。成功すると空）・`notes`（1週間残す知らせ）・`pending_splits`（分割の比率が未確定の銘柄）・`no_trade_codes`（最新の日に取引がない銘柄）・`untracked_codes`（載っているが対象外の銘柄。2026-12-14追加）など。`fetch_softhompo.py`が書き、TOPの「要対応」と鮮度チェックが読む |
+| `stock/delisting_schedule.csv` | 東証の上場廃止一覧（2026-12-14追加）。`code, delist_date, reason, fetched_at`（予定を含む）。`update_listings.py`が月1回作り直し、TOPの「要対応」が読む |
+| `stock/delisting_candidates.csv` | 上場廃止の候補（2026-12-14追加）。`code, name, reason, detected_at`。EDINETの会社一覧にも東証の上場廃止一覧にも無い上場中の内国株式。`update_listings.py`が月1回作り直す |
 | `stock/price_splits.csv` | 株価に反映した株式分割・併合（2026-12-11追加）。列：`code, ex_date, ratio, status, updated_at`。`ratio`は分割後÷分割前の株数、`status`は`confirmed`（分割データで確認済み）・`estimated`（値動きから推定）・`pending`（比率が分からず未反映） |
 | `stock/latest_prices.csv` | 各銘柄の最新終値（2026-11-01追加）。列：`code, date, close, jump_date`（`jump_date`は直近400日で終値が前日比0.7倍未満・1.4倍超に動いた最後の日か、`price_splits.csv`の権利落ち日の遅いほう）。`scripts/build_latest_prices.py`が`stock/prices/`から作り、`fetch-stock-prices-bulk.yml`の最後に更新する。[3.6 ラベル](#36-ラベル)の配当利回りに使う（全銘柄の株価CSVを1件ずつ取得すると重いため） |
 | `stock/scores.csv` | 銘柄選定用のスコア一覧。列：`code, defensive_score, updated_at, fin_score, fin_ng, fin_updated_at`（`updated_at`は`defensive_score`の更新日時。`fin_*`は2026-10-31追加。`fin_score`は減点後の合計、`fin_ng`は減点理由（列名はNGフラグだった名残））。[3.8 DEF](#38-defディフェンシブ度シミュレータ)・[3.10 業績](#310-業績業績スコア2026-10-31追加)の「適用」から、算出できた銘柄だけを更新・追加保存する（マージ方式。対象外の既存スコアは残り、それぞれ自分の列だけを書き換える）。`master.csv`とは別ファイル（積み上げるデータ。再生成では消えない） |

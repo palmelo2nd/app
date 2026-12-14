@@ -21,9 +21,11 @@ function daysSince(dateText, today) {
  *     priceStatus,      // stock/bulk_update_status.jsonの中身（無ければnull）
  *     freshnessReport,  // stock/freshness_report.json（鮮度チェックの結果。無ければnull）
  *     validationReport, // stock/validation_report.json（品質チェックの結果。無ければnull）
+ *     delistingSchedule,   // stock/delisting_schedule.csvのparseCsv結果（東証の上場廃止一覧。予定を含む）
+ *     delistingCandidates, // stock/delisting_candidates.csvのparseCsv結果（どちらの一覧でも確かめられない銘柄）
  *   }
  *   limits — { priceDays, holdingsDays, dividendDays, checkDays }（この日数を超えたら出す）
- * (3) メイン: 株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する。
+ * (3) メイン: 保有銘柄の上場廃止（予定を含む）・株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する。
  *     あわせて、保存データの健全性（データタブ「株価」の鮮度・品質チェックの結果）を、保有銘柄によらず出す
  * (4) アウトプット: Array<{ key, title, codes, detail, mode }>（codesは該当銘柄、modeは移動先のデータタブのモード）
  */
@@ -33,6 +35,13 @@ export function buildAttentionItems(data, limits) {
     const add = (key, title, mode, codes = [], detail = '') => items.push({ key, title, mode, codes, detail });
     const heldCodes = [...new Set((holdingsRows || []).map(r => r.code).filter(Boolean))];
     if (heldCodes.length === 0) return [...items, ...buildHealthItems(data, limits)];
+
+    // 上場廃止（東証の上場廃止一覧。予定を含む）
+    const delisting = (data.delistingSchedule || []).filter(r => heldCodes.includes(r.code));
+    if (delisting.length) {
+        add('delisting', '上場廃止の予定があります', 'holdings', delisting.map(r => r.code),
+            delisting.map(r => `${r.code}は${r.delist_date}${r.delist_date <= today ? 'に廃止' : 'に廃止予定'}（${r.reason}）`).join('、'));
+    }
 
     // 株価の更新が止まっていないか（全銘柄の中で一番新しい日付で見る）
     const newestPrice = (latestPriceRows || []).reduce((max, r) => (r.date > max ? r.date : max), '');
@@ -96,9 +105,13 @@ export function buildAttentionItems(data, limits) {
  * 保存データの健全性（データタブ「株価」の「現在の状態」と同じ数字）を、要対応の項目にする。
  * チェックは「チェック」ボタンで動かすため、結果が古いときはそれも出す。
  */
-function buildHealthItems({ freshnessReport, validationReport, today }, limits) {
+function buildHealthItems({ freshnessReport, validationReport, delistingCandidates, today }, limits) {
     const items = [];
     const add = (key, title, detail) => items.push({ key, title, mode: 'price', codes: [], detail });
+    if (delistingCandidates?.length) {
+        add('health-candidates', `上場廃止の候補：${delistingCandidates.length}件`,
+            'EDINETの会社一覧にも東証の上場廃止一覧にも無い銘柄。確かめて、上場廃止なら除外に登録します');
+    }
     if (!freshnessReport) {
         add('health-check', '保存データのチェックをまだしていません', 'データタブ「株価」の「チェック」で確かめます');
         return items;
