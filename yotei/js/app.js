@@ -155,11 +155,18 @@ async function sendOp(op) {
         if (['addPost', 'editPost', 'delPost', 'mergePosts'].includes(op.op) && !remote.some(e => e.id === op.id) && !op.retargeted) {
             setYearEvents(op.year, remote, r?.sha || '');
             for (const y of [...state.years.keys()].filter(y => y !== op.year)) await fetchYear(y);
+            if (!findEvent(op.id)) {   // 読み込んでいない年へ移されたかもしれないので、全部の年のファイルを探す
+                const names = await gh.listFileNames(state.token, OWNER, REPO, DIR);
+                for (const y of names.map(n => (n.match(/^(\d{4})\.json$/) || [])[1]).filter(y => y && !state.years.has(y))) await fetchYear(y);
+            }
             const now = findEvent(op.id);
             if (now && now.year !== op.year) return sendOp({ ...op, year: now.year, retargeted: true });
             return;   // どこにも無い＝削除された予定。送らずに捨てる
         }
-        const before = op.op === 'delete' ? remote.find(e => e.id === op.id) : null;
+        // 年を移した予定：古い年から消す前に、古い年のファイルにあった書き込み（相手が直前に足したものも）を新しい年の予定へ足す。
+        // 途中で切れても、消す操作が未送信に残り、送り直すときにもう一度足してから消す（足す操作は何度当てても同じ）
+        const before = op.op === 'delete' && op.movedTo ? remote.find(e => e.id === op.id) : null;
+        if (before?.posts?.length) await sendOp({ op: 'mergePosts', year: op.movedTo, id: op.id, posts: before.posts, opId: op.opId, retargeted: true });
         const events = applyOp(remote, op);
         try {
             const sha = await gh.saveFile(state.token, OWNER, REPO, path, toYearJSON(events), r?.sha, `yotei: ${opLabel(op)}`);
@@ -168,10 +175,6 @@ async function sendOp(op) {
             state.years.set(op.year, shown);
             state.shas.set(op.year, sha);
             st.saveCache(op.year, toYearJSON(shown), sha);
-            // 年を移した予定：古い年のファイルにあった書き込み（相手が直前に足したものも）を、新しい年の予定へ足す
-            if (op.op === 'delete' && op.movedTo && before?.posts?.length) {
-                await sendOp({ op: 'mergePosts', year: op.movedTo, id: op.id, posts: before.posts, opId: op.opId });
-            }
             return;
         } catch (e) {
             if (e.status === 409 || e.status === 422) continue;

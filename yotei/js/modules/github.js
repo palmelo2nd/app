@@ -49,3 +49,13 @@ export async function saveFile(token, owner, repo, path, content, sha, message) 
     const data = await response.json();
     return data.content.sha;
 }
+
+/** フォルダ直下のファイル名の一覧（フォルダが無ければ空） */
+export async function listFileNames(token, owner, repo, dirPath) {
+    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${dirPath}`;
+    const response = await fetch(url, { headers: authHeaders(token), cache: 'no-store' });
+    if (response.status === 404) return [];
+    if (!response.ok) throw httpError('一覧取得失敗', response.status);
+    const data = await response.json();
+    return Array.isArray(data) ? data.filter(f => f.type === 'file').map(f => f.name) : [];
+}
