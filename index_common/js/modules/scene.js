@@ -1,5 +1,5 @@
-// [IX-SCENE] 家エリア・実家エリアの絵（2026-12-14、brain #-506。方針は office/works/261214_オフィスを全体マップに広げる.md）
-// 家（index_fam）＝家の中に女の人1人と子ども1人。実家（index_save）＝家と裏の庭に大人2人と猫1匹。
+// [IX-SCENE] 家エリア・ふるさとエリアの絵（2026-12-14、brain #-506。方針は office/works/261214_オフィスを全体マップに広げる.md）
+// 家（index_fam）＝家の中に女の人1人と子ども1人。ふるさと（index_save）＝家と裏の庭に大人2人と猫1匹。
 // 人物はofficeアプリの立っている人（office/js/app.js の standingPerson）と同じ描き方（足・胴・顔・髪）。動きは小さな揺れだけ。
 // 絵はSVGの簡単な図形で自作する（外部の素材は使わない）。
 // (1) インポート — なし
@@ -57,7 +57,7 @@ function homeScene() {
       ${person(214, floor, { color: '#ffb74d', s: 0.68, delay: 0.6 })}`;
 }
 
-// 実家：左に家（外から見た家）、右に裏の庭（木・生け垣・花・畑）と、大人2人・猫1匹
+// ふるさと：左に家（外から見た家）、右に裏の庭（木・生け垣・花・畑）と、大人2人・猫1匹
 function parentsScene() {
     const ground = 182;
     const flowers = [[214, '#e57373'], [228, '#fff176'], [242, '#ba68c8'], [256, '#e57373'], [270, '#fff176']]
@@ -82,7 +82,7 @@ function parentsScene() {
 
 const SCENES = {
     home: { label: '家の中に女の人と子ども', draw: homeScene },
-    parents: { label: '実家の家と裏の庭に大人2人と猫', draw: parentsScene },
+    parents: { label: 'ふるさとの家と裏の庭に大人2人と猫', draw: parentsScene },
 };
 
 export function sceneSvg(area) {

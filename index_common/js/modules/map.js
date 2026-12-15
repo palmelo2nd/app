@@ -1,5 +1,5 @@
 // [IX-MAP] 全体マップの絵（2026-12-14、brain #-505。方針は office/works/261214_オフィスを全体マップに広げる.md）
-// 1枚の地図にオフィスのビル・家・実家（家と裏の庭）を並べる。masterが使う。絵はSVGの簡単な図形で自作する（外部の素材は使わない）。
+// 1枚の地図にオフィスのビル・家・ふるさと（家と裏の庭）を並べる。masterが使う。絵はSVGの簡単な図形で自作する（外部の素材は使わない）。
 // (1) インポート — なし
 // (2) インプット: areas = [{ key: 'office'|'home'|'parents', enabled: 押せるか }]
 // (4) アウトプット — SVGの文字列。押せる建物は <g class="map-area" data-area="<key>" role="link" tabindex="0">
@@ -27,7 +27,7 @@ function house(x, roof, wall) {   // 三角屋根の家
       <rect x="${x + 32}" y="${GROUND - 26}" width="16" height="26" fill="#8d5a3b"/>`;
 }
 
-function garden(x) {   // 実家の裏の庭：木と生け垣と花
+function garden(x) {   // ふるさとの裏の庭：木と生け垣と花
     return `<rect x="${x - 4}" y="${GROUND - 14}" width="104" height="10" rx="4" fill="#5f9a4a"/>
       <rect x="${x + 76}" y="${GROUND - 46}" width="6" height="34" fill="#7a5233"/>
       <circle cx="${x + 79}" cy="${GROUND - 54}" r="16" fill="#4e8a3e"/>
@@ -35,7 +35,7 @@ function garden(x) {   // 実家の裏の庭：木と生け垣と花
       <circle cx="${x + 8}" cy="${GROUND - 18}" r="3" fill="#e57373"/><circle cx="${x + 18}" cy="${GROUND - 19}" r="3" fill="#fff176"/>`;
 }
 
-const LABEL = { office: 'オフィス', home: '家', parents: '実家' };
+const LABEL = { office: 'オフィス', home: '家', parents: 'ふるさと' };
 
 function area(key, enabled, inner, cx) {
     const attrs = enabled ? ` class="map-area" data-area="${key}" role="link" tabindex="0" aria-label="${LABEL[key]}を開く"` : ' class="map-area map-area-off"';
@@ -46,7 +46,7 @@ function area(key, enabled, inner, cx) {
 
 export function mapSvg(areas) {
     const on = key => !!(areas.find(a => a.key === key) || {}).enabled;
-    return `<svg class="world-map" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="全体マップ（オフィス・家・実家）">
+    return `<svg class="world-map" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="全体マップ（オフィス・家・ふるさと）">
       <rect width="${W}" height="${GROUND}" fill="#dceefb"/>
       <circle cx="320" cy="30" r="14" fill="#ffe082"/>
       <rect y="${GROUND}" width="${W}" height="${H - GROUND}" fill="#a5d6a7"/>

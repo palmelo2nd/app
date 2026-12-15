@@ -1,20 +1,20 @@
 // [IX-AREA] 各入口の「エリア」（絵）とテキストの切り替え（2026-12-14、brain #-505。方針は office/works/261214_オフィスを全体マップに広げる.md）
 // 入口（index_my等）の INDEX_CONFIG.area があるときだけ使う。右上に「絵／テキスト」を出し、端末ごとに覚える。
 // テキスト＝今までのアプリの一覧（#app-links）。絵＝そのエリアの絵：オフィス＝office/js/app.js を読み込んで #office-view に描く。
-// 家・実家（2026-12-14、brain #-506）＝scene.js の絵と、notices.js の知らせ（自分の用途のトークンで、その用途のデータだけ読む）。
-// 最初の表示は、オフィスは絵、家・実家はテキスト（ご家族の方の画面が急に変わらないように）。
+// 家・ふるさと（2026-12-14、brain #-506）＝scene.js の絵と、notices.js の知らせ（自分の用途のトークンで、その用途のデータだけ読む）。
+// 最初の表示は、オフィスは絵、家・ふるさとはテキスト（ご家族の方の画面が急に変わらないように）。
 // 左上の「全体マップへ」は、全体マップ（master）から開いたとき（?from=map。同じタブのあいだ覚える）だけ出す。ご家族の方の画面には出ない。
 // (1) インポート
-import { sceneSvg } from './scene.js?v=30';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=30';
-import { loadToken } from './storage.js?v=30';
+import { sceneSvg } from './scene.js?v=31';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=31';
+import { loadToken } from './storage.js?v=31';
 
 const FROM_MAP_KEY = 'index_from_map';   // sessionStorage（同じタブのあいだだけ）
 // エリアごとの絵の作り方。css・js はこのファイル（index_common/js/modules/）からの相対
 const AREAS = {
     office: { name: 'オフィス', css: '../../../office/css/style.css?v=24', js: '../../../office/js/app.js?v=24', defaultMode: 'pic' },
     home: { name: '家', scene: true, defaultMode: 'text' },
-    parents: { name: '実家', scene: true, defaultMode: 'text' },
+    parents: { name: 'ふるさと', scene: true, defaultMode: 'text' },
 };
 const noticeKey = dataRepo => `index_area_notices_${dataRepo}`;   // 前回の知らせ（圏外のときに出す）
 
@@ -22,7 +22,7 @@ function escapeHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// [IX-SCENE] 家・実家の絵と知らせ。知らせのカードを押すと、そのアプリ（家計簿・日記・操作ノート）を開く
+// [IX-SCENE] 家・ふるさとの絵と知らせ。知らせのカードを押すと、そのアプリ（家計簿・日記・操作ノート）を開く
 function renderNotices(box, items, note) {
     box.innerHTML = items.map(n => n.app
         ? `<a class="area-notice" href="../${escapeHtml(n.app)}/">${escapeHtml(n.text)}</a>`

@@ -1,19 +1,19 @@
 // キャッシュバスティング：index.html・このファイルのimport文の「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
 // 現在のバージョン: 14
-import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=30';
-import { mapSvg } from '../../index_common/js/modules/map.js?v=30';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=30';
+import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=31';
+import { mapSvg } from '../../index_common/js/modules/map.js?v=31';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=31';
 
 // Master（2026-11-02）：管理者（my）の動線用。3つの用途のトークンをここで保存しておき、リンクで各INDEXへ移る。
 // トークンは用途別INDEXと同じキー（index_pat_token_<データリポジトリ名>）に保存するだけで、移動先のINDEXが
 // 自分の用途のトークンを読み込んで各アプリへ引き継ぐ。URLにはトークンを載せない（閲覧履歴等に残さないため）。
 // 公開ページなので開くこと自体は防げない。myのトークンでapp_dataに届くことを確かめたときだけ、リンクを出す。
 const OWNER = 'palmelo2nd';
-// [MA-MAP] 全体マップ（2026-12-14、brain #-505）：area＝地図の建物（オフィス＝my・家＝family・実家＝save）。
+// [MA-MAP] 全体マップ（2026-12-14、brain #-505）：area＝地図の建物（オフィス＝my・家＝family・ふるさと＝save）。
 // 各エリアへは ?from=map を付けて移る（エリアの左上に「全体マップへ」を出すため）
 const SPACES = [
     { label: 'my',     dataRepo: 'app_data',    href: '../index_my/',   area: 'office',  areaName: 'オフィス' },
-    { label: 'save',   dataRepo: 'save_data',   href: '../index_save/', area: 'parents', areaName: '実家' },
+    { label: 'save',   dataRepo: 'save_data',   href: '../index_save/', area: 'parents', areaName: 'ふるさと' },
     { label: 'family', dataRepo: 'family_data', href: '../index_fam/',  area: 'home',    areaName: '家' },
 ];
 const MAP_ORDER = ['office', 'home', 'parents'];   // 地図の左から
@@ -122,7 +122,7 @@ async function refresh() {
 
 // ===== [MA-MAP] 全体マップ（絵）と各エリアの知らせ =====
 
-// 知らせの読み方は index_common/js/modules/notices.js（家・実家エリアと共通。2026-12-14、brain #-506）
+// 知らせの読み方は index_common/js/modules/notices.js（家・ふるさとエリアと共通。2026-12-14、brain #-506）
 
 async function refreshNotices(checked) {
     await Promise.all(SPACES.map(async (s, i) => {
