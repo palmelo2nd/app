@@ -5,9 +5,9 @@
 // 最初の表示は、オフィスは絵、家・ふるさとはテキスト（ご家族の方の画面が急に変わらないように）。
 // 左上の「全体マップへ」は、全体マップ（master）から開いたとき（?from=map。同じタブのあいだ覚える）だけ出す。ご家族の方の画面には出ない。
 // (1) インポート
-import { sceneSvg } from './scene.js?v=31';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=31';
-import { loadToken } from './storage.js?v=31';
+import { sceneSvg } from './scene.js?v=32';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=32';
+import { loadToken } from './storage.js?v=32';
 
 const FROM_MAP_KEY = 'index_from_map';   // sessionStorage（同じタブのあいだだけ）
 // エリアごとの絵の作り方。css・js はこのファイル（index_common/js/modules/）からの相対

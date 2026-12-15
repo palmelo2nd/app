@@ -23,6 +23,7 @@
 | bodymap | 人体マップ（今のメニューが効く筋肉を人体図の色で見る。筋肉・臓器の名前と基礎知識、がんの説明も。読み取り専用） | `app_data/bodymap/menu.json`（app_data固定。メニューを変えた部署がd03と一緒に直す）。図はコード側 | BM |
 | office | オフィスの作業風景・作業のポータル・各アプリの入口 | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く）、`office/依頼.json`（アプリが書き、秘書が拾う）、`index/apps.json`（読むだけ） | OF |
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
+| yotei | 予定表（家族の予定と、予定ごとのメモのスレッド） | `family_data/yotei/`（開始日の年ごとのJSON＋`tags.json`）。入口はindex_fam | YT |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |
 | soudan | 相談（ルームと人ごとにClaudeへ聞くチャット。答えるのは家のPC） | `app_data/soudan/`（app_data固定。アプリとPCの両方が書く） | SD |
 | master・index_common | 全体マップ（master）と用途別の入口（index_my・index_fam・index_save の中身）。CLAUDE.mdなし（READMEを見る） | 読むだけ（各データリポジトリの`index/apps.json`、masterは全体マップの知らせ） | MA・IX |
@@ -31,7 +32,7 @@
 
 - 入口：`index_my`（my＝`app_data`）／`index_fam`（`family_data`）／`index_save`（`save_data`）。中身は`index_common/`（`js/app.js`の`APPS`がアプリの一覧。メニューは各データリポジトリの`index/apps.json`）。管理者用の`master`は3つの入口とトークンをまとめる
 - 全体マップ（2026-12-14、brain #-505）：`master`は「全体マップ」（絵＝オフィス・家・ふるさとの地図と知らせ、テキスト＝今までのMaster）。地図の部品は`index_common/js/modules/map.js`、各入口の絵／テキストの切り替えは`index_common/js/modules/area.js`。index_myの絵（オフィスエリア）は`office/js/app.js`をそのまま読み込む（`window.OFFICE_EMBED`）。officeのCSS・JSの`?v=N`を上げたら`area.js`の値も合わせる。全体マップの知らせは、masterが3つのトークンでそれぞれの用途のデータだけ読む。家・ふるさとのエリア（2026-12-14、brain #-506）：index_fam・index_saveにも「絵／テキスト」（最初はテキスト）。絵は`index_common/js/modules/scene.js`、知らせは`index_common/js/modules/notices.js`（masterと共通。各入口は自分の用途のトークンだけで読む）
-- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogi・japanはapp_data固定、kakeiboはfamily_data固定）、ほかはapp_data固定。kakeiboのトークンは自分のキー`kakeibo_pat_token`か`index_pat_token_family_data`を読み、`APP_TOKEN_KEYS`には入れない（index_myで上書きされないため）。officeも、読み込めたトークンを同じキー（＋hobby・flickflock）へ書き、`app_data_repo`をapp_dataにする（officeから開いたアプリで入れ直さないため。2026-12-05。キーの一覧は`index_common/js/modules/storage.js`の`APP_TOKEN_KEYS`と`office/js/modules/storage.js`の`HANDOFF_KEYS`の2か所にあるので、アプリが増えたら両方に足す）
+- トークン：入口で保存すると、同じドメインのlocalStorageを通して各アプリのキーへ書き込む。`app_data_repo`（読むデータリポジトリ）も入口が渡す。stock・cook・diary・typing・note・skillmap・opnoteは`app_data_repo`に従い（shogi・japanはapp_data固定、kakeibo・yoteiはfamily_data固定）、ほかはapp_data固定。kakeibo・yoteiのトークンは自分のキー（`kakeibo_pat_token`・`yotei_pat_token`）か`index_pat_token_family_data`を読み、`APP_TOKEN_KEYS`には入れない（index_myで上書きされないため）。officeも、読み込めたトークンを同じキー（＋hobby・flickflock）へ書き、`app_data_repo`をapp_dataにする（officeから開いたアプリで入れ直さないため。2026-12-05。キーの一覧は`index_common/js/modules/storage.js`の`APP_TOKEN_KEYS`と`office/js/modules/storage.js`の`HANDOFF_KEYS`の2か所にあるので、アプリが増えたら両方に足す）
 
 ## 2. データの流れ（アプリの外から書くもの）
 
@@ -50,7 +51,7 @@
 
 - **オフラインファースト**：GitHub API＋LocalStorageの二重化（LocalStorageは全アプリで約5MBを分け合うので、大きい写しや未送信はIndexedDBへ。readingの写しと日記の未送信は2026-12-06に移した、brain #-351）。各アプリの`js/modules/github.js`・`storage.js`が持つ（アプリごとに中身が違う。複製ではなく別物として扱う）
 - **キャッシュバスティング**：`?v=N`。アプリごとに関係するファイルの値をそろえて+1。`tools/check_version.py`がpre-pushで確かめる（警告だけ）
-- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
+- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan・yotei（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
 - **キャッシュ名**：Cache Storage・localStorageのキーは`<アプリ名>-`／`<アプリ名>_`で始め、「キャッシュ更新」は自分の分だけ消す（`app/CLAUDE.md`の2節）
 - **見た目**：`DESIGN.md`
 
@@ -60,9 +61,9 @@
 
 | 部品 | 置き場 | 使うアプリ | 直すとき |
 |---|---|---|---|
-| 未送信の積み方（端末に当てて積む→読み直してidで当てる→保存、409・422はやり直す） | 各アプリの`js/app.js`の同期の節（複製） | kakeibo（`[KB-SYNC]`、年ごとのCSVに1件ずつ）・japan（`[JP-SYNC]`、visits.jsonにまとめて。ぶつかりは両方残す`js/modules/visits.js`） | 片方を直したら、もう片方に要るか確かめる |
-| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan | 全部の`sw.js`の`?v=N`を上げる |
-| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary・kakeibo・soudan（ほぼ同じ）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
+| 未送信の積み方（端末に当てて積む→読み直してidで当てる→保存、409・422はやり直す） | 各アプリの`js/app.js`の同期の節（複製） | kakeibo（`[KB-SYNC]`、年ごとのCSVに1件ずつ）・yotei（`[YT-SYNC]`、年ごとのJSONに予定・書き込みを1件ずつ。`js/modules/model.js`の`applyOp`）・japan（`[JP-SYNC]`、visits.jsonにまとめて。ぶつかりは両方残す`js/modules/visits.js`） | 片方を直したら、もう片方に要るか確かめる |
+| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan・yotei | 全部の`sw.js`の`?v=N`を上げる |
+| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary・kakeibo・soudan・yotei（ほぼ同じ）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
 | 図の全画面・拡大 | `reading/js/modules/diagramZoom.js`・`brain/js/views/diagramZoom.js`（複製） | reading・brain | 両方を合わせて直す |
 | 暗号化（book_dataの形式） | `reading/js/modules/crypto.js`・`shogi/js/modules/crypto.js`（複製。PythonはBook側`~/.claude/scripts/book/book_crypto.py`） | reading・shogi | 形式を変えるときは両方とPython側を合わせる。shogiの`keycheck.json`はbook_dataの写し |
 | 3者マージ | 各アプリの`js/modules/merge.js` | brain・note・memory（それぞれ別の作り） | brainはBrainSyncのPython版も合わせる |
