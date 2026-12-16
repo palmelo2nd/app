@@ -8,10 +8,11 @@
 // 仕様：office/lab/works/261130_オフィスの作業風景アニメーション.md
 // [OF-AREA] index_myの「オフィスエリア」の絵として読まれる（2026-12-14、brain #-505）。index_myが window.OFFICE_EMBED を置いてから
 // このファイルを読み込む。そのときは上のバー（トークン・読込・保存・キャッシュ更新）とテキストのトグルはindex_my側のものを使い、
-// ここでは絵だけを出す（テキストはindex_myのメニュー）。office/index.html から開いたときは今までどおり単独で動く。
+// ここでは絵か、テキストの節（アプリの一覧の節を除く。一覧はindex_myのもの）を出す（2026-12-16、brain #-546）。
+// office/index.html はindex_myへ移るだけのページになった（同日）。単独で動く分（!EMBED）は残してあるが、今は使わない。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=24';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=24';
+import { fetchFile, putFile } from './modules/github.js?v=25';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=25';
 
 const EMBED = window.OFFICE_EMBED || null;   // [OF-AREA] index_myに組み込まれているとき { active: () => 絵を出しているか }
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -76,7 +77,7 @@ let offline = false;
 let selected = null;    // { dept, key } 押した人物（key=null は席の全員）／{ view: 'board'|'case'|'inbox'|'shelf'|'apps'|'ask', ... }
 let lastRaw = '';       // 前回描いたデータ（変わらなければ描き直さない）
 let lastMinute = '';
-let textMode = EMBED ? false : loadTextMode();   // テキスト表示（既定ON。brain #-296）。index_myの中では絵だけ（テキストはindex_myのメニュー）
+let textMode = EMBED ? !!EMBED.text?.() : loadTextMode();   // テキスト表示（既定ON。brain #-296）。index_myの中では、index_myの「絵／テキスト」に従う（brain #-546）
 let lastMode = null;             // 前回描いたときの表示（切り替えたら開いた枠を引き継がない）
 
 const view = document.getElementById('office-view');
@@ -922,7 +923,8 @@ function renderApps() {
 
 // ===== [OF-TEXT] テキスト表示（2026-12-03、brain #-296。lab「officeのテキスト化」） =====
 // 上部のトグルがONのとき（既定）、絵を出さず、status.json・portal.jsonの情報を箇条書きで出す。
-// 並び：更新時刻→今日の通知（開）→いまの依頼（開）→未確認の報告書（開）→判断待ち（開）→やりたいこと→天気→チャレンジ・お金→本棚の調べ物→アプリの一覧（以上は閉）。
+// 並び：更新時刻→今日の通知（開）→いまの依頼（開）→未確認の報告書（開）→判断待ち（開）→やりたいこと→天気→チャレンジ・お金→本棚の調べ物（以上は閉）。
+// index_myの中ではこのあとにindex_myのアプリの一覧が続く（ここのアプリの一覧の節は出さない。brain #-546）
 // 操作は絵と同じ：やりたいことから秘書へ依頼（すぐ／あとで）、アプリはリンク
 
 function textSec(key, title, count, body, open = false) {
@@ -1029,7 +1031,7 @@ function renderText(groups, stale) {
       ${textWeather()}
       ${textChallenge()}
       ${textShelf()}
-      ${textApps()}`;
+      ${EMBED ? '' : textApps()}`;
 }
 
 // ===== 表示 =====
@@ -1312,7 +1314,13 @@ function start() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
 else start();
 
-// [OF-AREA] index_myで「絵」に切り替え直したとき、すぐ最新を読み直す
+// [OF-AREA] index_myで「絵／テキスト」を切り替えたとき（brain #-546）
+export function setTextMode(on) {
+    textMode = !!on;
+    render(true);
+}
+
+// [OF-AREA] index_myで切り替え直したとき、すぐ最新を読み直す
 export function refreshNow() {
     const token = getToken();
     if (token) load(token, true).then(() => render(true));

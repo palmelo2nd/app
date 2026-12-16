@@ -17,12 +17,12 @@
 | `[OF-STALL]` | 上限で止まったままの会話を今日の通知に出す（5時間枠は戻った時刻を過ぎてから・週の枠はすぐ） | `README.md`の「止まった会話の見張り」 | `tools/stall_watch.py`（確かめは`tools/test_stall_watch.py`）・`tools/office_status.py`の`notice_stalls` |
 | `[OF-APPS]` | オフィスの物から各アプリを開く（物との対応・案内板） | `README.md`の「アプリを開く物」 | `js/app.js`の`APP_PLACE`・`appProp` |
 | `[OF-ASK]` | 書類ケースのやりたいことから秘書へ依頼（依頼.json） | `README.md`の「秘書への依頼」 | `js/app.js`の`sendAsk`・`renderOpenSecretary`・`tools/office_status.py`の`build_secretary`・`js/modules/github.js`の`putFile` |
-| `[OF-AREA]` | index_myの「オフィスエリア」（絵）として組み込まれる（`window.OFFICE_EMBED`のとき上のバー・テキストはindex_myのものを使い、絵だけを出す）。このページの案内 | `README.md`の「オフィスエリア」・`index_common/README.md` | `js/app.js`の`EMBED`・`start`・`refreshNow`・`index_common/js/modules/area.js` |
-| `[OF-TEXT]` | テキスト表示（上部のトグル、既定ON。絵の代わりに箇条書き） | `README.md`の「テキスト表示」 | `js/app.js`の`renderText`・`textSec`ほか`text`で始まる関数・`js/modules/storage.js`の`loadTextMode` |
+| `[OF-AREA]` | index_myの「オフィスエリア」として組み込まれる（`window.OFFICE_EMBED`のとき上のバーはindex_myのものを使い、index_myの「絵／テキスト」に従って絵かテキストの節を出す）。`index.html`はindex_myへ移るだけ | `README.md`の「オフィスエリア」・`index_common/README.md` | `js/app.js`の`EMBED`・`start`・`setTextMode`・`refreshNow`・`index_common/js/modules/area.js` |
+| `[OF-TEXT]` | テキスト表示（index_myの「テキスト」。絵の代わりに箇条書き。アプリの一覧はindex_myのもの） | `README.md`の「テキスト表示」 | `js/app.js`の`renderText`・`textSec`ほか`text`で始まる関数・`js/modules/storage.js`の`loadTextMode` |
 
 ---
 
-- テキスト版（上部のトグルがON、既定）とビジュアル版（絵）を並行して開発する。機能を足す・直すときは、両方に入れる（見るだけの情報も、秘書への依頼・アプリを開くなどの操作も）。片方だけにするときは、理由をREADMEに書く（2026-12-03、ご本人。lab「officeのテキスト化」、brain #-295・#-296）
+- テキスト版（index_myの「テキスト」、開くたびこちら）とビジュアル版（絵）を並行して開発する。機能を足す・直すときは、両方に入れる（見るだけの情報も、秘書への依頼・アプリを開くなどの操作も）。片方だけにするときは、理由をREADMEに書く（2026-12-03、ご本人。lab「officeのテキスト化」、brain #-295・#-296）
 - データ`app_data/office/status.json`・`portal.json`はPCの定期処理（`tools/office_status.py`）だけが書く。手でも直さない（台帳が変わるか15分たつと上書きされる）。アプリが書くのは`office/依頼.json`（秘書への依頼）だけ（2026-12-02、brain #-265。それまでは読み取り専用）。ほかに書き込む機能は足さない
 - 定期処理は共有の作業ツリー（`data/app_data`）を使わず、GitHub APIでこの2ファイルだけを書く（他部署のgit操作とぶつからないため）
 - status.jsonにsession_idは載せない
@@ -30,5 +30,5 @@
 - 席（部署）の並びと色は`js/app.js`の`DESK_DEPTS`（個別の机、2列×3段）・`SECRETARY`（上の段）・`MANAGER`（入口の受付）。部署が増えたらここと、`office/CLAUDE.md`の呼び名の表を合わせる
 - アプリが増えたら、`js/app.js`の`APP_NAMES`（名前。index_commonの`APPS`と同じ）に足す。物を決めたら`APP_PLACE`と絵に足す（決めないうちは受付の案内板に出る）
 - localStorageのキーは`office_`で始める
-- **オフィスエリア（2026-12-14、brain #-505）**：このアプリの絵は、index_myの「絵」からも同じ`js/app.js`を読み込んで出す（`[OF-AREA]`）。上のバーやDOMContentLoadedに頼る処理を足すときは、`EMBED`のとき（index_myの中）でも動くか確かめる。CSS・JSの`?v=N`を上げたら、`index_common/js/modules/area.js`の`AREAS.office`の`?v=N`も同じ値にする（index_myのsw.jsは`../office/js/`・`../office/css/`も端末に残す）。テキスト（`[OF-TEXT]`）はこのページだけ（index_myのテキストはアプリの一覧のため）
+- **オフィスエリア（2026-12-14、brain #-505）**：このアプリの絵は、index_myの「絵」からも同じ`js/app.js`を読み込んで出す（`[OF-AREA]`）。上のバーやDOMContentLoadedに頼る処理を足すときは、`EMBED`のとき（index_myの中）でも動くか確かめる。CSS・JSの`?v=N`を上げたら、`index_common/js/modules/area.js`の`AREAS.office`の`?v=N`も同じ値にする（index_myのsw.jsは`../office/js/`・`../office/css/`も端末に残す）。2026-12-16（brain #-546）からは、index_myのテキストにもこのアプリのテキストの節を出し（アプリの一覧の上）、`office/index.html`はindex_myへ移るだけにした（入口をindex_myに一本化）
 - チャレンジの表示用ID・表示名（朝・昼・夜・定期）は`js/app.js`の`CHALLENGE_IDS`に持つ。元は`myself/life.md`の習慣チャレンジ。life.mdで項目が増えたり動いたりしたら合わせる（2026-12-02、brain #-272）

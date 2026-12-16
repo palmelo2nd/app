@@ -4,40 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>オフィス</title>
-<!-- ?v=Nはキャッシュバスティング用。変更時はcss・js/app.jsとその中のimportも含めて全箇所を同じ新しい値にする -->
-<link rel="stylesheet" href="css/style.css?v=24">
+<!-- [OF-AREA] 2026-12-16、brain #-546：オフィスはIndex（my）に一本化した。このページは、ホーム画面・ブックマークから来ても迷わないよう、Index（my）へ移るだけ。
+     絵とテキストの部品（js/・css/）とPCの定期処理（tools/）は、Index（my）が使うので残している -->
+<meta http-equiv="refresh" content="0; url=../index_my/">
+<script>location.replace('../index_my/' + location.search);</script>
 </head>
 <body>
-<div class="app-shell">
-
-  <div class="top-bar">
-    <div class="top-bar-group">
-        <button id="load-btn-top" class="js-load-btn">読込</button>
-        <button id="save-btn-top" class="js-save-btn">保存</button>
-    </div>
-    <div class="top-bar-group">
-        <input type="password" id="token-input-top" class="js-token-input" placeholder="GitHub Personal Access Token">
-    </div>
-    <span id="network-status-top" class="js-network-status"></span>
-    <div class="top-bar-group">
-        <button id="cache-reset-btn" class="js-cache-reset-btn" title="デバイス等で更新が反映されない場合に押してください">キャッシュ更新</button>
-        <span id="app-version-badge" class="app-version-badge"></span>
-    </div>
-  </div>
-
-  <!-- [OF-AREA] 2026-12-14、brain #-505：オフィスはIndex（my）の「絵」へ移った。このページはすぐには消さず、案内を出して今までどおり動かす -->
-  <div class="notice moved">オフィスは<a href="../index_my/">Index（my）</a>の「絵」に移りました。これからはIndex（my）から開いてください（このページもしばらくは使えます）。</div>
-
-  <div class="title-row">
-    <h1 class="page-title">オフィス</h1>
-    <!-- テキスト表示のON/OFF（既定ON、端末ごとに覚える。brain #-296） -->
-    <label class="mode-toggle"><input type="checkbox" id="text-mode-toggle"> テキスト</label>
-  </div>
-
-  <main id="office-view"></main>
-
-</div>
-
-<script type="module" src="js/app.js?v=24"></script>
+<p>オフィスは<a href="../index_my/">Index（my）</a>に移りました。自動で移らないときは、リンクを押してください。</p>
 </body>
 </html>

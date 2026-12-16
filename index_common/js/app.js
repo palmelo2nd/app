@@ -1,7 +1,7 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 32
-import { loadToken, saveToken, activate } from './modules/storage.js?v=32';
-import { setupArea } from './modules/area.js?v=32';
+// 現在のバージョン: 33
+import { loadToken, saveToken, activate } from './modules/storage.js?v=33';
+import { setupArea } from './modules/area.js?v=33';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -38,7 +38,7 @@ const APPS = [
     { id: 'japan',  name: 'Japan',  desc: '日本地図' },
     { id: 'hobby',  name: '趣味ハブ', desc: '将棋など、趣味の最新情報と日程' },
     { id: 'bodymap', name: '人体マップ', desc: '筋トレ・ストレッチが効く筋肉を人体図で見る' },
-    { id: 'office', name: 'オフィス', desc: '各部署の作業のようす（作業風景）' },
+    { id: 'office', name: 'オフィス', desc: '各部署の作業のようす（Index（my）へ移ります）' },
     { id: 'shogi',  name: '将棋検討', desc: '戦法ごとの研究ノート・棋譜・評価値', offline: true },
     { id: 'soudan', name: '相談', desc: 'スマホ・PCの使い方などをClaudeに聞く（家のPCが答える）', offline: true },
     { id: 'kakeibo', name: '家計簿', desc: '明細の入力・カレンダー・月別/年別/科目別・CSV出力', offline: true },
@@ -103,7 +103,8 @@ async function renderMenu(token) {
 // (2) インプット: ids（表示するアプリID）, fromCache（前回の一覧を出しているか）
 function showMenu(ids, fromCache) {
     shownIds = ids;
-    const apps = ids.map(id => APPS.find(a => a.id === id) || { id, name: id, desc: '' });
+    // オフィスの入口（index_my）では「オフィス」自身は出さない（office/index.htmlはindex_myへ戻るだけのため。2026-12-16、brain #-546）
+    const apps = ids.filter(id => !(CONFIG.area === 'office' && id === 'office')).map(id => APPS.find(a => a.id === id) || { id, name: id, desc: '' });
     if (apps.length === 0) return renderMessage('表示するアプリはまだありません。');
     renderLinks(apps, fromCache);
 }

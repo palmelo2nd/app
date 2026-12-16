@@ -1,8 +1,8 @@
 // キャッシュバスティング：index.html・このファイルのimport文の「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 16
-import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=32';
-import { mapSvg } from '../../index_common/js/modules/map.js?v=32';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=32';
+// 現在のバージョン: 17
+import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=33';
+import { mapSvg } from '../../index_common/js/modules/map.js?v=33';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=33';
 
 // Master（2026-11-02）：管理者（my）の動線用。3つの用途のトークンをここで保存しておき、リンクで各INDEXへ移る。
 // トークンは用途別INDEXと同じキー（index_pat_token_<データリポジトリ名>）に保存するだけで、移動先のINDEXが
@@ -17,7 +17,6 @@ const SPACES = [
     { label: 'family', dataRepo: 'family_data', href: '../index_fam/',  area: 'home',    areaName: '家' },
 ];
 const MAP_ORDER = ['office', 'home', 'parents'];   // 地図の左から
-const MODE_KEY = 'master_view_mode';               // 'pic'（絵、既定）／'text'（今までのMaster）
 const NOTICE_KEY = 'master_map_notices';           // 前回の知らせ（圏外のときに出す）
 const GATE_REPO = 'app_data';
 // 前回「確認OK」だった用途（{ dataRepo: true }）。圏外ではGitHubに届かないので、これでリンクを出す（2026-11-27、brain #-105）
@@ -50,15 +49,14 @@ function saveLastOk(map) {
     try { localStorage.setItem(LAST_OK_KEY, JSON.stringify(map)); } catch { /* 保存できない環境では何もしない */ }
 }
 
-function loadMode() { try { return localStorage.getItem(MODE_KEY) || 'pic'; } catch { return 'pic'; } }
-function saveMode(mode) { try { localStorage.setItem(MODE_KEY, mode); } catch { /* 保存できない環境では何もしない */ } }
 const loadNotices = () => loadNoticeCache(NOTICE_KEY);
 const saveNotices = map => saveNoticeCache(NOTICE_KEY, map);
 function escapeHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-let mode = loadMode();
+// 開くたびにテキストで始める。切り替えは覚えない（開いている間だけ。2026-12-16、brain #-546）
+let mode = 'text';
 let opened = {};    // { dataRepo: 開けるか }（refreshで決まる）
 let notices = loadNotices();   // { area: [{ text, app }, ...] }
 
@@ -161,7 +159,7 @@ function renderMap() {
     });
 }
 
-// 絵／テキストの切り替え（端末ごとに覚える）。テキスト＝今までのMaster（トークンの行とリンク）
+// 絵／テキストの切り替え（覚えない。開くたびテキスト）。テキスト＝今までのMaster（トークンの行とリンク）
 function applyMode() {
     document.querySelectorAll('.area-switch [data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     const pic = mode === 'pic';
@@ -211,7 +209,6 @@ window.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.area-switch [data-mode]').forEach(b => b.addEventListener('click', () => {
         if (mode === b.dataset.mode) return;
         mode = b.dataset.mode;
-        saveMode(mode);
         applyMode();
         refresh();
     }));
