@@ -9,7 +9,6 @@ const LEGACY_TOKEN_KEY = 'index_pat_token'; // 用途別にする前の保存値
 export const DATA_REPO_KEY = 'app_data_repo';
 
 // 各アプリがトークンをlocalStorageに保存しているキー（同一オリジンのため、ここへ書けば引き継がれる）。
-// chatはbrainと同じ brain_pat_token を使うため別掲しない。
 export const APP_TOKEN_KEYS = [
     'brain_pat_token', 'stock_token', 'cook_pat_token', 'book_pat_token',
     'dream_pat_token', 'memory_pat_token', 'kanzi_pat_token', 'diary_pat_token', 'typing_pat_token', 'note_pat_token', 'skillmap_pat_token', 'opnote_pat_token', 'shogi_pat_token',

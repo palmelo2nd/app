@@ -6,14 +6,14 @@
 // 最初の表示は、どの入口も開くたびにテキスト（切り替えは覚えない。開いている間だけ有効。2026-12-16、brain #-546）。
 // 左上の「全体マップへ」は、全体マップ（master）から開いたとき（?from=map。同じタブのあいだ覚える）だけ出す。ご家族の方の画面には出ない。
 // (1) インポート
-import { sceneSvg } from './scene.js?v=33';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=33';
-import { loadToken } from './storage.js?v=33';
+import { sceneSvg } from './scene.js?v=34';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=34';
+import { loadToken } from './storage.js?v=34';
 
 const FROM_MAP_KEY = 'index_from_map';   // sessionStorage（同じタブのあいだだけ）
 // エリアごとの絵の作り方。css・js はこのファイル（index_common/js/modules/）からの相対
 const AREAS = {
-    office: { name: 'オフィス', css: '../../../office/css/style.css?v=25', js: '../../../office/js/app.js?v=25', withText: true },   // withText：テキストでも絵のモジュールの文字の節を出す
+    office: { name: 'オフィス', css: '../../../office/css/style.css?v=26', js: '../../../office/js/app.js?v=26', withText: true },   // withText：テキストでも絵のモジュールの文字の節を出す
     home: { name: '家', scene: true },
     parents: { name: 'ふるさと', scene: true },
 };

@@ -1,7 +1,7 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
 // 現在のバージョン: 33
-import { loadToken, saveToken, activate } from './modules/storage.js?v=33';
-import { setupArea } from './modules/area.js?v=33';
+import { loadToken, saveToken, activate } from './modules/storage.js?v=34';
+import { setupArea } from './modules/area.js?v=34';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -33,7 +33,6 @@ const APPS = [
     { id: 'flickflock', name: 'ふりっくふろっく', desc: '文字入力の商用版（開発中）' },
     { id: 'skillmap', name: 'スキルマップ', desc: '仲良くなるためにできることを、枝を広げて書く' },
     { id: 'opnote', name: '操作ノート', desc: 'スマホ・パソコンで教わった操作のまとめ' },
-    { id: 'chat',   name: 'Chat',   desc: 'チャット' },
     { id: 'world',  name: 'World',  desc: '世界地図' },
     { id: 'japan',  name: 'Japan',  desc: '日本地図' },
     { id: 'hobby',  name: '趣味ハブ', desc: '将棋など、趣味の最新情報と日程' },

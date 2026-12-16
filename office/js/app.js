@@ -11,8 +11,8 @@
 // ここでは絵か、テキストの節（アプリの一覧の節を除く。一覧はindex_myのもの）を出す（2026-12-16、brain #-546）。
 // office/index.html はindex_myへ移るだけのページになった（同日）。単独で動く分（!EMBED）は残してあるが、今は使わない。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=25';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=25';
+import { fetchFile, putFile } from './modules/github.js?v=26';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=26';
 
 const EMBED = window.OFFICE_EMBED || null;   // [OF-AREA] index_myに組み込まれているとき { active: () => 絵を出しているか }
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -51,14 +51,14 @@ const VIEW_TITLE = { weather: '窓（今日の天気）', board: '掲示板', ca
 // [OF-APPS] アプリと物の対応（workの論点15）。表示するアプリは app_data/index/apps.json に従う。
 // 名前はindex_commonのAPPSと同じ。物の決まっていないアプリは受付の案内板に並ぶ（論点16）
 const APP_NAMES = {
-    brain: 'Brain', stock: 'Stock', cook: 'Cook', reading: 'Reading', memory: 'Memory', kanzi: 'Kanzi', diary: 'Diary',
+    brain: 'Brain', stock: 'Stock', cook: 'Cook', reading: 'Reading', memory: 'Memory', kanzi: 'Kanzi',
     note: 'Note', typing: '文字入力', flickflock: 'ふりっくふろっく', skillmap: 'スキルマップ', opnote: '操作ノート',
-    chat: 'Chat', world: 'World', japan: 'Japan', hobby: '趣味ハブ', office: 'オフィス', shogi: '将棋検討', soudan: '相談',
+    world: 'World', japan: 'Japan', hobby: '趣味ハブ', office: 'オフィス', shogi: '将棋検討', soudan: '相談',
     bodymap: '人体マップ',
 };
 const APP_PLACE = {
-    brain: '壁のカレンダー', reading: '本棚', stock: '金庫', note: 'ファイルキャビネット', diary: '社長の机の手帳',
-    memory: '研究室の棚', kanzi: '研究室の棚', typing: '研究室の棚', chat: '秘書の机の電話', world: '壁の世界地図',
+    brain: '壁のカレンダー', reading: '本棚', stock: '金庫', note: 'ファイルキャビネット',
+    memory: '研究室の棚', kanzi: '研究室の棚', typing: '研究室の棚', world: '壁の世界地図',
     japan: '壁の日本地図', cook: '給湯室', hobby: '休憩コーナーの将棋盤', shogi: '休憩コーナーの将棋盤',
     flickflock: 'システム部の机のモニター', office: '（このアプリ）',
 };
@@ -405,7 +405,7 @@ function wall() {
 
 // ---- 上の段：社長と秘書 ----
 
-// 社長の席：机の左に書類ケース（やりたいこと）、右に未決ボックス（未確認の報告書と判断待ち）、手元に手帳（Diary）
+// 社長の席：机の左に書類ケース（やりたいこと）、右に未決ボックス（未確認の報告書と判断待ち）
 // 未決ボックスの赤い数字と書類の束は、未確認の報告書の件数（2026-12-13、brain #-469。それまでは判断待ちの件数）
 function reportCount() { return portal?.未確認の報告書?.length || 0; }
 
@@ -430,9 +430,6 @@ function bossCell() {
         <rect x="${x0 + 38}" y="${deskTop - 24}" width="10" height="24" rx="1" fill="#ef6c00"/>
         <rect x="${x0 + 14}" y="${deskTop - 8}" width="36" height="8" rx="1" fill="#455a64"/>
       </g>
-      ${appProp('diary', `<rect x="${x0 + 100}" y="${deskTop - 18}" width="26" height="20" fill="transparent"/>
-        <rect x="${x0 + 103}" y="${deskTop - 9}" width="20" height="9" rx="1" fill="#8e244d" transform="rotate(-8 ${x0 + 113} ${deskTop - 4})"/>
-        <rect x="${x0 + 104}" y="${deskTop - 8}" width="2" height="8" fill="#f9a825" transform="rotate(-8 ${x0 + 113} ${deskTop - 4})"/>`, 'Diary（社長の机の手帳）')}
       <g class="prop" tabindex="0" role="button" aria-label="未決ボックス（未確認の報告書${waiting}件）" data-view="inbox">
         <rect x="${x0 + 132}" y="${deskTop - 36}" width="44" height="38" fill="transparent"/>
         ${stack}
@@ -443,7 +440,7 @@ function bossCell() {
     </g>`;
 }
 
-// 秘書の席：依頼がなくても座っている。頭上に片付けの確認待ちの件数、机に電話（Chat）
+// 秘書の席：依頼がなくても座っている。頭上に片付けの確認待ちの件数
 function secretaryCell(items) {
     const x0 = 180, deskTop = TOP + 62, px = x0 + 82;
     const cleanup = status?.片付け待ち?.length || 0;
@@ -463,9 +460,6 @@ function secretaryCell(items) {
         <rect x="${x0 + 26}" y="${deskTop}" width="128" height="10" rx="3" fill="#b08154"/>
         <rect x="${x0 + 30}" y="${deskTop + 10}" width="120" height="22" fill="#9a6d43"/>
       </g>
-      ${appProp('chat', `<rect x="${x0 + 118}" y="${deskTop - 16}" width="30" height="18" fill="transparent"/>
-        <rect x="${x0 + 122}" y="${deskTop - 8}" width="22" height="8" rx="2" fill="#263238"/>
-        <path d="M${x0 + 121} ${deskTop - 9} q12 -9 24 0 l-3 3 q-9 -5 -18 0z" fill="#37474f"/>`, 'Chat（秘書の机の電話）')}
       ${standing.map((it, n) => standingPerson(px + STAND_DX[n], deskTop + 32, SECRETARY.color, it.item, it.key)).join('')}
       ${badge}
       ${moreBadge(x0 + 140, deskTop - 50, '秘書', items.length - shown.length)}
