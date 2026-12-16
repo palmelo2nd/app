@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=49">
+    <link rel="stylesheet" href="css/style.css?v=50">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -716,6 +716,20 @@
                     <p class="placeholder-text">出典：EDINET（金融庁）のデータを加工して作成。毎日1回、有価証券報告書（訂正を含む）から業績8項目と配当実績を取り込み、株式分割を今の株数の基準にそろえます。取り込めなかった年はIRBANK由来の前の値のままです。</p>
                 </div>
 
+                <!-- [ST-FORECAST] 配当予想（決算短信）：保有と高配当・優待ラベルの内国株式について、会社のIRページの決算短信から
+                     tools/stock_local.py（scripts/fetch_div_forecast.py）が予想を取る。会社ごとの結果（stock/div_forecasts.csv）を見る -->
+                <div class="update-form status-panel">
+                    <p class="update-form-title">配当予想（会社の決算短信）</p>
+                    <div id="dividend-forecast-summary" class="update-status">「チェック」を押すと表示します。</div>
+                    <details>
+                        <summary>会社ごとの状態</summary>
+                        <div class="table-wrapper table-wrapper--limited">
+                            <table id="dividend-forecast-table" class="data-table"></table>
+                        </div>
+                    </details>
+                    <p class="placeholder-text">保有銘柄と、高配当か優待のラベルを付けた内国株式が対象です（ラベルの付け外しで次の回から変わります）。決算の時期だけ、会社のIRページの決算短信を見に行きます。自動取得を禁じている会社・読めなかった会社は、下の「1株配当の手動登録」で予想を登録してください。</p>
+                </div>
+
                 <!-- 銘柄別の配当履歴確認：証券コードを指定すると、その銘柄の年別配当（予想／実績）を一覧表示する -->
                 <div class="update-form">
                     <p class="update-form-title">銘柄別の1株配当</p>
@@ -1415,6 +1429,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=49"></script>
+<script type="module" src="js/app.js?v=50"></script>
 </body>
 </html>

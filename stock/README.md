@@ -217,6 +217,8 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 
 > **2026-12-14から（brain #-492）:** 1株配当（実績）と業績8項目は、EDINET（金融庁）の有価証券報告書から毎日自動で取り込む（2026-12-16から手元のPCの定期処理`tools/stock_local.py`が`scripts/fetch_edinet.py`を動かす。[docs/local.md](./docs/local.md)。資料は[docs/edinet.md](./docs/edinet.md)）。株式分割は今の株数の基準にそろえる。このモードの「現在の状態」は、取り込みの進み具合（書類一覧の範囲・報告書の件数・最後の失敗）と「知らせ」（読めない書類・分割の基準が決められない年。その年は前の値のまま）を出す。画面に「出典：EDINET（金融庁）のデータを加工して作成」を出す。EDINETで入らなかった古い年はIRBANK由来の値のまま。以下はIRBANKの頃の記録。
 
+> **配当予想（2026-12-16から、brain #-580）:** 保有・高配当か優待のラベル・業績スコア上位の追加分（合計400社）の内国株式は、会社のIRページの決算短信から、決算の時期だけ配当予想を取る（`scripts/fetch_div_forecast.py`、手元のPCの定期処理。資料は[docs/forecast.md](./docs/forecast.md)）。このモードの「配当予想（会社の決算短信）」に会社ごとの状態の表、「銘柄別の1株配当」に「会社予想（決算短信 yyyy/mm/dd）」が出る。自動取得を禁じている・読めない保有銘柄は、TOPの「要対応」に「配当予想の手入力をお願いします」と出るので、「1株配当の手動登録」で予想を登録する。
+
 過去実装（`past/(chk済)_C04_1_業績情報取得.ipynb`）を移植した、IRBANKからの年別1株配当（予想／実績）取得機能。`stock/dividends.csv`（列：`code, year, amount, is_forecast, updated_at`）を更新する。[3.4](#34-irbank企業id取得)と同じくIRBANKへのアクセスが必要なため、取得はローカル（Jupyter）実行のみ。
 
 - **対象**：`stock/irbank.csv`で`status=ok`かつURLが取得済みの銘柄（[3.4](#34-irbank企業id取得)の結果に従う。旧実装は`01_IDmap.csv`を直接参照していたが、EID・URLの取得と管理は[3.4](#34-irbank企業id取得)に一本化されているため、こちらの結果を入力として使う形に変更した）。

@@ -7,30 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=49';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=50';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=49';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=49';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=49';
+} from './modules/github.js?v=50';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=50';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=50';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=49';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=49';
-import { buildAttentionItems } from './modules/dashboardAttention.js?v=49';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=49';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=49';
+} from './modules/brokerCsv.js?v=50';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=50';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=50';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=50';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=50';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=49';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=49';
+} from './modules/portfolioScore.js?v=50';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=50';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=49';
+} from './modules/scoreConditions.js?v=50';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -100,6 +100,7 @@ const IRBANK_ASSET_TYPE = '内国株式'; // notebooks/C01_IRBANK企業ID取得.
 // delisted.csv/extra_targets.csvと同じ即時コミット方式）。2026-08-29追加
 const IRBANK_EXCLUDED_PATH = 'stock/irbank_excluded.csv';
 const IRBANK_EXCLUDED_HEADERS = ['code', 'note', 'updated_at'];
+const DIV_FORECASTS_PATH = 'stock/div_forecasts.csv'; // [ST-FORECAST] 決算短信の配当予想の会社ごとの結果（tools/stock_local.pyが毎日。2026-12-16、brain #-580）
 const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。2026-12-14からscripts/fetch_edinet.pyがEDINETの値で更新（古い年はIRBANK由来）
 const DIVIDEND_HEADERS = ['code', 'year', 'amount', 'is_forecast', 'updated_at'];
 const LABELS_PATH = 'stock/labels.csv';
@@ -272,7 +273,7 @@ function autoLoadDataupdateMode(mode) {
     else if (mode === 'dividend_history') loadDividendHistory();
     else if (mode === 'price')     { loadPriceFetchStatus(); loadFreshnessStatus(); }
     else if (mode === 'irbank')    loadIrbankStatus();
-    else if (mode === 'dividend')  loadDividendStatus();
+    else if (mode === 'dividend')  { loadDividendStatus(); loadForecastStatus(); }
     else if (mode === 'labels')    loadLabels();
     else if (mode === 'assetinfo') loadMasterFundList();
 }
@@ -368,7 +369,7 @@ async function loadDashboardSummary() {
 
     try {
         const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText, priceStatusText,
-            freshnessText, validationText, scheduleText, candidatesText, edinetStatusText] = await Promise.all([
+            freshnessText, validationText, scheduleText, candidatesText, edinetStatusText, forecastText] = await Promise.all([
             fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
             fetchFileIfExists(token, OWNER, MARKET_REPO, LATEST_PRICES_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
@@ -382,6 +383,7 @@ async function loadDashboardSummary() {
             fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTING_SCHEDULE_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DELISTING_CANDIDATES_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, EDINET_STATUS_PATH).catch(() => null),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, DIV_FORECASTS_PATH).catch(() => null),
         ]);
         if (seq !== dashboardLoadSeq) return;
 
@@ -431,6 +433,7 @@ async function loadDashboardSummary() {
             freshnessReport: freshnessText ? JSON.parse(freshnessText) : null,
             validationReport: validationText ? JSON.parse(validationText) : null,
             delistingSchedule: rowsOf(scheduleText), delistingCandidates: rowsOf(candidatesText),
+            forecastRows: rowsOf(forecastText),
         }, ATTENTION_LIMITS), masterMap);
     } catch (error) {
         if (seq !== dashboardLoadSeq) return;
@@ -3381,6 +3384,49 @@ async function loadDividendStatus() {
 
 document.getElementById('dividend-status-check-btn')?.addEventListener('click', loadDividendStatus);
 
+/** [ST-FORECAST] 決算短信の配当予想の会社ごとの結果（stock/div_forecasts.csv）を表示する（2026-12-16、brain #-580）。 */
+async function loadForecastStatus() {
+    const summaryEl = document.getElementById('dividend-forecast-summary');
+    const table = document.getElementById('dividend-forecast-table');
+    const token = getTokenValue();
+    if (!summaryEl || !token) return;
+    try {
+        const text = await fetchFileIfExists(token, OWNER, MARKET_REPO, DIV_FORECASTS_PATH);
+        if (!text) { summaryEl.textContent = '配当予想の取得はまだ動いていません（stock/div_forecasts.csvがありません）。'; return; }
+        const rows = parseCsv(text);
+        const count = s => rows.filter(r => r.status === s).length;
+        const last = rows.reduce((max, r) => (r.checked_at > max ? r.checked_at : max), '');
+        summaryEl.textContent = `対象${rows.length}社：取れた${count('ok')}社・手入力の会社${count('manual')}社・読めない${count('manual_needed')}社・`
+            + `未登録${count('unregistered')}社・失敗${count('error')}社（最後に見た日時 ${last || '－'}）`;
+        const order = { manual_needed: 0, error: 1, unregistered: 2, manual: 3, ok: 4 };
+        rows.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.code.localeCompare(b.code));
+        const thead = document.createElement('thead');
+        const hRow = document.createElement('tr');
+        ['コード', '名称', '状態', '年度', '予想（円）', '決算短信', 'メモ'].forEach(label => {
+            const th = document.createElement('th');
+            th.textContent = label;
+            hRow.appendChild(th);
+        });
+        thead.appendChild(hRow);
+        const tbody = document.createElement('tbody');
+        rows.forEach(r => {
+            const tr = document.createElement('tr');
+            [r.code, r.name, FORECAST_STATUS_LABEL[r.status] || r.status, r.fiscal_year, r.amount, r.source_date, r.message].forEach(v => {
+                const td = document.createElement('td');
+                td.textContent = v ?? '';
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        table.replaceChildren(thead, tbody);
+    } catch (error) {
+        console.error(error);
+        summaryEl.textContent = `状態の取得に失敗しました: ${error.message}`;
+    }
+}
+
+document.getElementById('dividend-status-check-btn')?.addEventListener('click', loadForecastStatus);
+
 /** 指定した証券コードの配当履歴（stock/dividends.csv）を年昇順で一覧表示する。 */
 document.getElementById('dividend-lookup-btn')?.addEventListener('click', async () => {
     const table = document.getElementById('dividend-lookup-table');
@@ -3390,7 +3436,14 @@ document.getElementById('dividend-lookup-btn')?.addEventListener('click', async 
     if (!token) { alert('トークンを入力してください'); return; }
 
     try {
-        const dividendsText = await fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH);
+        const [dividendsText, forecastText] = await Promise.all([
+            fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
+            fetchFileIfExists(token, OWNER, MARKET_REPO, DIV_FORECASTS_PATH).catch(() => null),
+        ]);
+        // [ST-FORECAST] 決算短信から取った予想は「会社予想（決算短信 yyyy/mm/dd）」と出す
+        const fc = (forecastText ? parseCsv(forecastText) : []).find(r => r.code === code && r.status === 'ok');
+        const kindOf = r => (r.is_forecast !== 'True' ? '実績'
+            : fc && fc.fiscal_year === r.year && fc.amount === r.amount ? `会社予想（決算短信 ${fc.source_date.replaceAll('-', '/')}）` : '予想');
         const rows = (dividendsText ? parseCsv(dividendsText) : [])
             .filter(r => r.code === code)
             .sort((a, b) => Number(a.year) - Number(b.year));
@@ -3416,7 +3469,7 @@ document.getElementById('dividend-lookup-btn')?.addEventListener('click', async 
         } else {
             rows.forEach(r => {
                 const tr = document.createElement('tr');
-                [r.year, r.amount, r.is_forecast === 'True' ? '予想' : '実績'].forEach(v => {
+                [r.year, r.amount, kindOf(r)].forEach(v => {
                     const td = document.createElement('td');
                     td.textContent = v ?? '';
                     tr.appendChild(td);

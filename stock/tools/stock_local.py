@@ -12,7 +12,8 @@ GitHubからはSoftHompoに403で断られ、EDINETのさかのぼりはGitHub�
 - 区切りの合間にも株価の守りを見るので、さかのぼりの途中でも朝の株価は取れる
 - 失敗が続いたら %LOCALAPPDATA%/stock_local/通知.md に書き、トーストで知らせる（BrainSyncと同じ形）。直ったら「解消」を書く
 - 状態の控え・記録は %LOCALAPPDATA%/stock_local/（state.json・run.log・通知.md）
-使い方：python -I stock_local.py [--prices-only | --edinet-only] [--force]
+- 配当予想（fetch_div_forecast.py）：株価のあと、EDINETの前に1日1回。決算の時期だけ会社のIRページを見に行く（[ST-FORECAST]）
+使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only] [--force]
   --force は株価の「20時間」「平日」「今日は確認済み」の止めを外す（9時前・通信の上限・間隔は外さない）
 """
 import datetime as dt
@@ -50,6 +51,8 @@ FAIL_NOTIFY = 2          # 続けてこの回数失敗したら知らせる
 PRICE_TRIES_PER_DAY = 2  # 株価：1日に取りに行く回数の上限（失敗した日に、EDINETの区切りごとに取りに行かないため）
 
 PRICE_PATHS = ["stock/prices", "stock/price_splits.csv", "stock/bulk_update_status.json", "stock/latest_prices.csv"]
+FORECAST_PATHS = ["stock/div_forecasts.csv", "stock/dividends.csv"]
+APP_STOCK = OFFICE / "app" / "data" / "app_data" / "stock"   # 配当予想の対象（holdings.csv・labels.csv）を読むだけ
 EDINET_PATHS = ["stock/edinet", "stock/edinet_status.json", "stock/financials.csv", "stock/financials_recent.csv", "stock/dividends.csv"]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -113,7 +116,7 @@ def record(st, kind, ok, message=""):
     st[key] = st.get(key, 0) + 1
     st[f"{kind}_last_error"] = f"{now():%Y-%m-%d %H:%M} {message}"
     if st[key] >= FAIL_NOTIFY and not st.get(f"{kind}_notified"):
-        what = "株価（SoftHompo）" if kind == "prices" else "EDINET"
+        what = {"prices": "株価（SoftHompo）", "forecast": "配当予想（決算短信）"}.get(kind, "EDINET")
         notify(f"{kind}：{st[key]}回続けて失敗",
                f"{what}の取得が続けて失敗しています：{message}\n"
                f"記録：{LOG_FILE}。株価・業績は前の値のままです。秘書が中身を見て、システム部へ回すか、判断が要るものだけご本人に伺ってください。")
@@ -225,6 +228,36 @@ def step_prices(st, force=False):
         save_state(st)
 
 
+# ===== 配当予想（決算短信。[ST-FORECAST]、2026-12-16、brain #-580） =====
+
+def step_forecast(st, force=False):
+    """1日1回。決算の時期かどうか・robots.txt・間隔は fetch_div_forecast.py が会社ごとに見る。"""
+    t = now()
+    if t.hour < OPEN_HOUR:
+        log(f"配当予想：動かしません（{OPEN_HOUR}時より前）")
+        return
+    if st.get("forecast_last_run", "")[:10] == t.date().isoformat() and not force:
+        log("配当予想：今日の分は済んでいます")
+        return
+    log("配当予想：開始")
+    touch_lock()
+    st["forecast_last_run"] = now().isoformat(timespec="seconds")
+    try:
+        git_ready()
+        code, tail = run_py("fetch_div_forecast.py", "--data-dir", str(DATA), "--app-data-dir", str(APP_STOCK),
+                            "--wait-seconds", str(WAIT_SECONDS), timeout=2 * 3600)   # 二重起動の印（180分）より短く
+        if code:
+            raise RuntimeError(f"fetch_div_forecast.pyが終了コード{code}：{tail}")
+        commit_push(FORECAST_PATHS, "chore: 決算短信から配当予想を更新（手元のPC）")
+        record(st, "forecast", True)
+        log("配当予想：完了")
+    except Exception as e:
+        log(f"配当予想：失敗 {e}")
+        record(st, "forecast", False, str(e))
+    finally:
+        save_state(st)
+
+
 # ===== EDINET =====
 
 def edinet_remaining():
@@ -294,9 +327,11 @@ def main():
     st = load_state()
     st["last_run"] = now().isoformat(timespec="seconds")
     try:
-        if "--edinet-only" not in sys.argv:
+        if "--edinet-only" not in sys.argv and "--forecast-only" not in sys.argv:
             step_prices(st, force)
-        if "--prices-only" not in sys.argv:
+        if "--prices-only" not in sys.argv and "--edinet-only" not in sys.argv:
+            step_forecast(st, force)
+        if "--prices-only" not in sys.argv and "--forecast-only" not in sys.argv:
             step_edinet(st, force)
     finally:
         save_state(st)

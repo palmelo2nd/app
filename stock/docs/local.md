@@ -12,6 +12,7 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-16、brain #-
 - **EDINET（`scripts/fetch_edinet.py`）:** さかのぼり（`edinet_status.json`の`backfill_done`がfalse）か取得待ちが残る間は、30分・一覧60日ずつに区切って時間の上限なしで続け、区切りごとにcommit・pushする。区切りの合間に株価の止めも見るので、さかのぼりの途中でも朝の株価は取れる。終われば1日1回、新しい報告書だけを取る。キーは`office/research/.env`の`EDINET_API_KEY`（画面・記録に出さない）
   - 止まっても続きから：一覧を取り終えた時点で進み具合を保存し、書類は50件ごとに保存する（値→書類の順に書くので、「済み」なのに値が無い書類はできない）。書類はdocIDごとに置き換えるので、取り直しても重複しない（2026-12-16、写しで強制終了→再開を試して、重複・欠落0）
   - 手元の最初のEDINETは、GitHubで12/16 18:33に始まった回（最長340分）が終わる12/17 0:30より後（`stock_local.py`の`EDINET_START_AFTER`）
+- **配当予想（`scripts/fetch_div_forecast.py`、2026-12-16、brain #-580）:** 株価のあと・EDINETの前に1日1回（9時以降）。決算の時期だけ会社のIRページを見に行く。詳しくは`docs/forecast.md`（`[ST-FORECAST]`）。`--forecast-only`で配当予想だけ動かせる。失敗が続いたときの知らせは株価・EDINETと同じ
 - **GitHub側:** `fetch-stock-prices-bulk.yml`と`fetch-edinet.yml`の予約は外した（手動の起動だけ残す。手元の処理と同時に動かさない）。銘柄の一覧の月1回（`update-listings.yml`）・品質チェック・鮮度チェック・修理用の手動の道具は、今のままGitHubで動く
 - **アプリ:** データタブ「株価更新」の「全銘柄更新」ボタンは外し、「取得の状態」に最後に取れた日（`covered_date`と`last_success_at`）と最後の失敗（`last_error`）を出す。失敗は今までどおりTOPの「要対応」にも出る
 - **知らせ:** 株価・EDINETがそれぞれ2回続けて失敗したら、`%LOCALAPPDATA%/stock_local/通知.md`に書き、トーストで知らせる（BrainSyncと同じ形）。直ったら「解消」を書く。記録は同じ場所の`run.log`、状態は`state.json`

@@ -2,6 +2,11 @@
 // (1) インポート — なし（Web標準APIのみ使用）
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// [ST-FORECAST] stock/div_forecasts.csvのstatusの呼び方
+export const FORECAST_STATUS_LABEL = {
+    ok: '決算短信から取得', manual: '手入力の会社', manual_needed: '決算短信を読めない',
+    unregistered: '決算短信の一覧が未登録', error: '取得に失敗',
+};
 
 /** 'YYYY-MM-DD…'からtodayまでの日数。日付として読めなければnull。 */
 function daysSince(dateText, today) {
@@ -24,6 +29,7 @@ function daysSince(dateText, today) {
  *     validationReport, // stock/validation_report.json（品質チェックの結果。無ければnull）
  *     delistingSchedule,   // stock/delisting_schedule.csvのparseCsv結果（東証の上場廃止一覧。予定を含む）
  *     delistingCandidates, // stock/delisting_candidates.csvのparseCsv結果（どちらの一覧でも確かめられない銘柄）
+ *     forecastRows,     // stock/div_forecasts.csvのparseCsv結果（決算短信の配当予想。[ST-FORECAST]。無ければ[]）
  *   }
  *   limits — { priceDays, holdingsDays, dividendDays, checkDays }（この日数を超えたら出す）
  * (3) メイン: 保有銘柄の上場廃止（予定を含む）・株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する。
@@ -89,11 +95,34 @@ export function buildAttentionItems(data, limits) {
 
     // 1株配当：計算に使えるものが無い／取得が古い
     const fetchedAt = new Map();
-    (dividendRows || []).forEach(r => { if (!fetchedAt.has(r.code) || fetchedAt.get(r.code) < r.updated_at) fetchedAt.set(r.code, r.updated_at); });
+    const touch = (code, at) => { if (at && (!fetchedAt.has(code) || fetchedAt.get(code) < at)) fetchedAt.set(code, at); };
+    (dividendRows || []).forEach(r => touch(r.code, r.updated_at));
+    // [ST-FORECAST] 決算短信から予想が取れている銘柄は、最後に決算短信の一覧を確かめた日を取得日とみなす（新しい決算短信が無い間も古くならない）
+    const forecastRows = data.forecastRows || [];
+    forecastRows.filter(r => r.status === 'ok').forEach(r => touch(r.code, r.checked_at));
     const noDividend = heldCodes.filter(c => !dividendCodes.has(c));
     if (noDividend.length) add('dividend-none', '1株配当がありません', 'dividend', noDividend, '年間配当は0円で計算しています。無配なら今年の分を0円で登録すると消えます');
-    const oldDividend = heldCodes.filter(c => dividendCodes.has(c) && daysSince(fetchedAt.get(c), today) > limits.dividendDays);
+    // [ST-FORECAST] 配当予想を自動で取らない会社（手入力と決めた・読めない・未登録・通信の失敗）。手入力した予想が新しければ出さない
+    // 判定は予想の行（is_forecast=True）の更新日だけで見る（EDINETが実績の行を書き直しても隠れないように）
+    const forecastAt = new Map();
+    // 台本が前に書いた予想（div_forecasts.csvのupdated_atと同じ日時）は手入力に数えない（取れなくなった会社がすぐ出るように）
+    const scriptAt = new Map(forecastRows.filter(r => r.updated_at).map(r => [r.code, r.updated_at]));
+    (dividendRows || []).filter(r => r.is_forecast === 'True' && scriptAt.get(r.code) !== r.updated_at).forEach(r => {
+        if (!forecastAt.has(r.code) || forecastAt.get(r.code) < r.updated_at) forecastAt.set(r.code, r.updated_at);
+    });
+    const needInput = forecastRows.filter(r => {
+        if (!heldCodes.includes(r.code) || r.status === 'ok') return false;
+        const d = daysSince(forecastAt.get(r.code), today);   // 予想の行が無ければnull（出す）
+        return !(d !== null && d <= limits.dividendDays);
+    });
+    const needInputCodes = new Set(needInput.map(r => r.code));
+    // 手入力のお願いに出す銘柄は、「古い」には重ねて出さない
+    const oldDividend = heldCodes.filter(c => dividendCodes.has(c) && !needInputCodes.has(c) && daysSince(fetchedAt.get(c), today) > limits.dividendDays);
     if (oldDividend.length) add('dividend-old', `1株配当が${limits.dividendDays}日以上前のものです`, 'dividend', oldDividend);
+    if (needInput.length) {
+        add('forecast-manual', '配当予想の手入力をお願いします', 'dividend', needInput.map(r => r.code),
+            needInput.map(r => `${r.code}：${FORECAST_STATUS_LABEL[r.status] || r.status}${r.message ? `（${r.message}）` : ''}`).join('、'));
+    }
 
     const noName = heldCodes.filter(c => !masterMap.get(c)?.name);
     if (noName.length) add('name', '名称が未登録です', 'assetinfo', noName);
