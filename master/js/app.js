@@ -1,8 +1,8 @@
 // キャッシュバスティング：index.html・このファイルのimport文の「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
 // 現在のバージョン: 14
-import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=31';
-import { mapSvg } from '../../index_common/js/modules/map.js?v=31';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=31';
+import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=32';
+import { mapSvg } from '../../index_common/js/modules/map.js?v=32';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=32';
 
 // Master（2026-11-02）：管理者（my）の動線用。3つの用途のトークンをここで保存しておき、リンクで各INDEXへ移る。
 // トークンは用途別INDEXと同じキー（index_pat_token_<データリポジトリ名>）に保存するだけで、移動先のINDEXが

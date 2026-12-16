@@ -1,7 +1,7 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 30
-import { loadToken, saveToken, activate } from './modules/storage.js?v=31';
-import { setupArea } from './modules/area.js?v=31';
+// 現在のバージョン: 32
+import { loadToken, saveToken, activate } from './modules/storage.js?v=32';
+import { setupArea } from './modules/area.js?v=32';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -42,6 +42,7 @@ const APPS = [
     { id: 'shogi',  name: '将棋検討', desc: '戦法ごとの研究ノート・棋譜・評価値', offline: true },
     { id: 'soudan', name: '相談', desc: 'スマホ・PCの使い方などをClaudeに聞く（家のPCが答える）', offline: true },
     { id: 'kakeibo', name: '家計簿', desc: '明細の入力・カレンダー・月別/年別/科目別・CSV出力', offline: true },
+    { id: 'yotei', name: '予定表', desc: '家族の予定と、予定ごとのメモのやり取り', offline: true },
 ];
 
 // (2) インプット: token  (3) メイン — GitHub Contents APIでapps.jsonを取得  (4) アウトプット — 表示するアプリIDの配列
