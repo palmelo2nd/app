@@ -7,13 +7,13 @@
 // recurring.js（dataModel.js・task.js）が内部importする分の「?v=N」は、値を変数化できず文字列として
 // 個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に一括で書き換える
 // こと（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
-import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=106';
-import { fetchFile, saveFile } from './modules/github.js?v=106';
-import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=106';
-import { mergeMainData, rowsEqual } from './modules/merge.js?v=106';
-import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=106';
-import { resolveMergeConflicts } from './views/conflictModal.js?v=106';
-import { exportToExcel, importFromExcel } from './modules/excel.js?v=106';
+import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=107';
+import { fetchFile, saveFile } from './modules/github.js?v=107';
+import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=107';
+import { mergeMainData, rowsEqual } from './modules/merge.js?v=107';
+import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=107';
+import { resolveMergeConflicts } from './views/conflictModal.js?v=107';
+import { exportToExcel, importFromExcel } from './modules/excel.js?v=107';
 import {
     RECURRING_FREQ_KEY,
     RECURRING_FREQ_OPTIONS,
@@ -24,8 +24,8 @@ import {
     stringifyChildTemplates,
     getRecurringTemplatesValue,
     RECURRING_TEMPLATE_KEY
-} from './modules/recurring.js?v=106';
-import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=106';
+} from './modules/recurring.js?v=107';
+import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=107';
 import {
     parseJpDatetime,
     formatJpDatetime,
@@ -52,7 +52,7 @@ import {
     getRowKind,
     setSystemField,
     getSystemInfo
-} from './modules/task.js?v=106';
+} from './modules/task.js?v=107';
 import {
     isDayPlanRow,
     isTaskDoneForCalendar,
@@ -67,24 +67,24 @@ import {
     getPriorityDotClass,
     taskOrganizeStatusRank,
     detachDayPlanRefs
-} from './modules/calendar.js?v=106';
+} from './modules/calendar.js?v=107';
 import {
     computeMasterWarnings as computeMasterWarningsM
-} from './modules/master.js?v=106';
-import { createProjectTreeView } from './views/projectTree.js?v=106';
-import { createMindMapView } from './views/mindMap.js?v=106';
-import { createGanttView } from './views/gantt.js?v=106';
-import { createWorkCalendarView } from './views/workCalendar.js?v=106';
-import { createInfoView } from './views/info.js?v=106';
-import { createReportView } from './views/report.js?v=106';
-import { createDayPlanView } from './views/dayPlan.js?v=106';
-import { createWeekPlanView } from './views/weekPlan.js?v=106';
-import { createTaskListsView } from './views/taskLists.js?v=106';
-import { createProjectAdminView } from './views/projectAdmin.js?v=106';
-import { createRecurringListView } from './views/recurringList.js?v=106';
-import { createFiltersView } from './views/filters.js?v=106';
-import { createTaskTableView } from './views/taskTable.js?v=106';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=106';
+} from './modules/master.js?v=107';
+import { createProjectTreeView } from './views/projectTree.js?v=107';
+import { createMindMapView } from './views/mindMap.js?v=107';
+import { createGanttView } from './views/gantt.js?v=107';
+import { createWorkCalendarView } from './views/workCalendar.js?v=107';
+import { createInfoView } from './views/info.js?v=107';
+import { createReportView } from './views/report.js?v=107';
+import { createDayPlanView } from './views/dayPlan.js?v=107';
+import { createWeekPlanView } from './views/weekPlan.js?v=107';
+import { createTaskListsView } from './views/taskLists.js?v=107';
+import { createProjectAdminView } from './views/projectAdmin.js?v=107';
+import { createRecurringListView } from './views/recurringList.js?v=107';
+import { createFiltersView } from './views/filters.js?v=107';
+import { createTaskTableView } from './views/taskTable.js?v=107';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=107';
 
 // 画面右上の「vバッジ」表示（top-barの「キャッシュ更新」ボタン右）。import.meta.urlはこのモジュール
 // 自身の完全URL（?v=N込み）を返すため、キャッシュバスティングの値を別途手入力・同期する必要がない
@@ -113,6 +113,8 @@ function setMainData(rows) {
 let lastSyncedMarkdown = null;   // 直近でGitHub/キャッシュと一致している状態のMarkdown（未保存差分の判定基準）
 let saveConflictPending = false; // true: 自動保存が他デバイスとの更新競合を検出し、自動マージを保留中（手動保存で解決するまでtrue）
 let currentCategory   = 'すべて';        // カテゴリフィルタの選択値
+// 上部のカテゴリの選択の表示名（2026-12-16、brain #-540。値は日本語のまま、表示だけ英語）
+const CATEGORY_LABEL_EN = { 'すべて': 'All', '仕事': 'Work', '家庭': 'Home', '自分': 'Owner', '分類': 'Category' };
 let categoryInitialized = false;         // 初回ロード時にデフォルトカテゴリを設定済みか
 
 // ===== 新方式（親ID）タブ用の状態 =====
@@ -203,7 +205,7 @@ function writeLocalCache(markdown) {
     const base = (lastSyncedMarkdown !== null && markdown !== lastSyncedMarkdown) ? lastSyncedMarkdown : null;
     if (saveCache(markdown, currentSha, base) || cacheFailureWarned) return;
     cacheFailureWarned = true; // 編集のたびに出ると作業の邪魔になるため、知らせるのは1回だけ
-    alert('端末内への一時保存に失敗しました（端末の保存容量が足りない可能性があります）。変更が消えないよう、「保存」を押してGitHubへ保存してください。');
+    alert('端末内への一時保存に失敗しました（端末の保存容量が足りない可能性があります）。変更が消えないよう、「Save」を押してGitHubへ保存してください。');
 }
 
 /** 現在の内容を端末内キャッシュへ書き、未保存差分バッジを更新する（GitHubへの保存・読込の直後に使う） */
@@ -475,8 +477,8 @@ async function loadFromGithubNow(token, silent) {
 
             if (!silent) {
                 alert(conflicts.length > 0
-                    ? `未保存の変更が残っていたため、リモートの最新内容とマージしました（${conflicts.length}件の競合はご指定の内容で解決しました）。内容を確認し、「保存」してください。`
-                    : '未保存の変更を保持したまま、リモートの最新内容を取り込みました。内容を確認し、必要なら「保存」してください。');
+                    ? `未保存の変更が残っていたため、リモートの最新内容とマージしました（${conflicts.length}件の競合はご指定の内容で解決しました）。内容を確認し、「Save」してください。`
+                    : '未保存の変更を保持したまま、リモートの最新内容を取り込みました。内容を確認し、必要なら「Save」してください。');
             }
             return;
         }
@@ -570,7 +572,7 @@ async function handleSaveConflict(token) {
     } catch (error) {
         console.error(error);
         setNetworkStatus('<span class="status-badge offline-badge">オフライン（未同期）</span>');
-        alert('他端末の更新との自動マージに失敗しました。変更は端末内に保存されています。時間をおいて再度「保存」を押してください。');
+        alert('他端末の更新との自動マージに失敗しました。変更は端末内に保存されています。時間をおいて再度「Save」を押してください。');
     }
 }
 
@@ -642,7 +644,7 @@ async function saveToGithubNow(token, silent) {
 
         setNetworkStatus('<span class="status-badge offline-badge">オフライン（未同期）</span>');
         if (!silent) {
-            alert('現在通信ができません。変更はデバイス内に一時保存されました。電波の良い場所に移動してから、再度「保存」を押して同期してください。');
+            alert('現在通信ができません。変更はデバイス内に一時保存されました。電波の良い場所に移動してから、再度「Save」を押して同期してください。');
         }
     }
 }
@@ -856,7 +858,8 @@ function renderCategoryFilter() {
                 renderSummary();
             });
 
-            label.append(input, document.createTextNode(cat));
+            // 2026-12-16（brain #-540）：表示名だけ英語にする。値（data.mdのカテゴリ）は日本語のまま
+            label.append(input, document.createTextNode(CATEGORY_LABEL_EN[cat] || cat));
             container.appendChild(label);
         });
     });
