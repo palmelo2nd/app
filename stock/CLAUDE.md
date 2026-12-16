@@ -19,7 +19,7 @@
 | `[ST-PRICE]` | 株価の取得・自動更新・品質チェック | `docs/prices.md` | `scripts/fetch_softhompo.py`・`scripts/softhompo.py`・`scripts/rebuild_softhompo.py`・`scripts/build_latest_prices.py`・`scripts/validate_prices.py`・`scripts/check_freshness.py`・`scripts/clean_missing_close.py`・`scripts/remove_price_dates.py`・`scripts/trim_old_years.py`・`../.github/workflows/fetch-stock-prices-bulk.yml`・`../.github/workflows/validate-stock-prices.yml`・`../.github/workflows/check-price-freshness.yml`・`../.github/workflows/clean-missing-close.yml`・`../.github/workflows/remove-price-dates.yml` |
 | `[ST-EDINET]` | 業績8項目・配当実績の取得（EDINETの有価証券報告書。株式分割を今の基準にそろえる） | `docs/edinet.md` | `scripts/fetch_edinet.py`・`scripts/edinet.py`・`scripts/build_split_history.py`・`../.github/workflows/fetch-edinet.yml`・`js/app.js`（`loadDividendStatus`）・`js/modules/dashboardAttention.js` |
 | `[ST-LOCAL]` | 株価・EDINETを手元のPCの定期処理で取る（タスクスケジューラ「StockLocal」。2026-12-16、brain #-579） | `docs/local.md` | `tools/stock_local.py`・`tools/register_task.ps1`・`js/app.js`（`loadPriceFetchStatus`） |
-| `[ST-FORECAST]` | 配当予想を会社の決算短信から取る（保有と高配当・優待ラベルの内国株式。2026-12-16、brain #-580） | `docs/forecast.md` | `scripts/fetch_div_forecast.py`・`tools/stock_local.py`（`step_forecast`）・`js/app.js`（`loadForecastStatus`）・`js/modules/dashboardAttention.js` |
+| `[ST-FORECAST]` | 配当予想を会社の決算短信から取る（保有・ラベルと、配当のある内国株式の全部3,206社。2026-12-16、brain #-580・#-581） | `docs/forecast.md` | `scripts/fetch_div_forecast.py`・`tools/stock_local.py`（`step_forecast`）・`js/app.js`（`loadForecastStatus`）・`js/modules/dashboardAttention.js` |
 | `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | （旧`notebooks/C01`・`C07`は2026-12-13に`data/stock_archive/code_notebooks_irbank/`へ移した。実行しない） |
 | `[ST-SCORE]` | SIM・DEF・業績スコア | `docs/scores.md` | `js/modules/defensiveScore.js`・`js/modules/financialScore.js`・`js/modules/portfolioScore.js`・`js/modules/scoreConditions.js`・`js/modules/holdingsSummary.js` |
 | `[ST-UPLOAD]` | TOPのまとめてアップロード（中身で種類を判定し、保有銘柄・売買履歴・配当履歴を更新。計画書：`app_data/docs/stock/261209_まとめてアップロード.md`） | `README.md`（2. TOP） | `js/modules/brokerCsv.js`（`detectBrokerCsvKind`）・`js/app.js`（`importUploadedText`・`save*ToGitHub`・登録に続くスコア計算`runScoreAfterUpload`） |
@@ -126,7 +126,7 @@ brainアプリと異なり、stockは銘柄数×期間で合計データ量が�
 
 - 業績8項目（`financials*.csv`）と配当実績（`dividends.csv`）は、EDINETの有価証券報告書から毎日取り、株式分割を今の株数の基準にそろえて書く。配当・EPSはその年の報告書の値だけを使う。EDINETで入らなかった古い年はIRBANK由来のまま（2026-12-14、brain #-492） → `docs/edinet.md`（`[ST-EDINET]`）
 
-- 配当予想は、保有と高配当・優待ラベルの内国株式だけ、会社のIRページの決算短信から決算の時期に取る。自動取得を禁じている会社は手入力（2026-12-16、brain #-580） → `docs/forecast.md`（`[ST-FORECAST]`）
+- 配当予想は、保有・ラベルと配当のある内国株式の全部（2026-12-17、#-581で3,206社）を対象に、会社のIRページの決算短信から決算の時期に取る。自動取得を禁じている会社・一覧がJavaScriptの会社は手入力（2026-12-16、brain #-580） → `docs/forecast.md`（`[ST-FORECAST]`）
 
 - IRBANK企業ID取得（旧`notebooks/C01`）は規約により実行しない。ノートブックは非公開の`data/stock_archive/code_notebooks_irbank/`へ移した → `docs/irbank.md`（`[ST-IRBANK]`）
 
