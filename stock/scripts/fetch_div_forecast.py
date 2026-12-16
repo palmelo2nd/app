@@ -196,6 +196,8 @@ def find_latest(html: str, base: str, link_regex: str) -> tuple[str, str] | None
 def _matching_links(html: str, base: str, link_regex: str):
     pat = re.compile(link_regex or DEFAULT_LINK, re.I)
     skip = re.compile(SKIP_LINK, re.I)
+    # HTMLのコメントの中の未公開の枠（松本油脂製薬、#-581）を最新に選ばないよう、コメントは除く
+    html = re.sub(r"<!--.*?-->", " ", html, flags=re.S)
     for m in re.finditer(r"<a\b([^>]*)>(.*?)</a>", html, re.S | re.I):
         h = re.search(r"""href\s*=\s*["']([^"']+)["']""", m.group(1), re.I)
         if not h:
@@ -229,6 +231,8 @@ def norm(s: str) -> str:
     s = unicodedata.normalize("NFKC", s).replace("〜", "~")
     # 和暦で書く会社がある（令和8年8月期 → 2026年8月期）
     s = re.sub(r"令和\s*(\d{1,2}|元)\s*年", lambda m: f"{2018 + (1 if m.group(1) == '元' else int(m.group(1)))}年", s)
+    # 平成も直す（直さないと一覧の「平成31年3月期」が2けたの年＝令和として2049年になり、最新に選ばれる。寺崎電気産業、#-581）
+    s = re.sub(r"平成\s*(\d{1,2}|元)\s*年", lambda m: f"{1988 + (1 if m.group(1) == '元' else int(m.group(1)))}年", s)
     # 太字を重ね書きしたPDFは「年1月期年1月期年1月期」のように同じ文字が繰り返して読める。日本語を含む繰り返しだけ1つにする
     # （数字だけの繰り返しは配当の表の値かもしれないので触らない）
     return REPEAT.sub(lambda m: m.group(1) if CJK.search(m.group(1)) else m.group(0), s)
