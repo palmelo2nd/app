@@ -2,7 +2,7 @@
 """
 SoftHompoから未取得の日の終値を取り、全銘柄の株価CSV（stock/prices/{code}.csv）へ足すスクリプト（2026-12-11、brain #-458）。
 
-fetch-stock-prices-bulk.ymlが平日の朝に実行する。全銘柄で1ファイルなので、通信はページ1回＋未取得の日の分だけ。
+手元のPCの定期処理（stock/tools/stock_local.py、2026-12-16〜。GitHubからはSoftHompoに403で断られるため。brain #-579）が平日の朝に実行する。全銘柄で1ファイルなので、通信はページ1回＋未取得の日の分だけ。
   - その日の確認を終えていれば何もしない（個人のサイトのため、1日1回にとどめる。--forceで確認し直す）
   - 取引のない銘柄（終値が「－」）は、その日の行を足さない
   - 分割・併合のフラグがあれば、比率を値動きから推定して過去の値を直す。決めきれないものは保留にして知らせる
@@ -183,6 +183,8 @@ def main():
     parser.add_argument("--data-dir", default="../../../data/stock_data/stock", help="stock_dataのstockフォルダ")
     parser.add_argument("--asset-types", default="内国株式,ETF・ETN", help="master.csvから対象にするasset_type（カンマ区切り）")
     parser.add_argument("--force", action="store_true", help="その日の確認が済んでいても、もう一度確かめる")
+    parser.add_argument("--max-requests", type=int, default=0, help="1回の実行での通信の上限（0は上限なし）。超えたら打ち切る")
+    parser.add_argument("--wait-seconds", type=float, default=WAIT_SECONDS, help="続けて取るときの間隔（秒）")
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -203,8 +205,10 @@ def main():
 
     def get(path: str) -> bytes:
         nonlocal requests
+        if args.max_requests and requests >= args.max_requests:
+            raise RuntimeError(f"通信の上限（{args.max_requests}回）に達したため打ち切りました")
         if requests:
-            time.sleep(WAIT_SECONDS)
+            time.sleep(max(args.wait_seconds, WAIT_SECONDS))
         requests += 1
         return download(path)
 
@@ -249,6 +253,7 @@ def main():
         covered_date=covered,
         finished_at=now_dt.isoformat(timespec="seconds"),
         last_error=f"{today} {error}" if error else "",
+        **({} if error else {"last_success_at": now_dt.isoformat(timespec="seconds")}),
         pending_splits=sorted({s["code"] for s in splits if s["status"] == "pending"}),
     )
     # 知らせは1週間残す（TOPの「要対応」に出す）

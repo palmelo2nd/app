@@ -3,15 +3,10 @@ name: Fetch Stock Prices (Bulk)
 
 # 全銘柄の終値を、SoftHompoの日別ファイル（全銘柄で1ファイル）から取って銘柄別のCSVへ足す。
 # 2026-12-11にyfinanceから切り替えた（brain #-458）。要否の判定・取得・分割の調整はfetch_softhompo.pyが行う。
+# 2026-12-16から、取得は手元のPCの定期処理（stock/tools/stock_local.py）が行う。SoftHompoがGitHubからの取得を
+# 403で断るため（brain #-579）。予約（schedule）は外し、アプリのボタンも外した。手動の起動だけ残している（たいてい403で失敗する）。
 on:
-  workflow_dispatch: # アプリの「全銘柄更新」ボタン
-  schedule:
-    # 前の営業日の分が翌営業日の朝（8時半ごろ）に出る。GitHubの定期実行は遅れ・失敗があるため3回予約し、
-    # その日の確認が済んでいれば何もしない（個人のサイトのため、取りに行くのは1日1回）。
-    # 時刻はUTC。JST＝UTC＋9時間。3本ともJSTの月〜金。時刻を変える場合は stock/docs/prices.md も更新すること。
-    - cron: '17 0 * * 1-5' # JST 9:17
-    - cron: '47 3 * * 1-5' # JST 12:47
-    - cron: '23 8 * * 1-5' # JST 17:23
+  workflow_dispatch:
 
 # stock/prices へ書き込む他のワークフローと同じグループ名にして、同時書き込みを防ぐ。
 concurrency:

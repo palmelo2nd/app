@@ -189,7 +189,7 @@ modules配下の関数は4段落構成でexportする：(1) インポート → 
 
 ### 3.3 保存データの確認
 
-- **全銘柄更新（2026-12-11作り直し、brain #-458）**：`fetch-stock-prices-bulk.yml`を起動し、SoftHompoの日別ファイル（全銘柄で1ファイル）から未取得の日の終値を足す。平日の朝（JST 9:17・12:47・17:23に予約し、その日の最初に成功した1回だけ）に自動で走るので、押すのは自動の分が失敗していたときだけでよい。取りに行くのは1日1回で、済んでいれば何も変わらない。反映は翌営業日の朝で、当日の途中の値は入らない。取引のない銘柄はその日の行を足さない。株式分割は当日に推定して過去の株価を直し、翌月の分割データで確かめる。仕組みは[docs/prices.md](./docs/prices.md)。
+- **取得の状態（2026-12-16、brain #-579）**：株価は手元のPCの定期処理（タスクスケジューラ「StockLocal」）が平日の朝に、SoftHompoの日別ファイル（全銘柄で1ファイル）から未取得の日の終値を足す（GitHubからはSoftHompoに403で断られるため、「全銘柄更新」ボタンは外した）。ここには最後に取れた日と最後の失敗を出す。取りに行くのは1日1回で、反映は翌営業日の朝、当日の途中の値は入らない。取引のない銘柄はその日の行を足さない。株式分割は当日に推定して過去の株価を直し、翌月の分割データで確かめる。仕組みは[docs/local.md](./docs/local.md)・[docs/prices.md](./docs/prices.md)。
   - 取得に失敗した・分割の比率が決まらない（保有銘柄のみ）・間の日が抜けている可能性があるときは、TOPの「要対応」に出る
   - 日経平均は連動ETFの1321（`stock/prices/1321.csv`）で代える
   - 銘柄を絞る「主要銘柄更新」と「まとめて再取得」は廃止した（全銘柄で1ファイルのため）
@@ -215,7 +215,7 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 
 ### 3.5 配当情報取得
 
-> **2026-12-14から（brain #-492）:** 1株配当（実績）と業績8項目は、EDINET（金融庁）の有価証券報告書から毎日自動で取り込む（`.github/workflows/fetch-edinet.yml`・`scripts/fetch_edinet.py`。資料は[docs/edinet.md](./docs/edinet.md)）。株式分割は今の株数の基準にそろえる。このモードの「現在の状態」は、取り込みの進み具合（書類一覧の範囲・報告書の件数・最後の失敗）と「知らせ」（読めない書類・分割の基準が決められない年。その年は前の値のまま）を出す。画面に「出典：EDINET（金融庁）のデータを加工して作成」を出す。EDINETで入らなかった古い年はIRBANK由来の値のまま。以下はIRBANKの頃の記録。
+> **2026-12-14から（brain #-492）:** 1株配当（実績）と業績8項目は、EDINET（金融庁）の有価証券報告書から毎日自動で取り込む（2026-12-16から手元のPCの定期処理`tools/stock_local.py`が`scripts/fetch_edinet.py`を動かす。[docs/local.md](./docs/local.md)。資料は[docs/edinet.md](./docs/edinet.md)）。株式分割は今の株数の基準にそろえる。このモードの「現在の状態」は、取り込みの進み具合（書類一覧の範囲・報告書の件数・最後の失敗）と「知らせ」（読めない書類・分割の基準が決められない年。その年は前の値のまま）を出す。画面に「出典：EDINET（金融庁）のデータを加工して作成」を出す。EDINETで入らなかった古い年はIRBANK由来の値のまま。以下はIRBANKの頃の記録。
 
 過去実装（`past/(chk済)_C04_1_業績情報取得.ipynb`）を移植した、IRBANKからの年別1株配当（予想／実績）取得機能。`stock/dividends.csv`（列：`code, year, amount, is_forecast, updated_at`）を更新する。[3.4](#34-irbank企業id取得)と同じくIRBANKへのアクセスが必要なため、取得はローカル（Jupyter）実行のみ。
 
@@ -520,7 +520,7 @@ TOP／データ／スコア／Infoの4ページを切り替える（データペ
 
 | ワークフロー（`.github/workflows/`） | 対応スクリプト | 起動元 | 内容 |
 |---|---|---|---|
-| `fetch-stock-prices-bulk.yml` | `fetch_softhompo.py`・`build_latest_prices.py` | [3.3 保存データの確認](#33-保存データの確認)「全銘柄更新」ボタン／`schedule`で平日の朝に自動実行（JST 9:17・12:47・17:23に予約し、その日の最初に成功した1回だけ取得） | SoftHompoの日別ファイルから全銘柄の終値を足し、分割を調整し、最新株価の一覧を作る（2026-12-11にyfinanceから切り替え） |
+| `fetch-stock-prices-bulk.yml` | `fetch_softhompo.py`・`build_latest_prices.py` | 手動の起動だけ（2026-12-16に予約とボタンを外した。毎日の取得は手元のPCの`tools/stock_local.py`。brain #-579） | SoftHompoの日別ファイルから全銘柄の終値を足し、分割を調整し、最新株価の一覧を作る（2026-12-11にyfinanceから切り替え） |
 | `check-price-freshness.yml` | `check_freshness.py --exclude-file`（`stock/delisted.csv`） | [3.3](#33-保存データの確認)の「チェック」 | 銘柄ごとの最終日付を集計し`stock/freshness_report.json`を出力（上場廃止登録銘柄は除外） |
 | `validate-stock-prices.yml` | `validate_prices.py --exclude-file`（`stock/delisted.csv`） | [3.3](#33-保存データの確認)の「チェック」 | 終値欠損・重複日付・並び順・1321の取引日（2021年11月以前のみ）との突き合わせによる欠損日を検出し`stock/validation_report.json`を出力（上場廃止登録銘柄は除外） |
 | `clean-missing-close.yml` | `clean_missing_close.py` | アプリ未接続（GitHub Actionsタブから手動実行） | 旧`fetch_prices.py`（削除済み）が保存した終値空行を一括除去する一回限りの修復用 |

@@ -18,6 +18,7 @@
 | `[ST-TARGET]` | 更新の対象（上場廃止・master外の継続更新） | `docs/targets.md` | `scripts/update_listings.py`・`../.github/workflows/update-listings.yml`・`scripts/build_stock_master.py`・`scripts/fetch_softhompo.py` |
 | `[ST-PRICE]` | 株価の取得・自動更新・品質チェック | `docs/prices.md` | `scripts/fetch_softhompo.py`・`scripts/softhompo.py`・`scripts/rebuild_softhompo.py`・`scripts/build_latest_prices.py`・`scripts/validate_prices.py`・`scripts/check_freshness.py`・`scripts/clean_missing_close.py`・`scripts/remove_price_dates.py`・`scripts/trim_old_years.py`・`../.github/workflows/fetch-stock-prices-bulk.yml`・`../.github/workflows/validate-stock-prices.yml`・`../.github/workflows/check-price-freshness.yml`・`../.github/workflows/clean-missing-close.yml`・`../.github/workflows/remove-price-dates.yml` |
 | `[ST-EDINET]` | 業績8項目・配当実績の取得（EDINETの有価証券報告書。株式分割を今の基準にそろえる） | `docs/edinet.md` | `scripts/fetch_edinet.py`・`scripts/edinet.py`・`scripts/build_split_history.py`・`../.github/workflows/fetch-edinet.yml`・`js/app.js`（`loadDividendStatus`）・`js/modules/dashboardAttention.js` |
+| `[ST-LOCAL]` | 株価・EDINETを手元のPCの定期処理で取る（タスクスケジューラ「StockLocal」。2026-12-16、brain #-579） | `docs/local.md` | `tools/stock_local.py`・`tools/register_task.ps1`・`js/app.js`（`loadPriceFetchStatus`） |
 | `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | （旧`notebooks/C01`・`C07`は2026-12-13に`data/stock_archive/code_notebooks_irbank/`へ移した。実行しない） |
 | `[ST-SCORE]` | SIM・DEF・業績スコア | `docs/scores.md` | `js/modules/defensiveScore.js`・`js/modules/financialScore.js`・`js/modules/portfolioScore.js`・`js/modules/scoreConditions.js`・`js/modules/holdingsSummary.js` |
 | `[ST-UPLOAD]` | TOPのまとめてアップロード（中身で種類を判定し、保有銘柄・売買履歴・配当履歴を更新。計画書：`app_data/docs/stock/261209_まとめてアップロード.md`） | `README.md`（2. TOP） | `js/modules/brokerCsv.js`（`detectBrokerCsvKind`）・`js/app.js`（`importUploadedText`・`save*ToGitHub`・登録に続くスコア計算`runScoreAfterUpload`） |
@@ -117,6 +118,8 @@ brainアプリと異なり、stockは銘柄数×期間で合計データ量が�
 - 配当履歴（`stock/dividend_history.csv`）は売買履歴と全く同じ構造を踏襲する（2026-10-08追加） → `docs/dividend.md`（`[ST-DIV]`）
 
 - 上場廃止は、東証の上場廃止一覧で廃止日を過ぎたものだけ月1回自動で`stock/delisted.csv`へ登録し、それ以外は候補を出して人が登録する。新しく上場した会社はEDINETの会社一覧から足す（2026-12-14） → `docs/targets.md`（`[ST-TARGET]`）
+
+- 株価とEDINETは、手元のPCの定期処理（StockLocal）で取る。GitHubからはSoftHompoに断られるため（2026-12-16） → `docs/local.md`（`[ST-LOCAL]`）
 
 - 株価はSoftHompoの日別ファイルから平日の朝に1日1回取る。分割は当日に推定して直し、翌月の分割データで確かめる。yfinanceは使わない（Yahooの規約。2026-12-11） → `docs/prices.md`（`[ST-PRICE]`）
 

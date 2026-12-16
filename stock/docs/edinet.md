@@ -5,6 +5,7 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-14、brain #-
 ### 業績8項目と配当実績は、EDINETの有価証券報告書から毎日取る
 
 - **Why:** それまでのIRBANKは、利用規約で自動取得が禁止されていた（`docs/irbank.md`）。取得元はご本人がEDINET（金融庁のAPI、無料）に決めた。経緯と、情報部が10社で試した結果：`office/works/261211_株価データの取得元.md`の「システム部への要件（配当実績・業績・配当予想、EDINET）」、`research/調査/2026-12-11_株価データの取得元.md`の「EDINETを10社で試した結果」
+- **2026-12-16から手元のPCで取る（brain #-579）:** GitHubの6時間の制限でさかのぼりが遅いため、タスクスケジューラ「StockLocal」（`tools/stock_local.py`）が毎日9:30とログオン時に動かす。さかのぼりの間は時間の上限なしで30分ずつ区切って続ける。仕組みは`docs/local.md`（`[ST-LOCAL]`）。`fetch-edinet.yml`の予約は外し、手動の起動だけ残した。下の「1回300分まで」「毎日JST 6:23」はGitHubの頃の記録
 - **取得（`fetch-edinet.yml` → `scripts/fetch_edinet.py`、部品は`scripts/edinet.py`）:** 毎日JST 6:23に1回（時刻を変えるときはワークフローのcron行も直す）
   1. 前回の続きの日から昨日までの書類一覧（`documents.json?type=2`）を取り、上場中の内国株式（`master.csv`−`delisted.csv`）の有価証券報告書（`docTypeCode` 120）と訂正（130）を`edinet/docs.csv`の取得待ちに足す（取り下げ・CSVの無い書類は除く）。取れなかった日は次の回に取り直す
   2. 初回は10年前まで、1回に400日ずつさかのぼって一覧を取る（`edinet_status.json`の`list_backfill_from`。`backfill_done`で終わり）

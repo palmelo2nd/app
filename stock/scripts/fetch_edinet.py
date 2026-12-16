@@ -3,7 +3,7 @@
 EDINET（金融庁）のAPIから有価証券報告書を取り、内国株式の業績8項目（financials.csv）と配当実績（dividends.csv）を
 今の株数の基準にそろえて書くスクリプト（2026-12-14、brain #-492。IRBANKの自動取得の代わり）。
 
-fetch-edinet.yml が毎日1回実行する。
+手元のPCの定期処理（stock/tools/stock_local.py、2026-12-16〜。brain #-579）が毎日1回実行する。
   1. 書類一覧：前回の続きの日から昨日までの日付ごとの一覧（documents.json?type=2）を取り、上場中の内国株式の
      有価証券報告書（docTypeCode 120）と訂正（130）を edinet/docs.csv の取得待ちに足す。取れなかった日は次の回に取り直す
   2. 過去の分（初回）：10年前まで、1回に --backfill-days 日ずつ、さかのぼって一覧を取る
@@ -37,6 +37,7 @@ API = "https://api.edinet-fsa.go.jp/api/v2/"
 WAIT_SECONDS = 1.1
 YEARS_BACK = 10
 NOTICE_LIMIT = 300
+SAVE_EVERY = 50  # 書類をこの件数ごとに保存する（手元のPCで止まっても失うのは1分ほど。2026-12-16、brain #-579。前は200）
 DOC_HEADERS = ["doc_id", "code", "doc_type", "parent_doc_id", "period_end", "submitted", "status", "message", "updated_at"]
 VALUE_HEADERS = ["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.RAW_FIELDS
 FIN_HEADERS = ["code", "metric", "year", "value", "is_forecast", "updated_at"]
@@ -129,6 +130,13 @@ def write_csv(path: Path, rows: list[dict], headers: list[str]):
         w = csv.DictWriter(f, fieldnames=headers, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
+    tmp.replace(path)
+
+
+def write_status(path: Path, status: dict):
+    """一時ファイルを経て置き換える（書く途中で止まっても壊れた状態ファイルを残さない）。"""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(status, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(path)
 
 
@@ -263,7 +271,7 @@ def fetch_docs(client: Client, docs: dict, values: dict, deadline: float, max_do
             notices.append({"code": doc["code"], "doc_id": doc["doc_id"], "message": f"読めません：{e}", "date": now[:10]})
         doc["updated_at"] = now
         done += 1
-        if done % 200 == 0:
+        if done % SAVE_EVERY == 0:
             log(f"  書類 {done}件")
             if save:
                 save()  # 途中で止まっても取った分が残るように
@@ -411,8 +419,13 @@ def main():
                 if d["code"] not in codes and d["status"] == "queued":
                     d["status"] = "held"
         def save():
-            write_csv(docs_path, sorted(docs.values(), key=lambda d: (d["submitted"], d["doc_id"])), DOC_HEADERS)
+            # 値を先に書く（途中で止まっても「済み」なのに値が無い書類を作らない。値だけ先にある書類は次に取り直して置き換わる）
             write_csv(values_path, [r for k in sorted(values) for r in values[k]], VALUE_HEADERS)
+            write_csv(docs_path, sorted(docs.values(), key=lambda d: (d["submitted"], d["doc_id"])), DOC_HEADERS)
+        if not args.skip_lists and not args.codes:
+            # 一覧の進み具合を先に残す（書類の途中でPCが止まっても、次は一覧を取り直さずに続きから）
+            save()
+            write_status(status_path, status)
         doc_errors, _ = fetch_docs(client, docs, values, deadline, args.max_docs, now, log, save)
         errors += doc_errors
         for d in docs.values():
@@ -441,7 +454,7 @@ def main():
         "doc_counts": dict(counts),
         "companies": len({d["code"] for d in docs.values() if d["status"] == "ok"}),
     })
-    status_path.write_text(json.dumps(status, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_status(status_path, status)
     log(f"記録: {status_path}（知らせ{len(merged)}件{'、失敗あり' if errors else ''}）")
     if errors:
         for e in errors:

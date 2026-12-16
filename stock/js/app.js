@@ -7,30 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=48';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=49';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=48';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=48';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=48';
+} from './modules/github.js?v=49';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=49';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=49';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=48';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=48';
-import { buildAttentionItems } from './modules/dashboardAttention.js?v=48';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=48';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=48';
+} from './modules/brokerCsv.js?v=49';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=49';
+import { buildAttentionItems } from './modules/dashboardAttention.js?v=49';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=49';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=49';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=48';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=48';
+} from './modules/portfolioScore.js?v=49';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=49';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=48';
+} from './modules/scoreConditions.js?v=49';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -50,7 +50,6 @@ const DATA_REPO_BRANCH   = 'main';
 // 分離に伴い、管理者PWによる判定を廃止した。myで開いた場合のみ「管理者モード」（共通パス・全機能）、
 // それ以外の用途では「一般ユーザーモード」（PW欄の文字列をフォルダ名とし、stock/users/{pw}/配下のみ読み書き）。
 // 用途間のデータ分離はGitHubのトークン（用途ごとに対象リポジトリを限定）で担保する。
-const PRICE_BULK_WORKFLOW_FILE = 'fetch-stock-prices-bulk.yml';
 const VALIDATE_WORKFLOW_FILE   = 'validate-stock-prices.yml';
 const FRESHNESS_WORKFLOW_FILE  = 'check-price-freshness.yml';
 const MASTER_PATH   = 'stock/master.csv';
@@ -271,7 +270,7 @@ function autoLoadDataupdateMode(mode) {
     if (!getTokenValue()) return;
     if (mode === 'holdings' || mode === 'gains') { loadHoldings(); loadRealizedGains(); }
     else if (mode === 'dividend_history') loadDividendHistory();
-    else if (mode === 'price')     loadFreshnessStatus();
+    else if (mode === 'price')     { loadPriceFetchStatus(); loadFreshnessStatus(); }
     else if (mode === 'irbank')    loadIrbankStatus();
     else if (mode === 'dividend')  loadDividendStatus();
     else if (mode === 'labels')    loadLabels();
@@ -590,115 +589,41 @@ document.getElementById('force-reload-btn')?.addEventListener('click', async () 
     location.href = url.toString();
 });
 
-// ===== データ更新：株価の更新 =====
-// 「全銘柄更新」ボタン＝一括取得ワークフロー（fetch-stock-prices-bulk.yml）の起動。全銘柄で1ファイルを取るだけなので数分で終わる。
-// 平日の朝に自動で走るため、押すのは自動の分が失敗していたときだけでよい（その日の確認が済んでいれば何もせず終わる）。
-// 2026-12-11、取得元をSoftHompoに替えたときに、銘柄を絞る「主要銘柄更新」「まとめて再取得」は廃止した（brain #-458）。
+// ===== データ更新：株価の取得の状態 =====
+// 株価は手元のPCの定期処理（stock/tools/stock_local.py）が平日の朝に取る（2026-12-16、brain #-579。SoftHompoがGitHubからの
+// 取得を403で断るため）。アプリから取得を起動する「全銘柄更新」ボタンは外し、記録（bulk_update_status.json）の
+// 最後に取れた日・最後の失敗を出すだけにした。失敗は今までどおりTOPの「要対応」にも出る。
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-let bulkUpdateTrackingGen = 0; // 全銘柄更新ボタンの多重クリック時、古いポーリングを打ち切るための世代カウンタ
-
-// idPrefix: 'price-update-all'（全銘柄更新）。対応するHTML要素（{idPrefix}-status）を操作する。
-function setUpdateBanner(idPrefix, state, text) {
-    const el = document.getElementById(`${idPrefix}-status`);
-    el.textContent = text;
-    el.classList.remove('update-banner--running', 'update-banner--success', 'update-banner--failure');
-    if (state) el.classList.add(`update-banner--${state}`);
-}
-
-// baselineRun: 起動直前（dispatchWorkflowを呼ぶ前）に取得しておいた「それまでの最新」の実行。
-// created_at等の時刻比較ではなく、この基準からidが変化したかどうかで新しい実行を判定する
-// （ブラウザ側の時計がGitHubサーバー側とズレていても正しく動く）。
-// getGen: 呼び出し元が管理する世代カウンタの現在値を返す関数（多重クリック時、古いポーリングを打ち切るため）。
-// onComplete: 成功・失敗に関わらず完了時に呼ぶコールバック（状態パネルの再描画等）。
-async function trackPricesWorkflowProgress(myGen, getGen, baselineRun, btn, workflowFile, idPrefix, onComplete) {
+async function loadPriceFetchStatus() {
+    const el = document.getElementById('price-fetch-status');
+    if (!el) return;
     const token = getTokenValue();
-    const baselineRunId = baselineRun ? baselineRun.id : null;
-
-    // (a) 一覧の先頭がbaselineから変わる（＝新しい実行が始まった）まで探す（最大30秒）
-    let run = null;
-    let lastError = null;
-    let lastSeenRunId = null;
-    for (let i = 0; i < 10; i++) {
-        if (myGen !== getGen()) return; // 別の実行が始まっていたら中断
-        try {
-            const latest = await getLatestWorkflowRun(token, OWNER, CODE_REPO, workflowFile);
-            lastSeenRunId = latest ? latest.id : null;
-            lastError = null;
-            if (latest && latest.id !== baselineRunId) run = latest;
-        } catch (error) {
-            console.error(error);
-            lastError = error;
-        }
-        if (run) break;
-        await sleep(3000);
-    }
-
-    if (!run) {
-        // 原因調査用に、最後に何が起きていたか（APIエラー／一覧の先頭が変わらなかった等）をバナーに出す
-        const detail = lastError
-            ? `直近のエラー: ${lastError.message}`
-            : `直近の一覧の先頭run id: ${lastSeenRunId ?? 'なし'}（起動前と同じ: ${lastSeenRunId === baselineRunId}）`;
-        setUpdateBanner(idPrefix, 'failure',
-            `実行の自動追跡に失敗しました（一覧に新しい実行が見つかりませんでした）。リクエスト自体は送信済みです。` +
-            `GitHubのActionsタブから状況を確認してください。[${detail}]`);
-        btn.disabled = false;
-        return;
-    }
-
-    // (b) 完了するまで、実行状況を定期的に確認する
-    while (myGen === getGen()) {
-        try {
-            const latestRun = await getWorkflowRun(token, OWNER, CODE_REPO, run.id);
-
-            if (latestRun.status === 'completed') {
-                const ok = latestRun.conclusion === 'success';
-                setUpdateBanner(idPrefix, ok ? 'success' : 'failure',
-                    ok
-                        ? '完了しました。状態パネルを更新しました。'
-                        : `取得できませんでした（結果: ${latestRun.conclusion}）。株価は前の値のままです。詳細はTOPの「要対応」かGitHubのActionsタブで確認してください。`
-                );
-                btn.disabled = false;
-                await onComplete();
-                return;
-            }
-
-            setUpdateBanner(idPrefix, 'running',
-                latestRun.status === 'queued' ? 'キューに登録されました。開始を待っています...' : '実行中...'
-            );
-        } catch (error) {
-            console.error(error);
-        }
-        await sleep(15000);
-    }
-}
-
-document.getElementById('price-update-all-btn')?.addEventListener('click', async (event) => {
-    const btn = event.currentTarget;
-    const token = getTokenValue();
-    if (!token) { alert('トークンを入力してください'); return; }
-
-    // 多重クリックによる二重起動を防ぐ（トラッキングが終わるまで再度押せないようにする）
-    btn.disabled = true;
-    setUpdateBanner('price-update-all', 'running', '実行をリクエスト中...');
+    if (!token) { el.textContent = 'トークンを入力すると、取得の状態が出ます。'; return; }
+    el.textContent = '取得の状態を確認中...';
     try {
-        // ワークフロー特定のため、起動直前の「それまでの最新」の実行をベースラインとして記録しておく
-        const baselineRun = await getLatestWorkflowRun(token, OWNER, CODE_REPO, PRICE_BULK_WORKFLOW_FILE).catch(() => null);
-        await dispatchWorkflow(token, OWNER, CODE_REPO, PRICE_BULK_WORKFLOW_FILE, CODE_REPO_BRANCH, {});
-        setUpdateBanner('price-update-all', 'running', '実行をリクエストしました。実行状況を確認しています...');
-
-        bulkUpdateTrackingGen += 1;
-        trackPricesWorkflowProgress(
-            bulkUpdateTrackingGen, () => bulkUpdateTrackingGen, baselineRun, btn,
-            PRICE_BULK_WORKFLOW_FILE, 'price-update-all', loadFreshnessStatus
-        );
+        const text = await fetchFileIfExists(token, OWNER, MARKET_REPO, BULK_STATUS_PATH);
+        const st = text ? JSON.parse(text) : {};
+        el.innerHTML = '';
+        const lines = document.createElement('div');
+        lines.className = 'status-lines';
+        const success = st.last_success_at ? st.last_success_at.slice(0, 16).replace('T', ' ') : '記録なし'; // 日本時間（+09:00付き）で書いてある
+        [
+            { text: `最後に取れた日：${st.covered_date || '未取得'}の終値まで（取得：${success}）` },
+            { text: `最後の失敗：${st.last_error || 'なし'}`, warning: !!st.last_error },
+        ].forEach(({ text, warning }) => {
+            const p = document.createElement('p');
+            p.textContent = text;
+            if (warning) p.classList.add('status-line--warning');
+            lines.appendChild(p);
+        });
+        el.appendChild(lines);
     } catch (error) {
         console.error(error);
-        setUpdateBanner('price-update-all', 'failure', `失敗しました: ${error.message}`);
-        btn.disabled = false;
+        el.textContent = `取得の状態を読めませんでした: ${error.message}`;
     }
-});
+}
 
 // ===== データ更新：上場廃止銘柄の登録（stock/delisted.csv）。人が確認して登録する方式（自動判定はしない） =====
 let delistedRows = [];     // 上場廃止銘柄一覧（メモリ上。読込/登録のたびに最新化）

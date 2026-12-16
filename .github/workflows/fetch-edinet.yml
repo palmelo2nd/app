@@ -5,6 +5,8 @@ name: Fetch EDINET Financials
 # 毎日1回、昨日までの書類一覧を見て、新しい報告書・訂正を取り込む。初回は10年前までさかのぼる（数日に分けて進む）。
 # 中身は stock/scripts/fetch_edinet.py、資料は stock/docs/edinet.md。
 # キーはリポジトリのsecret「EDINET_API_KEY」（ご本人が登録。無ければ何もせずに終わる）。
+# 2026-12-16から、毎日の取得は手元のPCの定期処理（stock/tools/stock_local.py）が行う（6時間の制限でさかのぼりが遅いため。
+# brain #-579）。予約（schedule）は外した。手元が使えないときの手動の起動だけ残す（手元の処理と同時に動かさない）。
 on:
   workflow_dispatch:
     inputs:
@@ -14,9 +16,6 @@ on:
       max_minutes:
         description: "書類を取る時間の上限（分）"
         default: "300"
-  schedule:
-    # 時刻はUTC。毎日JST 6:23（UTC 21:23の前の日）。時刻を変える場合は stock/docs/edinet.md も更新すること。
-    - cron: '23 21 * * *'
 
 # financials*.csv・dividends.csv・edinet/ を書き込む。株価（stock-prices-write）・銘柄の一覧とは別のグループ
 concurrency:

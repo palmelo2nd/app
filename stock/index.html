@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=48">
+    <link rel="stylesheet" href="css/style.css?v=49">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -615,11 +615,14 @@
 
             <!-- 株価更新：SoftHompo由来の株価データ（2026-12-11にyfinanceから切り替え、brain #-458） -->
             <div id="dataupdate-price-panel" style="display:none">
-                <!-- 操作エリア：全銘柄で1ファイルのため、銘柄を絞った更新は無い。fetch-stock-prices-bulk.ymlを起動する -->
+                <!-- 取得の状態：株価は手元のPCの定期処理が取る（2026-12-16、brain #-579）。取得のボタンは無く、記録を出すだけ -->
                 <div class="update-form">
-                    <p class="update-form-title">操作エリア</p>
-                    <button type="button" id="price-update-all-btn" class="run-btn">全銘柄更新</button>
-                    <p id="price-update-all-status" class="update-status">平日の朝に、前の営業日の終値が自動で入ります。取りに行くのは1日1回で、その日の分が済んでいれば何も変わりません。</p>
+                    <p class="update-form-title">取得の状態</p>
+                    <div id="price-fetch-status" class="update-status">トークンを入力すると、取得の状態が出ます。</div>
+                    <details class="advanced-settings">
+                        <summary>取得の仕組み</summary>
+                        <p class="update-status">平日の朝（9時半ごろ。PCが切れていたら次に起動したとき）に、ご本人のPCが前の営業日の終値を取ります。取りに行くのは1日1回です。取れなかった日の分は、次に取れたときにまとめて埋まります。失敗はTOPの「要対応」にも出ます。</p>
+                    </details>
                 </div>
 
                 <!-- 現在の状態：株価データの鮮度を常時表示（詳細な検証結果は「チェック」実行後にこの下の内訳で確認する） -->
@@ -1412,6 +1415,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=48"></script>
+<script type="module" src="js/app.js?v=49"></script>
 </body>
 </html>
