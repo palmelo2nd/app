@@ -1,5 +1,5 @@
 // キャッシュバスティング：index.html・このファイルのimport文の「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 14
+// 現在のバージョン: 16
 import { loadToken, saveToken, activate, DATA_REPO_KEY } from '../../index_common/js/modules/storage.js?v=32';
 import { mapSvg } from '../../index_common/js/modules/map.js?v=32';
 import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from '../../index_common/js/modules/notices.js?v=32';
