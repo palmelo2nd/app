@@ -1,11 +1,11 @@
 // 家計簿（kakeibo）本体。2026-12-07、brain #219。計画書：app_data/docs/kakeibo/261207_家計簿アプリ第1段.md
-// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 5
+// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 6
 // 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期 ／ [KB-RECEIPT] レシートの読み取り ／ [KB-SEARCH] 検索
-import * as gh from './modules/github.js?v=5';
-import * as st from './modules/storage.js?v=5';
-import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=5';
-import * as rc from './modules/receipt.js?v=5';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=5';
+import * as gh from './modules/github.js?v=6';
+import * as st from './modules/storage.js?v=6';
+import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=6';
+import * as rc from './modules/receipt.js?v=6';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=6';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 家計簿は family_data に固定（app_data_repo には従わない）
@@ -138,6 +138,7 @@ async function fetchYearList() {
 function commit(ops) {
     const pending = st.loadPending();
     for (const op of ops) {
+        op.opId = newId('o');   // 送ったあと、最新の未送信の列からこの操作だけを外すための番号
         state.years.set(op.year, applyOp(state.years.get(op.year) || [], op));
         st.saveCache(op.year, toCSV(state.years.get(op.year)), state.shas.get(op.year));
         pending.push(op);
@@ -149,7 +150,7 @@ function commit(ops) {
 }
 
 /** 1件の操作を送る：その年のファイルを読み直し→idで反映→保存。ぶつかったら読み直してやり直す */
-async function sendOp(op, rest) {
+async function sendOp(op) {
     const path = `${DIR}/${op.year}.csv`;
     for (let attempt = 0; attempt < 3; attempt++) {
         const r = await gh.fetchFile(state.token, OWNER, REPO, path);
@@ -159,7 +160,7 @@ async function sendOp(op, rest) {
             const sha = await gh.saveFile(state.token, OWNER, REPO, path, toCSV(items), r?.sha,
                 `kakeibo: ${label} ${op.op === 'delete' ? op.id : op.item['日付'] + ' ' + op.item['科目']}`);
             let shown = items;
-            for (const p of rest.filter(p => p.year === op.year)) shown = applyOp(shown, p);
+            for (const p of st.loadPending().filter(p => p.year === op.year && p.opId !== op.opId)) shown = applyOp(shown, p);
             state.years.set(op.year, shown);
             state.shas.set(op.year, sha);
             st.saveCache(op.year, toCSV(shown), sha);
@@ -179,11 +180,13 @@ async function flush() {
     state.flushing = true;
     let sent = 0;
     try {
-        let pending = st.loadPending();
-        while (pending.length) {
-            await sendOp(pending[0], pending.slice(1));
-            pending = pending.slice(1);
-            st.savePending(pending);
+        // 番号の無い古い未送信（直す前に積んだもの）に番号を付ける
+        const old = st.loadPending();
+        if (old.some(p => !p.opId)) st.savePending(old.map(p => p.opId ? p : { ...p, opId: newId('o') }));
+        // 送っている間に足された操作を消さないよう、毎回保存された列を読み直し、送ったものだけを外す（[YT-SYNC]と同じ形）
+        for (let op = st.loadPending()[0]; op; op = st.loadPending()[0]) {
+            await sendOp(op);
+            st.savePending(st.loadPending().filter(p => p.opId !== op.opId));
             sent++;
         }
         state.sync = { state: 'idle', msg: '' };
@@ -914,6 +917,7 @@ async function catAction(act, i) {
             if (!name || name === old) return;
             if (list.some(c => c.name === name)) { alert('同じ名前の科目があります'); return; }
             if (!confirm(`これまでの明細の「${old}」（${kind}）も「${name}」に書き換えます。よろしいですか？`)) return;
+            while (state.flushing) await new Promise(r => setTimeout(r, 200));   // ほかの送信の最中なら、終わるのを待ってから送る
             await flush();
             if (st.loadPending().length) { alert('未送信の明細を送れなかったため、名前を変えられませんでした'); return; }
             await renameInAllYears(kind, old, name);
