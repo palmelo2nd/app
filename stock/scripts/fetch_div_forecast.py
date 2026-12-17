@@ -338,6 +338,12 @@ class Browser:
                 except Exception as e:
                     if stat["redirect"]:
                         target = stat["redirect"]
+                        try:
+                            ok = self.client.allowed(target)
+                        except FetchError:
+                            ok = False
+                        if not ok:                     # 禁止は通信の失敗と違い、前に取れていても「取れた」のまま残さない
+                            raise ReadError(f"一覧のページの移り先がrobots.txtで禁止（{target}）。取りに行かないので手入力")
                         page.close()                   # 中断したページは別のページへ移ろうとするので、新しいページで開く
                         page = ctx.new_page()
                         continue
