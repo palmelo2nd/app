@@ -30,7 +30,7 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-16、brain #-
   - 読み取りの工夫（2026-12-16の試しで見つけた書き方）：太字を重ね書きしたPDF（「年1月期年1月期…」と繰り返して読める）は繰り返しを1つにする／令和（「令和8年」「9年8月期」）を西暦に直す／「2026年度」は3月決算として翌年を年にする／「(予想)」が数字の行の後に回る会社／合計の位置は表の「円 銭」の列の数と、同じ年の実績の行の列の数から決める（配当性向が次の文字とくっついて小数2けたに見えるため）／gzipで送る会社
   - 今の株数の基準へ：決算短信の日より後の株式分割の比率で割る（`split_history.csv`＋`price_splits.csv`）
 - **読めないとき（`status=manual_needed`）:** 年間が「－」（期中の分割）・予想が未定・注記に決算短信の日より後の株式分割・PDFの証券コードが違う・一覧にリンクが無い。値は書かず、保有銘柄ならTOPの「要対応」に「配当予想の手入力をお願いします」と出る。データタブ「配当情報」の「1株配当の手動登録」で予想を登録すれば（90日以内の更新）消える
-- **書き出し:** `stock_data/stock/div_forecasts.csv`（会社ごとの結果。列：`code,name,status,fiscal_year,amount,raw_amount,split_ratio,source_date,title,pdf_url,message,checked_at,updated_at`）と、`dividends.csv`の予想の行（`is_forecast=True`、年は決算期末の年）。実績のある年は予想で戻さない。EDINETの実績が入れば同じ年が実績に置き換わる
+- **書き出し:** `stock_data/stock/div_forecasts.csv`（会社ごとの結果。列：`code,name,status,fiscal_year,amount,raw_amount,split_ratio,source_date,title,pdf_url,message,checked_at,updated_at`）と、`dividends.csv`の予想の行（`is_forecast=True`、年は決算期末の年）。実績のある年は予想で戻さない。EDINETの実績が入れば同じ年が実績に置き換わる。古い予想の行の片付け（2026-12-17、brain #-589）：予想が取れた会社では、今の予想より前の年の予想の行のうち、更新日時が2026-12-16より前のもの（IRBANKの時代）を外す（`IRBANK_ERA_END`）。アプリで手で入れた予想・実績・予想が取れていない会社の行・今の予想より後の年の行は残す。初回で47社の行を外した（7531は取れた短信が古く今の予想の年が2025のため、2026の古い行は残る）。この仕組みが書いた予想は、年度が進むとEDINETの実績で上書きされるまで前の年の予想として残る（未対応）
 - **アプリ:** データタブ「配当情報」に会社ごとの状態の表。「銘柄別の1株配当」では「会社予想（決算短信 yyyy/mm/dd）」と出る。予想が取れている銘柄は、最後に一覧を確かめた日を取得日とみなし、TOPの「1株配当が90日以上前」から消える
 - **まだしていないこと:** 決算の日以外の「配当予想の修正」のお知らせ（RSS）は見ていない。次の決算短信で直る
 - **手で動かす:** `python scripts/fetch_div_forecast.py --data-dir <stock_data/stock> --app-data-dir <app_data/stock> [--codes 9433,2914] [--force] [--dry-run] [--browser-minutes 45]`（`--force`は決算の時期の止めを外す。robots.txtと間隔は外さない）

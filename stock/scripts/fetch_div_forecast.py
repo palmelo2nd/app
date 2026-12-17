@@ -85,6 +85,8 @@ SOURCE_HEADERS = ["code", "name", "target", "mode", "list_url", "link_regex", "p
 FORECAST_HEADERS = ["code", "name", "status", "fiscal_year", "amount", "raw_amount", "split_ratio", "source_date",
                     "title", "pdf_url", "message", "checked_at", "updated_at"]
 DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at"]
+IRBANK_ERA_END = "2026-12-16"          # これより前の日時の予想の行はIRBANKの時代のもの（#-589。手動登録は2026-09-18の
+                                       # ETF3本1343/1488/2556だけで、決算短信の対象ではない）
 
 
 class FetchError(Exception):
@@ -688,6 +690,20 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
         div[key] = {"code": code, "year": r["fiscal_year"], "amount": r["amount"], "is_forecast": "True",
                     "updated_at": r["updated_at"] or now}
         changed += 1
+    # [ST-FORECAST] 古い予想の行の片付け（2026-12-17、brain #-589）：決算短信の予想が入った会社では、
+    # それより前の年のIRBANKの時代の予想の行を外す（画面に古い額が出るため）。見分けは更新日時が
+    # この仕組みを始める前（IRBANK_ERA_END より前）であること。アプリで手で入れた予想（それ以後の日時）・
+    # 実績の行・予想が取れていない会社の行・今の予想より後の年の行は残す。IRBANKは止めたので戻らない
+    for code, r in results.items():
+        if r.get("status") != "ok" or not r.get("fiscal_year"):
+            continue
+        fy = int(r["fiscal_year"])
+        for key in [k for k, d in div.items() if k[0] == code]:
+            d = div[key]
+            if (d.get("is_forecast") == "True" and int(d["year"]) < fy
+                    and d.get("updated_at", "") < IRBANK_ERA_END):
+                del div[key]
+                changed += 1
     if changed:
         write_csv(path, sorted(div.values(), key=lambda r: (r["code"], int(r["year"]))), DIV_HEADERS)
     return changed
@@ -785,7 +801,7 @@ def main():
         return 0
     write_csv(out_path, rows, FORECAST_HEADERS)
     changed = write_dividends(a.data_dir, {r["code"]: r for r in rows}, now)
-    log(f"dividends.csv {changed}か所に予想を書いた")
+    log(f"dividends.csv {changed}か所に予想を書いた・古い予想の行を外した")
     return 0
 
 
