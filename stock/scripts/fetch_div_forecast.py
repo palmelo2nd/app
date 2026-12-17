@@ -318,9 +318,12 @@ class Browser:
                 if main_nav and loc:
                     stat["redirect"] = urllib.parse.urljoin(u, loc)
                 return route.abort()
-            if req.resource_type == "script" and resp.ok and host != urllib.parse.urlsplit(url).netloc:
-                self.script_cache[u] = (resp.status, resp.headers, resp.body())
-            route.fulfill(response=resp)
+            try:
+                if req.resource_type == "script" and resp.ok and host != urllib.parse.urlsplit(url).netloc:
+                    self.script_cache[u] = (resp.status, resp.headers, resp.body())
+                route.fulfill(response=resp)
+            except Exception:
+                pass                                     # ページが先に閉じた・中身が捨てられた（読み込まないだけ）
             stat["last"] = time.monotonic()
 
         ctx.route("**/*", handle)
