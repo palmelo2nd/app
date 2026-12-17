@@ -11,12 +11,16 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-16、brain #-
   - 登録の進め方（#-581）：作業役1人に25社ほどを渡し、公式サイト（Wikidataの公式サイト（P856）を東証の証券コードで1回の問い合わせで引いたもの）から決算短信の一覧を辿らせ、確かめ用の台本（一覧のrobots.txt・一覧1回・PDFのドメインのrobots.txt。PDFは取らない。`find_latest`をそのまま使う）で自動にできるかを決める。WebSearchは1回の指示の中で全員合わせて200回までなので、同時に流すのは8人まで・1人25回まで（1人が終わるたびに次の1人を出せば、8人のまま回せる）。作業役が時間を理由に途中で「未調査」にしてやめることがあるので、指示に「25社すべてを調べ終えるまで続ける」と書く。一覧のURLを推測で作らせない。年度ごとのURL（`/2026/`）の会社は、下の「年や期の番号が入る一覧のURL」の形で登録する（2026-12-17、#-584）。年を入れた正規表現でしか最新を選べない会社は、翌年に動かなくなるので手入力。道具（選ぶ台本`sel.py`・確かめ用`check_ir.py`・作業役への指示`brief2.md`・まとめる`merge.py`・Wikidataの公式サイト`wd.csv`）は非公開の手元`data/stock_archive/forecast_register/`（gitの外。パスは`%TEMP%/f581`を前提に書いてあるので、使うときに置き直す。12/17の残り2,206社の分は`brief3.md`・`merge3.py`・`sel3.py`で、`%TEMP%/f586`前提。`merge3.py`は`fixes.csv`（code,mode,link_regex,note_add）で手直しを足せる）
 - **会社ごとの登録:** `stock_data/stock/div_forecast_sources.csv`（非公開。列：`code,name,target,mode,list_url,link_regex,pdf_host,robots,terms,terms_url,checked_on,note`）
   - **年や期の番号が入る一覧のURL（2026-12-17、#-584）:** `list_url`に`{Y}`（今年の西暦）を書くと、取るときに差し込む。`{Y+1}`・`{Y-1987}`のように足し引きでき、`{Y-1987:03}`は3けたの0埋め（五洋建設の期の番号`039`）。今年を基準に1年先・今年・1年前の順にページを見て、決算短信のリンクがある最初のページを使う（まだ無い年のページは404か、リンクの無いページになるため。年度替わりの前後も取れる）。登録するときは、今の最新の決算短信が載るページが「今年」か「1年先」になるように足し引きを決める（例：関電工`/settled-account/{Y}/`、オリンパス`/brief/{Y+1}.html`、五洋建設`/account/{Y-1987:03}/`）。1回に最大3ページ見る。robots.txtで禁止の年のページは飛ばす（全部禁止なら手入力）。12/17に7社をこの形で自動にした（五洋建設・関電工・オリンパス・田中商事・ヤマトインターナショナル・サニックスHD・篠崎屋）。年度別のページでもJavaScriptで読み込む・リンクの文字やファイル名から最新を選べない会社（東京センチュリー・ウェッジHD・日産自動車・JFEHDなど）は手入力のまま
-  - `mode`が`auto`の会社だけ取りに行く。`manual`は手入力（自動取得を禁じている・PDFが外部の配信サービスでrobots.txtが禁止・一覧のページがJavaScriptで読み込み、など。理由は`note`）
+  - `mode`が`auto`と`browser`の会社だけ取りに行く。`manual`は手入力（自動取得を禁じている・PDFが外部の配信サービスでrobots.txtが禁止・一覧のページがJavaScriptで読み込み、など。理由は`note`）
+  - **ブラウザで読む会社（`mode=browser`、2026-12-17、brain #-588）:** 一覧のページがJavaScriptで後から読み込まれ、静的なHTMLにPDFのリンクが出ない会社は、手元のPCの画面を出さないChromium（Python版Playwright。費用なし、`pip install playwright`と`python -m playwright install chromium`）で開いてからリンクを読む（`fetch_div_forecast.py`の`Browser`）。PDFの取り方・読み方・守りは`auto`と同じ
+    - 守り：画像・CSS・フォント・動画などは読み込まない。広告・計測・翻訳などの先（`BROWSER_SKIP_HOSTS`）も読み込まない。残りの通信（ページ・台本・データ）は1つずつrobots.txtを確かめ、禁止の先は読み込まない（eir-parts.net・xj-storage.jpの台本で一覧を出す会社は、ここで止まってリンクが出ず「読めず要手入力」になる）。同じドメインへは5秒以上あけ、1社の一覧を開く通信は30回まで（robots.txtを含む。超えた分は読み込まない）。ほかの会社と同じ外部の台本（jQueryの配信など）は1回の実行の中で読み直さない
+    - 1回の実行でブラウザに使うのは45分まで（`--browser-minutes`）。使い切ったら残りは次の回。保有・ラベルの会社から先に回す。1社は30秒〜1分半ほど
+    - 登録の確かめは`data/stock_archive/forecast_register/check_browser.py <code> <list_url> [link_regex]`（本番と同じ`Browser`で開き、PDFのドメインのrobots.txtまで見る。PDFは取らない）。`mode_suggest`が`browser`なら登録する。PDFが外部の配信サービスの会社・robots.txtや利用条件で禁止の会社は`manual`のまま
   - 登録のとき、一覧のページとPDFのドメインのrobots.txtと、サイトの利用条件（クローラ・自動収集の禁止の有無）を確かめ、`robots`・`terms`・`checked_on`に残す。外部の配信サービス（eir-parts.net・xj-storage.jp・release.tdnet.info）はrobots.txtで全面禁止なので`manual`
   - 対象に入ったのに登録が無い会社は「未登録」として、保有銘柄ならTOPの「要対応」に出る。登録を足すときは、この表に1行足す
 - **取り方（`scripts/fetch_div_forecast.py`）:** 手元のPCの定期処理（`tools/stock_local.py`、[ST-LOCAL]）が、株価のあと・EDINETの前に1日1回動かす
   - 決算の時期だけ：前の決算短信の日から80日たつまでは見に行かない。80〜130日は3日おき、それ以外とまだ取れていない会社は7日おき
-  - 1社につき1回に、一覧のページ1回（年や期の番号が入るURLは最大3回）。新しい決算短信のリンクがあるときだけPDFを1回。通信の間隔は5秒以上。取りに行く前に毎回robots.txtを読み、禁止なら取りに行かない
+  - 1社につき1回に、一覧のページ1回（年や期の番号が入るURLは最大3回。`browser`は一覧を開く通信が30回まで）。新しい決算短信のリンクがあるときだけPDFを1回。通信の間隔は5秒以上。取りに行く前に毎回robots.txtを読み、禁止なら取りに行かない
   - 一覧のページで`link_regex`（空なら「決算短信」）に合う最初のPDFのリンクを最新とする（英文・説明資料・訂正などは除く）
   - `link_regex`は絞り込みが要る会社だけに書き、要らなければ空にする（空なら「.pdf」で終わるリンクだけが候補。「決算短信」と書くと、.pdfで終わらない案内のページへのリンクまで候補になり「PDFではない」で失敗する。#-581で47社がこれで失敗し、新しい600行は空に直した。12/17に空にして取り直し、44社が取れた。ただしPDFのリンクが.pdfで終わらない会社（`/ir/file/番号`の形など）は、絞り込みが要るので書く）
   - 期の読み取りでは平成も西暦に直す（直さないと「平成31年3月期」が2けたの年＝令和31年＝2049年とみなされ、最新に選ばれていた。寺崎電気産業・東洋炭素、#-581）。HTMLのコメントの中のリンク（未公開の枠）は選ばない（松本油脂製薬、#-581）
@@ -27,4 +31,4 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-16、brain #-
 - **書き出し:** `stock_data/stock/div_forecasts.csv`（会社ごとの結果。列：`code,name,status,fiscal_year,amount,raw_amount,split_ratio,source_date,title,pdf_url,message,checked_at,updated_at`）と、`dividends.csv`の予想の行（`is_forecast=True`、年は決算期末の年）。実績のある年は予想で戻さない。EDINETの実績が入れば同じ年が実績に置き換わる
 - **アプリ:** データタブ「配当情報」に会社ごとの状態の表。「銘柄別の1株配当」では「会社予想（決算短信 yyyy/mm/dd）」と出る。予想が取れている銘柄は、最後に一覧を確かめた日を取得日とみなし、TOPの「1株配当が90日以上前」から消える
 - **まだしていないこと:** 決算の日以外の「配当予想の修正」のお知らせ（RSS）は見ていない。次の決算短信で直る
-- **手で動かす:** `python scripts/fetch_div_forecast.py --data-dir <stock_data/stock> --app-data-dir <app_data/stock> [--codes 9433,2914] [--force] [--dry-run]`（`--force`は決算の時期の止めを外す。robots.txtと間隔は外さない）
+- **手で動かす:** `python scripts/fetch_div_forecast.py --data-dir <stock_data/stock> --app-data-dir <app_data/stock> [--codes 9433,2914] [--force] [--dry-run] [--browser-minutes 45]`（`--force`は決算の時期の止めを外す。robots.txtと間隔は外さない）

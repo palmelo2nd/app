@@ -126,7 +126,7 @@ brainアプリと異なり、stockは銘柄数×期間で合計データ量が�
 
 - 業績8項目（`financials*.csv`）と配当実績（`dividends.csv`）は、EDINETの有価証券報告書から毎日取り、株式分割を今の株数の基準にそろえて書く。配当・EPSはその年の報告書の値だけを使う。EDINETで入らなかった古い年はIRBANK由来のまま（2026-12-14、brain #-492） → `docs/edinet.md`（`[ST-EDINET]`）
 
-- 配当予想は、保有・ラベルと配当のある内国株式の全部（2026-12-17、#-581で3,206社）を対象に、会社のIRページの決算短信から決算の時期に取る。自動取得を禁じている会社・一覧がJavaScriptの会社は手入力（2026-12-16、brain #-580） → `docs/forecast.md`（`[ST-FORECAST]`）
+- 配当予想は、保有・ラベルと配当のある内国株式の全部（2026-12-17、#-581で3,206社）を対象に、会社のIRページの決算短信から決算の時期に取る。自動取得を禁じている会社は手入力（2026-12-16、brain #-580）。一覧がJavaScriptの会社は手元のPCのブラウザ（Playwright）で開いて読み、読めなければ手入力（2026-12-17、brain #-588） → `docs/forecast.md`（`[ST-FORECAST]`）
 
 - IRBANK企業ID取得（旧`notebooks/C01`）は規約により実行しない。ノートブックは非公開の`data/stock_archive/code_notebooks_irbank/`へ移した → `docs/irbank.md`（`[ST-IRBANK]`）
 
