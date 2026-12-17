@@ -1,13 +1,12 @@
 # [ST-TARGET] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
 name: Update Stock Listings
 
-# 銘柄の一覧を月1回見直す（2026-12-14、brain #788）。東証の上場廃止一覧で廃止を登録し、
+# 銘柄の一覧を見直す（2026-12-14、brain #788）。東証の上場廃止一覧で廃止を登録し、
 # EDINETの会社一覧で新しく上場した会社を足し、どちらでも確かめられない銘柄を候補に出す。中身はupdate_listings.py。
+# 2026-12-17（brain #-594）：月1回の予約は外し、手元のPCの定期処理（stock/tools/stock_local.py、StockLocal）へ移した
+# （jpx.co.jpにGitHubから断られるおそれがあるため）。ここは手で動かす入口として残す。手元と同時に動かさないこと
 on:
   workflow_dispatch:
-  schedule:
-    # 時刻はUTC。毎月3日のJST 10:41。時刻を変える場合は stock/docs/targets.md も更新すること。
-    - cron: '41 1 3 * *'
 
 # master.csv・delisted.csvなど銘柄の一覧を書き込む。株価の書き込み（stock-prices-write）とは別のグループ
 concurrency:

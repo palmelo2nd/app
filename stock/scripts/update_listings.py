@@ -2,7 +2,9 @@
 """
 銘柄の一覧を月1回見直すスクリプト（2026-12-14、brain #788。決定事項はoffice/works/261211_株価データの取得元.md）。
 
-update-listings.ymlが月1回実行する。
+手元のPCの定期処理（stock/tools/stock_local.py、StockLocal）が月1回（3日かその後の最初の回）実行する
+（2026-12-17、brain #-594。jpx.co.jpにGitHubから断られるおそれがあるため。update-listings.ymlは手で動かす入口だけ残した）。
+通信は東証の一覧1回・EDINETの会社一覧1回の2回だけで、間は--wait-seconds（既定5秒）あける。
   1. 東証の「上場廃止銘柄一覧」（https://www.jpx.co.jp/listing/stocks/delisted/index.html）を取り、
      コード・廃止日・理由だけをdelisting_schedule.csvへ書く（予定を含む。TOPの「要対応」が保有銘柄の予定を出す）。
      廃止日を過ぎた銘柄は、delisted.csvへ自動で登録する（noteに理由と廃止日）。
@@ -19,6 +21,7 @@ update-listings.ymlが月1回実行する。
 取れない・形が違うときは、ファイルを変えずに終了コード1で終わる（--dry-runは書かずに結果だけ出す）
 """
 import argparse
+import time
 import csv
 import html
 import io
@@ -164,6 +167,7 @@ def main():
     parser.add_argument("--jpx-file", help="東証の廃止一覧のHTMLを、取りに行かずにこのファイルから読む（試験用）")
     parser.add_argument("--edinet-file", help="EDINETのzipを、取りに行かずにこのファイルから読む（試験用）")
     parser.add_argument("--dry-run", action="store_true", help="書き込まずに結果だけ出す")
+    parser.add_argument("--wait-seconds", type=float, default=5, help="2つの一覧を取る間の秒数")
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -171,6 +175,8 @@ def main():
     try:
         jpx_raw = Path(args.jpx_file).read_bytes() if args.jpx_file else download(JPX_URL)
         jpx = parse_jpx(jpx_raw.decode("utf-8"))
+        if not args.jpx_file and not args.edinet_file:
+            time.sleep(max(args.wait_seconds, 0))
         edinet = parse_edinet(Path(args.edinet_file).read_bytes() if args.edinet_file else download(EDINET_URL))
     except Exception as e:
         print(f"取得できませんでした: {type(e).__name__}: {e}", file=sys.stderr)

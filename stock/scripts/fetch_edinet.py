@@ -41,7 +41,9 @@ SAVE_EVERY = 50  # 書類をこの件数ごとに保存する（手元のPCで�
 DOC_HEADERS = ["doc_id", "code", "doc_type", "parent_doc_id", "period_end", "submitted", "status", "message", "updated_at"]
 VALUE_HEADERS = ["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.RAW_FIELDS
 FIN_HEADERS = ["code", "metric", "year", "value", "is_forecast", "updated_at"]
-DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at"]
+DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at", "source"]
+# dividends.csv の source（書いた元。2026-12-17、brain #-594）：edinet＝この台本の実績／tanshin＝配当予想の台本
+# （fetch_div_forecast.py）／manual＝アプリの「1株配当の手動登録」／irbank＝2026-12-14より前（IRBANKの時代）
 FIN_METRICS = ["revenue", "op_margin", "eps", "roe", "equity_ratio", "op_cf", "cash", "payout"]
 YEN_METRICS = {"revenue", "op_cf", "cash"}
 RECENT_FROM_YEAR = 2014
@@ -346,7 +348,8 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
             text = fmt("dividend", vals["dividend"])
             old = div.get(key)
             if not old or old["amount"] != text or old["is_forecast"] != "False":
-                div[key] = {"code": code, "year": str(year), "amount": text, "is_forecast": "False", "updated_at": now}
+                div[key] = {"code": code, "year": str(year), "amount": text, "is_forecast": "False", "updated_at": now,
+                            "source": "edinet"}
                 div_changed += 1
     write_csv(data_dir / "dividends.csv", sorted(div.values(), key=lambda r: (r["code"], int(r["year"]))), DIV_HEADERS)
 

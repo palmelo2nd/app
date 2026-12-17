@@ -5,13 +5,13 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-01、brain #-
 ### 銘柄の一覧を月1回見直す（東証の上場廃止一覧・EDINETの会社一覧。2026-12-14、brain #788）
 
 - **Why:** 上場廃止を登録せず、株価の止まった銘柄が「日付問題」に残り続けていた（12/11時点で41件）。新しく上場した会社も、`master.csv`（東証の`data_j.xls`を手で取り込む）を作り直すまで対象にならなかった。取得元はご本人が決めた（`office/works/261211_株価データの取得元.md`の決定事項。東証の一覧は12/14にご本人の提案で加えた）
-- **How to apply:** `scripts/update_listings.py`を`.github/workflows/update-listings.yml`が毎月3日のJST 10:41に動かす（手動の実行もできる）
+- **How to apply:** `scripts/update_listings.py`を、手元のPCの定期処理（`tools/stock_local.py`、StockLocal）が毎月3日かその後の最初の回（9時以降、株価のあと）に動かす（2026-12-17、brain #-594。それまでは`.github/workflows/update-listings.yml`が毎月3日にGitHubで動かしていたが、jpx.co.jpにGitHubから断られるおそれがあるため移した。ymlは手で動かす入口として残し、予約は外した）。通信は東証の一覧とEDINETの会社一覧の2回で、間は5秒。失敗した日は1回だけで次の日に取り直し、2回続けて失敗したら`%LOCALAPPDATA%/stock_local/通知.md`へ（`docs/local.md`）。手で動かすときは`python -I tools/stock_local.py --listings-only --force`
   1. 東証の「上場廃止銘柄一覧」（jpx.co.jp。今年1月〜廃止予定まで）のコード・廃止日・理由だけを`stock/delisting_schedule.csv`へ。廃止日を過ぎた銘柄は`stock/delisted.csv`へ自動で登録する（noteに理由と廃止日）。JPXのサイトの利用条件は二次利用を制限しているため、取る項目を絞り、非公開の`stock_data`の中だけで使う（ご本人了承）
   2. EDINETの会社一覧（キー不要）で、`master.csv`に無い上場会社のうち、SoftHompoの株価に載っている（`bulk_update_status.json`の`untracked_codes`。`fetch_softhompo.py`が毎朝書く）ものを`master.csv`へ足す（`source=edinet`、名前は「株式会社」を外したもの、業種はEDINETのものを今の33業種に当てる）。今ある行の名前・業種は変えない（業種が違う137社も今のまま）
   3. どちらの一覧でも確かめられない上場中の内国株式（4桁のコードだけ。優先株など5桁はEDINETに載らない）を`stock/delisting_candidates.csv`へ（毎回作り直す）。確定は人が行う：データタブ「株価」の「現在の状態」の「上場廃止の候補」から「登録欄へ入れる」→ 上場廃止でないものを消して「登録」
 - TOPの「要対応」：保有銘柄が東証の一覧に載ったら「上場廃止の予定があります」、候補があれば「上場廃止の候補」を出す
 - 東証の一覧が年明けに作り直される場合、前の年の12月4日以降の廃止は自動では登録されず、候補（EDINETから消えたもの）に回る【1月の一覧の中身は未確認】
-- 取れない・形が違うときは、ファイルを変えずに失敗で終わる（GitHubからメールが届く）。試すときは`--dry-run`、手元のファイルで試すときは`--jpx-file`・`--edinet-file`
+- 取れない・形が違うときは、ファイルを変えずに失敗で終わる（StockLocalの通知に出る）。試すときは`--dry-run`、手元のファイルで試すときは`--jpx-file`・`--edinet-file`
 
 ### 上場廃止銘柄は自動判定せず、人が確認して手動登録する（`stock/delisted.csv`）
 

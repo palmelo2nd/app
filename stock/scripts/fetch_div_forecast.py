@@ -17,8 +17,9 @@
   5. 一覧のページで正規表現に合う最初のPDFのリンクを最新の決算短信とし、PDFの1ページ目の「配当の状況」から
      「（予想）」の行の年間の額をPyMuPDFで抜き出す。PDFは保存せず、数値だけ残す
   6. 今の株数の基準へ：決算短信の日より後の株式分割の比率で割る（split_history.csv＋price_splits.csv）
-  7. 書き出し：div_forecasts.csv（会社ごとの結果）と dividends.csv（その年の予想。実績がある年は書かない）
-  読めなかった会社（年間が「－」・未定・配当の欄に株式分割の注記・PDFの証券コードが違う）は、値を書かずに
+  7. 書き出し：div_forecasts.csv（会社ごとの結果）と dividends.csv（その年の予想。実績がある年は書かない。source=tanshin）。
+     今の予想の年より前の、仕組みが書いた予想の行（source が tanshin・irbank）は外す（#-589・#-594）
+  読めなかった会社（年間が「－」・未定・配当の欄に株式分割の注記・PDFの証券コードが違う・決算短信が200日より古い）は、値を書かずに
   status=manual_needed にする（アプリのTOPの「要対応」に手入力のお願いとして出る）
 
 入力: --data-dir（stock_data/stock）の master.csv・div_forecast_sources.csv・dividends.csv・split_history.csv・price_splits.csv、
@@ -56,8 +57,9 @@ SOON_DAYS, SEASON_END_DAYS = 80, 130   # 前の決算短信からこの日数の
 SEASON_EVERY, OFF_EVERY = 3, 7          # 見に行く間隔（日）
 MAX_PDF_BYTES = 30 * 1024 * 1024
 SAVE_EVERY = 20                        # この社数ごとに div_forecasts.csv を保存する
-STALE_DAYS = 200                       # ブラウザで読む会社で、選んだ決算短信がこの日数より古ければ「読めず要手入力」
-                                       # （一覧の並びが読めず古い短信を選んでいた4社、#-588の検査役の指摘。四半期ごとに出るので普通は100日以内）
+STALE_DAYS = 200                       # 選んだ決算短信がこの日数より古ければ「読めず要手入力」（四半期ごとに出るので普通は100日以内）。
+                                       # 一覧の並びが読めず古い短信を選んでいた4社（#-588の検査役の指摘）でブラウザの会社に入れ、
+                                       # 7531清和中央HDのように自動の会社でも起きるので全部の会社にした（#-594）
 # ブラウザで読む会社（mode=browser、#-588）
 BROWSER_MAX_REQUESTS = 30              # 1社の一覧を開くときの通信の上限（付随する通信を含む。超えた分は読み込まない）
 BROWSER_BUDGET_SECONDS = 45 * 60       # 1回の実行でブラウザに使う時間。残りは次の回（決算の時期の止めはそのまま）
@@ -84,9 +86,10 @@ SOURCE_HEADERS = ["code", "name", "target", "mode", "list_url", "link_regex", "p
                   "checked_on", "note"]
 FORECAST_HEADERS = ["code", "name", "status", "fiscal_year", "amount", "raw_amount", "split_ratio", "source_date",
                     "title", "pdf_url", "message", "checked_at", "updated_at"]
-DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at"]
-IRBANK_ERA_END = "2026-12-16"          # これより前の日時の予想の行はIRBANKの時代のもの（#-589。手動登録は2026-09-18の
-                                       # ETF3本1343/1488/2556だけで、決算短信の対象ではない）
+DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at", "source"]
+# dividends.csv の source（書いた元。2026-12-17、brain #-594）：tanshin＝この台本／edinet＝fetch_edinet.pyの実績／
+# manual＝アプリの「1株配当の手動登録」／irbank＝2026-12-14より前（IRBANKの時代）。古い予想の行を外すときの見分けに使う
+SOURCE = "tanshin"
 
 
 class FetchError(Exception):
@@ -635,7 +638,7 @@ def run_one(client: Client, code: str, name: str, src: dict, prev: dict, splits,
                                    browser if src.get("mode") == "browser" else None)
         if pdf_url == prev.get("pdf_url") and prev.get("status") == "ok":
             row["message"] = ""
-            if src.get("mode") == "browser" and prev.get("source_date"):
+            if prev.get("source_date"):
                 stale = (date.fromisoformat(now[:10]) - date.fromisoformat(prev["source_date"])).days
                 if stale > STALE_DAYS:
                     row.update(status="manual_needed",
@@ -656,7 +659,7 @@ def run_one(client: Client, code: str, name: str, src: dict, prev: dict, splits,
                    amount=fmt(amount), source_date=info["source_date"].isoformat(), title=info["title"],
                    pdf_url=pdf_url, updated_at=now)
         stale = (date.fromisoformat(now[:10]) - info["source_date"]).days
-        if src.get("mode") == "browser" and stale > STALE_DAYS:
+        if stale > STALE_DAYS:
             row.update(status="manual_needed",
                        message=f"一覧で選んだ決算短信が古い（{info['source_date']}、{stale}日前）。一覧の並びか登録を見直す")
         elif info["split_note"]:
@@ -685,15 +688,16 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
         old = div.get(key)
         if old and old.get("is_forecast") == "False":
             continue                                   # 実績がある年は予想で戻さない
-        if old and old["amount"] == r["amount"] and old.get("is_forecast") == "True" and old["updated_at"] >= r["updated_at"]:
+        if (old and old["amount"] == r["amount"] and old.get("is_forecast") == "True" and old["updated_at"] >= r["updated_at"]
+                and old.get("source") == SOURCE):
             continue
         div[key] = {"code": code, "year": r["fiscal_year"], "amount": r["amount"], "is_forecast": "True",
-                    "updated_at": r["updated_at"] or now}
+                    "updated_at": r["updated_at"] or now, "source": SOURCE}
         changed += 1
-    # [ST-FORECAST] 古い予想の行の片付け（2026-12-17、brain #-589）：決算短信の予想が入った会社では、
-    # それより前の年のIRBANKの時代の予想の行を外す（画面に古い額が出るため）。見分けは更新日時が
-    # この仕組みを始める前（IRBANK_ERA_END より前）であること。アプリで手で入れた予想（それ以後の日時）・
-    # 実績の行・予想が取れていない会社の行・今の予想より後の年の行は残す。IRBANKは止めたので戻らない
+    # [ST-FORECAST] 古い予想の行の片付け（2026-12-17、brain #-589・#-594）：決算短信の予想が入った会社では、
+    # 今の予想の年より前の年の予想の行のうち、仕組みが書いたもの（source が tanshin＝この台本、irbank＝IRBANKの時代）を
+    # 外す（年度が進むと前の年の予想が残り、画面に古い額が出るため）。アプリで手で入れた予想（manual）・印の無い行・
+    # 実績の行・予想が取れていない会社の行・今の予想より後の年の行は残す
     for code, r in results.items():
         if r.get("status") != "ok" or not r.get("fiscal_year"):
             continue
@@ -701,7 +705,7 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
         for key in [k for k, d in div.items() if k[0] == code]:
             d = div[key]
             if (d.get("is_forecast") == "True" and int(d["year"]) < fy
-                    and d.get("updated_at", "") < IRBANK_ERA_END):
+                    and d.get("source") in (SOURCE, "irbank")):
                 del div[key]
                 changed += 1
     if changed:

@@ -7,30 +7,30 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=50';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=51';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=50';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=50';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=50';
+} from './modules/github.js?v=51';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=51';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=51';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=50';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=50';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=50';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=50';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=50';
+} from './modules/brokerCsv.js?v=51';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=51';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=51';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=51';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=51';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=50';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=50';
+} from './modules/portfolioScore.js?v=51';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=51';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=50';
+} from './modules/scoreConditions.js?v=51';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -102,7 +102,9 @@ const IRBANK_EXCLUDED_PATH = 'stock/irbank_excluded.csv';
 const IRBANK_EXCLUDED_HEADERS = ['code', 'note', 'updated_at'];
 const DIV_FORECASTS_PATH = 'stock/div_forecasts.csv'; // [ST-FORECAST] 決算短信の配当予想の会社ごとの結果（tools/stock_local.pyが毎日。2026-12-16、brain #-580）
 const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。2026-12-14からscripts/fetch_edinet.pyがEDINETの値で更新（古い年はIRBANK由来）
-const DIVIDEND_HEADERS = ['code', 'year', 'amount', 'is_forecast', 'updated_at'];
+// source＝書いた元（2026-12-17、brain #-594）：manual＝この画面の「1株配当の手動登録」／tanshin＝配当予想の台本（決算短信）／
+// edinet＝EDINETの実績／irbank＝IRBANKの時代。台本は、今の予想の年より前の仕組みの予想（tanshin・irbank）を外し、manualは残す
+const DIVIDEND_HEADERS = ['code', 'year', 'amount', 'is_forecast', 'updated_at', 'source'];
 const LABELS_PATH = 'stock/labels.csv';
 // L_*_atは各ラベルを付けた日時（2026-11-01追加。OFF→ONにした時点で記録し、ONのまま再保存しても変えない。OFFにすると空欄）。
 // 追加前から付いていたラベルは付けた日時が分からないため空欄のまま
@@ -3442,7 +3444,8 @@ document.getElementById('dividend-lookup-btn')?.addEventListener('click', async 
         ]);
         // [ST-FORECAST] 決算短信から取った予想は「会社予想（決算短信 yyyy/mm/dd）」と出す
         const fc = (forecastText ? parseCsv(forecastText) : []).find(r => r.code === code && r.status === 'ok');
-        const kindOf = r => (r.is_forecast !== 'True' ? '実績'
+        const kindOf = r => (r.is_forecast !== 'True' ? (r.source === 'manual' ? '実績（手入力）' : '実績')
+            : r.source === 'manual' ? '予想（手入力）'
             : fc && fc.fiscal_year === r.year && fc.amount === r.amount ? `会社予想（決算短信 ${fc.source_date.replaceAll('-', '/')}）` : '予想');
         const rows = (dividendsText ? parseCsv(dividendsText) : [])
             .filter(r => r.code === code)
@@ -3503,12 +3506,16 @@ document.getElementById('dividend-manual-register-btn')?.addEventListener('click
     statusEl.textContent = '登録中...';
     try {
         const existingText = await fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH);
-        const rowsMap = new Map((existingText ? parseCsv(existingText) : []).map(r => [`${r.code}|${r.year}`, r]));
+        const existingRows = existingText ? parseCsv(existingText) : [];
+        const rowsMap = new Map(existingRows.map(r => [`${r.code}|${r.year}`, r]));
 
         const now = formatJstTimestamp();
-        rowsMap.set(`${code}|${year}`, { code, year, amount, is_forecast: isForecast, updated_at: now });
+        // [ST-FORECAST] 手で入れた行は source=manual（台本が古い予想として外さない。#-594）
+        rowsMap.set(`${code}|${year}`, { code, year, amount, is_forecast: isForecast, updated_at: now, source: 'manual' });
 
-        const content = stringifyCsv([...rowsMap.values()], DIVIDEND_HEADERS);
+        // 今の表にある列は、知らない列も含めて残す（保存で列が消えないように）
+        const extraCols = existingRows.length ? Object.keys(existingRows[0]).filter(h => !DIVIDEND_HEADERS.includes(h)) : [];
+        const content = stringifyCsv([...rowsMap.values()], [...DIVIDEND_HEADERS, ...extraCols]);
         await commitFile(token, OWNER, MARKET_REPO, DIVIDENDS_PATH, DATA_REPO_BRANCH, content, 'chore: 配当情報を手動更新');
 
         statusEl.textContent = `登録しました（コード: ${code} / 年: ${year}）。`;

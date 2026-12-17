@@ -13,7 +13,9 @@ GitHubからはSoftHompoに403で断られ、EDINETのさかのぼりはGitHub�
 - 失敗が続いたら %LOCALAPPDATA%/stock_local/通知.md に書き、トーストで知らせる（BrainSyncと同じ形）。直ったら「解消」を書く
 - 状態の控え・記録は %LOCALAPPDATA%/stock_local/（state.json・run.log・通知.md）
 - 配当予想（fetch_div_forecast.py）：株価のあと、EDINETの前に1日1回。決算の時期だけ会社のIRページを見に行く（[ST-FORECAST]）
-使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only] [--force]
+- 銘柄の一覧の見直し（update_listings.py）：月1回、3日かその後の最初の回に、株価のあと（2026-12-17、brain #-594。
+  GitHubの update-listings.yml から移した。[ST-TARGET]）。通信は2回で間は5秒。失敗した日は1回だけで、次の日に取り直す
+使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only | --listings-only] [--force]
   --force は株価の「20時間」「平日」「今日は確認済み」の止めを外す（9時前・通信の上限・間隔は外さない）
 """
 import datetime as dt
@@ -52,6 +54,8 @@ PRICE_TRIES_PER_DAY = 2  # 株価：1日に取りに行く回数の上限（失�
 
 PRICE_PATHS = ["stock/prices", "stock/price_splits.csv", "stock/bulk_update_status.json", "stock/latest_prices.csv"]
 FORECAST_PATHS = ["stock/div_forecasts.csv", "stock/dividends.csv"]
+LISTINGS_PATHS = ["stock/master.csv", "stock/delisted.csv", "stock/delisting_schedule.csv", "stock/delisting_candidates.csv"]
+LISTINGS_DAY = 3         # 銘柄の一覧：毎月この日以後の最初の回に1回
 APP_STOCK = OFFICE / "app" / "data" / "app_data" / "stock"   # 配当予想の対象（holdings.csv・labels.csv）を読むだけ
 EDINET_PATHS = ["stock/edinet", "stock/edinet_status.json", "stock/financials.csv", "stock/financials_recent.csv", "stock/dividends.csv"]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -116,7 +120,8 @@ def record(st, kind, ok, message=""):
     st[key] = st.get(key, 0) + 1
     st[f"{kind}_last_error"] = f"{now():%Y-%m-%d %H:%M} {message}"
     if st[key] >= FAIL_NOTIFY and not st.get(f"{kind}_notified"):
-        what = {"prices": "株価（SoftHompo）", "forecast": "配当予想（決算短信）"}.get(kind, "EDINET")
+        what = {"prices": "株価（SoftHompo）", "forecast": "配当予想（決算短信）",
+                "listings": "銘柄の一覧の見直し（東証の上場廃止一覧・EDINETの会社一覧）"}.get(kind, "EDINET")
         notify(f"{kind}：{st[key]}回続けて失敗",
                f"{what}の取得が続けて失敗しています：{message}\n"
                f"記録：{LOG_FILE}。株価・業績は前の値のままです。秘書が中身を見て、システム部へ回すか、判断が要るものだけご本人に伺ってください。")
@@ -258,6 +263,41 @@ def step_forecast(st, force=False):
         save_state(st)
 
 
+# ===== 銘柄の一覧の見直し（[ST-TARGET]、2026-12-17、brain #-594） =====
+
+def step_listings(st, force=False):
+    """月1回（LISTINGS_DAY日かその後の最初の回）。済んだ月は state の listings_done_month に残す。失敗した日は取り直さない。"""
+    t = now()
+    month, today = t.strftime("%Y-%m"), t.date().isoformat()
+    if t.hour < OPEN_HOUR:
+        log(f"銘柄の一覧：動かしません（{OPEN_HOUR}時より前）")
+        return
+    if not force:
+        if t.day < LISTINGS_DAY or st.get("listings_done_month") == month:
+            return
+        if st.get("listings_try_date") == today:
+            log("銘柄の一覧：今日はもう取りに行った（失敗）。次の日に取り直します")
+            return
+    log("銘柄の一覧：開始")
+    touch_lock()
+    st["listings_try_date"] = today
+    try:
+        git_ready()
+        code, tail = run_py("update_listings.py", "--data-dir", str(DATA), "--wait-seconds", str(WAIT_SECONDS), timeout=600)
+        if code:
+            raise RuntimeError(f"update_listings.pyが終了コード{code}：{tail}")
+        commit_push(LISTINGS_PATHS, "chore: 銘柄の一覧を見直し（東証の上場廃止一覧・EDINET、手元のPC）")
+        st["listings_done_month"] = month
+        st["listings_last_success"] = now().isoformat(timespec="seconds")
+        record(st, "listings", True)
+        log("銘柄の一覧：完了")
+    except Exception as e:
+        log(f"銘柄の一覧：失敗 {e}")
+        record(st, "listings", False, str(e))
+    finally:
+        save_state(st)
+
+
 # ===== EDINET =====
 
 def edinet_remaining():
@@ -326,12 +366,16 @@ def main():
     force = "--force" in sys.argv
     st = load_state()
     st["last_run"] = now().isoformat(timespec="seconds")
+    only = [o for o in ("--prices-only", "--edinet-only", "--forecast-only", "--listings-only") if o in sys.argv]
+    want = lambda name: not only or f"--{name}-only" in only
     try:
-        if "--edinet-only" not in sys.argv and "--forecast-only" not in sys.argv:
+        if want("prices"):
             step_prices(st, force)
-        if "--prices-only" not in sys.argv and "--edinet-only" not in sys.argv:
+        if want("listings"):
+            step_listings(st, force)
+        if want("forecast"):
             step_forecast(st, force)
-        if "--prices-only" not in sys.argv and "--forecast-only" not in sys.argv:
+        if want("edinet"):
             step_edinet(st, force)
     finally:
         save_state(st)
