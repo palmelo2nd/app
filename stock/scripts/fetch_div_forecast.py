@@ -63,7 +63,7 @@ BROWSER_GAP_SECONDS = 1.0              # 1社の一覧を開く間の、同じ�
                                        # IRの配信サービス（irpocketなど）が途中で時間切れになり一覧が出ない（#-588で確かめた）。
                                        # 会社と会社の間・PDF・robots.txtは今までどおり5秒あける
 BROWSER_QUIET_SECONDS = 8              # 読み込み後、通信がこの秒数ないのにリンクが無ければあきらめる
-BROWSER_PAGE_SECONDS = 180             # 1社の一覧を開くのに待つ最長（同じドメインへ5秒あけるので、台本の多い会社は時間がかかる）
+BROWSER_PAGE_SECONDS = 180             # 1社の一覧を開くのに待つ最長（新しいドメインごとにrobots.txtを5秒あけて読むので、台本の多い会社は時間がかかる）
 BROWSER_TYPES = {"document", "script", "xhr", "fetch"}   # これ以外（画像・CSS・フォント・動画など）は読み込まない
 # 広告・計測・フォント・翻訳など、一覧の表示に要らない通信の先（読み込まない。数にも入らない）
 BROWSER_SKIP_HOSTS = (
@@ -245,11 +245,29 @@ class Browser:
             self._pw.stop()
             self._browser = self._pw = None
 
-    def pages(self, url: str, link_regex: str) -> tuple[list[tuple[str, str]], dict]:
-        """一覧のページを開き、[(HTML, そのフレームのURL)]（先頭が本体）と、通信の記録を返す。"""
+    def pages(self, url: str, link_regex: str, limit: int = BROWSER_MAX_REQUESTS) -> tuple[list[tuple[str, str]], dict]:
+        """一覧のページを開き、[(HTML, そのフレームのURL)]（先頭が本体）と、通信の記録を返す。
+        limit はこのページで使える通信の回数（年の入るURLで何ページか見るときは、1社の残りの回数）。
+        Playwrightの異常（ブラウザが落ちた・起動できない）は FetchError にして、台本ごと止めない。"""
+        try:
+            return self._pages(url, link_regex, limit)
+        except FetchError:
+            raise
+        except Exception as e:
+            self.close_quietly()                       # 次の会社で立ち上げ直す
+            raise FetchError(f"ブラウザの異常（{url}：{str(e).splitlines()[0][:120] if str(e) else type(e).__name__}）") from None
+
+    def close_quietly(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+        self._browser = self._pw = None
+
+    def _pages(self, url: str, link_regex: str, limit: int) -> tuple[list[tuple[str, str]], dict]:
         self._start()
         t0 = time.monotonic()
-        stat = {"requests": 0, "blocked_robots": set(), "skipped": 0, "over": 0, "last": time.monotonic()}
+        stat = {"requests": 0, "blocked_robots": set(), "skipped": 0, "over": 0, "last": time.monotonic(), "redirect": None}
         c0 = self.client.count                         # robots.txt を読む通信も1社の数に入れる
         ctx = self._browser.new_context(user_agent=UA, locale="ja-JP", service_workers="block",
                                         java_script_enabled=True)
@@ -270,7 +288,7 @@ class Browser:
             if req.resource_type == "script" and u in self.script_cache and host != urllib.parse.urlsplit(url).netloc:
                 status, headers, body = self.script_cache[u]
                 return route.fulfill(status=status, headers=headers, body=body)
-            if self.client.count - c0 >= BROWSER_MAX_REQUESTS:
+            if self.client.count - c0 >= limit:
                 stat["over"] += 1
                 return route.abort()
             try:
@@ -280,14 +298,25 @@ class Browser:
             if not ok:
                 stat["blocked_robots"].add(host)
                 return route.abort()
-            if self.client.count - c0 >= BROWSER_MAX_REQUESTS:  # robots.txt の通信で上限に届いたとき
+            if self.client.count - c0 >= limit:          # robots.txt の通信で上限に届いたとき
                 stat["over"] += 1
                 return route.abort()
             self.client.throttle(u, BROWSER_GAP_SECONDS)  # ここで1回と数える
             stat["requests"] = self.client.count - c0
             try:
-                resp = route.fetch(timeout=30_000)
+                # リダイレクトは追わない。3xxをブラウザへ返すと、ブラウザは行き先をここを通さずに取りに行く
+                # （#-588で確かめた）ので、中断する。本体のページだけは、行き先を開き直す（行き先もここを通る）
+                resp = route.fetch(timeout=30_000, max_redirects=0)
             except Exception:
+                return route.abort()
+            if 300 <= resp.status < 400:
+                loc = resp.headers.get("location")
+                try:
+                    main_nav = req.is_navigation_request() and req.frame.parent_frame is None
+                except Exception:
+                    main_nav = False
+                if main_nav and loc:
+                    stat["redirect"] = urllib.parse.urljoin(u, loc)
                 return route.abort()
             if req.resource_type == "script" and resp.ok and host != urllib.parse.urlsplit(url).netloc:
                 self.script_cache[u] = (resp.status, resp.headers, resp.body())
@@ -300,10 +329,21 @@ class Browser:
         if wait > 0:
             time.sleep(wait)
         try:
-            try:
-                resp = page.goto(url, wait_until="domcontentloaded", timeout=120_000)
-            except Exception as e:
-                raise FetchError(f"ブラウザで開けない（{url}：{str(e).splitlines()[0][:120]}）") from None
+            target = url
+            for _ in range(5):                         # 本体のページのリダイレクトは5回まで開き直す
+                stat["redirect"] = None
+                try:
+                    resp = page.goto(target, wait_until="domcontentloaded", timeout=120_000)
+                    break
+                except Exception as e:
+                    if stat["redirect"]:
+                        target = stat["redirect"]
+                        page.close()                   # 中断したページは別のページへ移ろうとするので、新しいページで開く
+                        page = ctx.new_page()
+                        continue
+                    raise FetchError(f"ブラウザで開けない（{target}：{str(e).splitlines()[0][:120]}）") from None
+            else:
+                raise FetchError(f"リダイレクトが多すぎる（{url}）")
             if resp is not None and resp.status >= 400:
                 raise FetchError(f"HTTP {resp.status}（{url}）")
             # 読み込み後、決算短信のリンクが出るまで待つ。出ないまま通信が BROWSER_QUIET_SECONDS 秒止まるか、
@@ -324,8 +364,11 @@ class Browser:
                 page.wait_for_timeout(2_000)
             return frames, stat
         finally:
-            ctx.close()
             self.spent += time.monotonic() - t0
+            try:
+                ctx.close()
+            except Exception:
+                pass
 
 
 # ---- 一覧のページ ----
@@ -536,13 +579,17 @@ def open_list(client: Client, list_url: str, link_regex: str, today: date, brows
     cands = list_url_candidates(list_url, today)
     blocked = []
     notes = []
+    n0 = client.count
     for url in cands:
         if not client.allowed(url):
             blocked.append(url)                    # 年の入るURLは、禁止の年だけ飛ばしてほかの年を見る
             continue
         try:
             if browser is not None:
-                frames, stat = browser.pages(url, link_regex)
+                left = BROWSER_MAX_REQUESTS - (client.count - n0)   # 年の入るURLで何ページ見ても、1社で30回まで
+                if left <= 0:
+                    break
+                frames, stat = browser.pages(url, link_regex, left)
                 notes.append(stat)
             else:
                 frames = [client.page(url)]
