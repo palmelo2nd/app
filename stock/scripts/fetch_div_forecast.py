@@ -688,6 +688,8 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
         old = div.get(key)
         if old and old.get("is_forecast") == "False":
             continue                                   # 実績がある年は予想で戻さない
+        if old and old.get("source") == "manual":
+            continue                                   # アプリで手で入れた行は上書きしない（手動登録は常に優先。#-594、検査役の指摘）
         if (old and old["amount"] == r["amount"] and old.get("is_forecast") == "True" and old["updated_at"] >= r["updated_at"]
                 and old.get("source") == SOURCE):
             continue
