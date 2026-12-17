@@ -639,6 +639,8 @@ def run_one(client: Client, code: str, name: str, src: dict, prev: dict, splits,
                     row.update(status="manual_needed",
                                message=f"一覧で選んだ決算短信が古い（{prev['source_date']}、{stale}日前）。一覧の並びか登録を見直す")
             return row                               # 新しい決算短信はまだ
+        if pdf_url == prev.get("pdf_url") and prev.get("message", "").startswith("一覧で選んだ決算短信が古い"):
+            return row                               # 古いと分かっている同じPDFは取り直さない
         if not client.allowed(pdf_url):
             # 禁止は通信の失敗と違い、前に取れていても「取れた」のまま残さない（要手入力にする）
             raise ReadError(f"robots.txtでPDFが禁止（{pdf_url}）。取りに行かないので手入力")
