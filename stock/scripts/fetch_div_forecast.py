@@ -56,6 +56,8 @@ SOON_DAYS, SEASON_END_DAYS = 80, 130   # 前の決算短信からこの日数の
 SEASON_EVERY, OFF_EVERY = 3, 7          # 見に行く間隔（日）
 MAX_PDF_BYTES = 30 * 1024 * 1024
 SAVE_EVERY = 20                        # この社数ごとに div_forecasts.csv を保存する
+STALE_DAYS = 200                       # ブラウザで読む会社で、選んだ決算短信がこの日数より古ければ「読めず要手入力」
+                                       # （一覧の並びが読めず古い短信を選んでいた4社、#-588の検査役の指摘。四半期ごとに出るので普通は100日以内）
 # ブラウザで読む会社（mode=browser、#-588）
 BROWSER_MAX_REQUESTS = 30              # 1社の一覧を開くときの通信の上限（付随する通信を含む。超えた分は読み込まない）
 BROWSER_BUDGET_SECONDS = 45 * 60       # 1回の実行でブラウザに使う時間。残りは次の回（決算の時期の止めはそのまま）
@@ -251,7 +253,7 @@ class Browser:
         Playwrightの異常（ブラウザが落ちた・起動できない）は FetchError にして、台本ごと止めない。"""
         try:
             return self._pages(url, link_regex, limit)
-        except FetchError:
+        except (FetchError, ReadError):
             raise
         except Exception as e:
             self.close_quietly()                       # 次の会社で立ち上げ直す
@@ -631,6 +633,11 @@ def run_one(client: Client, code: str, name: str, src: dict, prev: dict, splits,
                                    browser if src.get("mode") == "browser" else None)
         if pdf_url == prev.get("pdf_url") and prev.get("status") == "ok":
             row["message"] = ""
+            if src.get("mode") == "browser" and prev.get("source_date"):
+                stale = (date.fromisoformat(now[:10]) - date.fromisoformat(prev["source_date"])).days
+                if stale > STALE_DAYS:
+                    row.update(status="manual_needed",
+                               message=f"一覧で選んだ決算短信が古い（{prev['source_date']}、{stale}日前）。一覧の並びか登録を見直す")
             return row                               # 新しい決算短信はまだ
         if not client.allowed(pdf_url):
             # 禁止は通信の失敗と違い、前に取れていても「取れた」のまま残さない（要手入力にする）
@@ -644,7 +651,11 @@ def run_one(client: Client, code: str, name: str, src: dict, prev: dict, splits,
         row.update(fiscal_year=str(info["fiscal_year"]), raw_amount=fmt(info["amount"]), split_ratio=fmt(ratio),
                    amount=fmt(amount), source_date=info["source_date"].isoformat(), title=info["title"],
                    pdf_url=pdf_url, updated_at=now)
-        if info["split_note"]:
+        stale = (date.fromisoformat(now[:10]) - info["source_date"]).days
+        if src.get("mode") == "browser" and stale > STALE_DAYS:
+            row.update(status="manual_needed",
+                       message=f"一覧で選んだ決算短信が古い（{info['source_date']}、{stale}日前）。一覧の並びか登録を見直す")
+        elif info["split_note"]:
             row.update(status="manual_needed",
                        message=f"決算短信の後（{info['split_note']}）に株式分割・併合の注記（読めた額{fmt(info['amount'])}円、分割の前後どちらの基準か注記を読んで手入力）")
         else:
