@@ -30,6 +30,7 @@
   - [3.8 DEF（ディフェンシブ度シミュレータ）](#38-defディフェンシブ度シミュレータ)
   - [3.9 配当履歴](#39-配当履歴2026-10-08追加)
   - [3.10 業績（業績スコア）](#310-業績業績スコア2026-10-31追加)
+  - [3.11 優待（株主優待の一覧）](#311-優待株主優待の一覧2026-12-17追加)
 - [4. スコア](#4-スコア)
   - [4.0 計算条件](#40-計算条件)
   - [4.1 現状スコア](#41-現状スコア)
@@ -335,6 +336,14 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 
 ---
 
+### 3.11 優待（株主優待の一覧。2026-12-17追加）
+
+データタブ「その他：優待」（`[ST-YUTAI]`、brain #-602）。優待のある上場銘柄すべて（約1,700社）の権利確定月・必要株数・必要投資金額・優待の内容・長期保有の札・優待利回り（サイトの値、参考）を一覧で見る。権利確定月・保有中だけ・文字（コード・銘柄名・内容）で絞れる。銘柄名を押すと取り元のページを開く。
+
+- データは`stock_data`の`stock/yutai.csv`（手元のPCのStockLocalが月1回、優待情報サイト「かぶらいふ」から作る）に、手で直した分`stock/yutai_manual.csv`（値の入った列が優先）を重ねる
+- 必要株数は、サイトの必要投資金額をその日の終値で割って出す。株価の無い地方市場だけの会社は空
+- 金額（円）の手入力と、届いた優待の期限管理は次の段。詳細は`docs/yutai.md`
+
 ## 4. スコア
 
 過去実装（`past/(chk済)_C06_2_(R5)保有銘柄分析.ipynb`）を移植した、保有銘柄のポートフォリオスコア（200点満点）算出・購入候補提案ページ。計算ロジックは`js/modules/portfolioScore.js`に分離している。[3.8 DEF](#38-defディフェンシブ度シミュレータ)と同じ「パラメータ調整→計算→結果表示」の試算ページだが、**2026-09-08、計算結果の履歴保存を自動化した**：「銘柄提案」を実行するたびに、その時点の【全体】スコアが[4.0 計算条件](#40-計算条件)のidに紐づけてデータリポジトリへ自動保存される（1日1回・同日は上書き。詳細は[4.3 スコア履歴](#43-スコア履歴)）。
@@ -559,6 +568,7 @@ TOP／データ／スコア／Infoの4ページを切り替える（データペ
 | `stock/irbank_excluded.csv` | IRBANK企業ID「未取得（要再挑戦）」から手動で除外した銘柄一覧。列：`code, note, updated_at`。[3.4 IRBANK企業ID取得](#34-irbank企業id取得)ページの「除外」から証券コードのチェック選択で登録・保存（`delisted.csv`と同じ即時コミット方式） |
 | `stock/edinet/docs.csv`・`stock/edinet/values.csv`・`stock/edinet_status.json`・`stock/split_history.csv` | EDINETの取り込みの記録（2026-12-14、[docs/edinet.md](./docs/edinet.md)）。docs＝見つけた有価証券報告書と取得の状態、values＝報告書のままの値（1冊×5年）、status＝どの日まで見たか・最後の失敗・知らせ、split_history＝2021年11月以前の分割の記録 |
 | `stock/dividends.csv` | 年別1株配当（縦持ち）。列：`code, year, amount, is_forecast, updated_at`。2026-12-14から`scripts/fetch_edinet.py`がEDINETの実績で書き換える（古い年はIRBANK由来）。`notebooks/C04_配当情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（[3.5](#35-配当情報取得)。差分更新。`stock/irbank.csv`と同じくスクレイピングで積み上げるデータ）。同ページの「配当情報の手動追記」からも直接コミットできる |
+| `stock/yutai.csv`・`stock/yutai_manual.csv` | 株主優待の一覧（2026-12-17、`[ST-YUTAI]`）。自動の分は`scripts/fetch_yutai.py`が月1回作り直す。列は`docs/yutai.md` |
 | `stock/financials.csv` | 年別業績指標（縦持ち。2026-10-31追加）。列：`code, metric, year, value, is_forecast, updated_at`。`metric`は`revenue`（売上高。銀行は経常収益等）・`eps`・`op_margin`（営業利益率）・`roe`・`equity_ratio`（自己資本比率）・`op_cf`（営業CF）・`cash`（現金等）・`payout`（配当性向）。`value`は金額系が円単位、%系が%の数値。`notebooks/C07_業績情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（高配当ラベル判定用。1株配当は`stock/dividends.csv`側を使うためここには持たない）。アプリは直接読まず、下の`financials_recent.csv`を使う |
 | `stock/financials_recent.csv` | `financials.csv`のアプリ用軽量版（2026-10-31追加。2026-12-14から`scripts/fetch_edinet.py`が作り直す）。列：`code, metric, {年}...`（2014年以降の年ごとの列。予想値も含む）。金額系は百万円単位の整数。`notebooks/C07_業績情報取得.ipynb`の最後のセルが`financials.csv`から作り直す（IRBANKへのアクセスなし）。[3.10 業績](#310-業績業績スコア2026-10-31追加)の計算で使う |
 | `stock/label_reviews.csv` | 高配当の点検記録（2026-11-01追加）。点検1回＝1行の追記型。列：`code, name, reviewed_at, label`（今は常に「高配当」）`, decision`（付与・見送り・保留）`, industry, fin_score, fin_rank, fin_count, penalty, penalty_reasons, yield_pct, dps, dps_year, close, price_date`（点検時点の値）`, sites_checked`（確認したサイト）、業績スコア9項目ごとの`item_{項目}`（点数）`・check_{項目}`（妥当／疑問）`・memo_{項目}`、`fundamental_memo, summary`。メモは改行を含みうる（ダブルクォートで囲んで保存。`csv.js`の`parseCsv`はクォート内の改行に対応済み）。[3.6 ラベル](#36-ラベル)の点検から書き込む |

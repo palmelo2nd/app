@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=53">
+    <link rel="stylesheet" href="css/style.css?v=54">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -141,6 +141,7 @@
                 <button type="button" id="dataupdate-mode-assetinfo" class="view-btn" data-mode="assetinfo">銘柄情報</button>
                 <button type="button" id="dataupdate-mode-def"       class="view-btn" data-mode="def">DEF</button>
                 <button type="button" id="dataupdate-mode-fin"       class="view-btn" data-mode="fin">業績</button>
+                <button type="button" id="dataupdate-mode-yutai"     class="view-btn" data-mode="yutai">優待</button>
             </div>
 
             <!-- 保有銘柄：証券会社ごとの保有銘柄インプット -->
@@ -1144,6 +1145,41 @@
                 </div>
             </div>
 
+            <!-- [ST-YUTAI] 優待：株主優待の一覧（stock_data/stock/yutai.csv に yutai_manual.csv を重ねる。2026-12-17、brain #-602） -->
+            <div id="dataupdate-yutai-panel" style="display:none">
+            <div class="update-form">
+                <p class="update-form-title">株主優待の一覧</p>
+                <button type="button" id="yutai-reload-btn" class="run-btn run-btn--secondary">読込</button>
+                <div class="update-form-filter-grid">
+                    <div class="update-form-row">
+                        <label>権利確定月</label>
+                        <select id="yutai-filter-month">
+                            <option value="0">すべて</option>
+                            <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option>
+                            <option value="4">4月</option><option value="5">5月</option><option value="6">6月</option>
+                            <option value="7">7月</option><option value="8">8月</option><option value="9">9月</option>
+                            <option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+                        </select>
+                    </div>
+                    <div class="update-form-row">
+                        <label><input type="checkbox" id="yutai-filter-held"> 保有中だけ</label>
+                    </div>
+                    <div class="update-form-row">
+                        <label>検索</label>
+                        <input type="text" id="yutai-filter-search" placeholder="コード・銘柄名・優待の内容で絞り込み">
+                    </div>
+                </div>
+                <div class="table-wrapper table-wrapper--limited">
+                    <table id="yutai-table" class="data-table"></table>
+                </div>
+                <p id="yutai-status" class="update-status">トークンを入力し「優待」を開くと一覧を読み込みます。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">優待のある上場銘柄（約1,700社）を、優待情報サイト「かぶらいふ」から手元のPCの定期処理（StockLocal）が月1回（5日以後の最初の回）取ります。必要株数は、サイトの必要投資金額をその日の終値で割って出します（株価の無い地方市場だけの会社は空）。優待利回りはサイトの値（参考）です。手で直す分は stock_data の <code>stock/yutai_manual.csv</code> に書くと、値の入った列だけ自動の値より優先し、一覧の「手」に印が付きます。金額（円）の手入力は次の段で足します。</p>
+                </details>
+            </div>
+            </div>
+
             <!-- 業績：業績スコア（高配当ラベル判定用。2026-10-31追加）。旧#Python/250811_株式投資自動化/Python/01_Code/03_スコア化R1.ipynb
                  の主要8項目スコアをルールから見直して移植（js/modules/financialScore.js）。入力は旧notebooks/C07_業績情報取得.ipynb（規約により実行しない。2026-12-13にstock_archiveへ移した）が出力した
                  stock/financials_recent.csvとstock/dividends.csv。DEFモードと同じ「計算→分布・一覧で確認→適用でscores.csvへ保存」の流れ。
@@ -1442,6 +1478,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=53"></script>
+<script type="module" src="js/app.js?v=54"></script>
 </body>
 </html>

@@ -17,7 +17,9 @@ GitHubからはSoftHompoに403で断られ、EDINETのさかのぼりはGitHub�
   GitHubの update-listings.yml から移した。[ST-TARGET]）。通信は2回で間は5秒。失敗した日は1回だけで、次の日に取り直す
 - 配当カレンダーの決算月（build_div_calendar.py）：毎回EDINETのあとに、edinet/values.csv から銘柄ごとの決算月と
   中間配当の割合を div_calendar.csv に書き出す（2026-12-17、brain #-596。中身が変わったときだけcommit。[ST-DIVCAL]）
-使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only | --listings-only | --calendar-only] [--force]
+- 株主優待の一覧（fetch_yutai.py）：月1回、5日かその後の最初の回に、銘柄の一覧の見直しのあと（2026-12-17、brain #-602。
+  かぶらいふの権利確定月別の一覧を1秒に1回、約120ページ。[ST-YUTAI]）。失敗した日は1回だけで、次の日に取り直す
+使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only | --listings-only | --calendar-only | --yutai-only] [--force]
   --force は株価の「20時間」「平日」「今日は確認済み」の止めを外す（9時前・通信の上限・間隔は外さない）
 """
 import datetime as dt
@@ -60,6 +62,8 @@ LISTINGS_PATHS = ["stock/master.csv", "stock/delisted.csv", "stock/delisting_sch
 LISTINGS_DAY = 3         # 銘柄の一覧：毎月この日以後の最初の回に1回
 APP_STOCK = OFFICE / "app" / "data" / "app_data" / "stock"   # 配当予想の対象（holdings.csv・labels.csv）を読むだけ
 CALENDAR_PATHS = ["stock/div_calendar.csv"]
+YUTAI_PATHS = ["stock/yutai.csv"]
+YUTAI_DAY = 5            # 株主優待の一覧：毎月この日以後の最初の回に1回（銘柄の一覧の見直しと日をずらす）
 EDINET_PATHS = ["stock/edinet", "stock/edinet_status.json", "stock/financials.csv", "stock/financials_recent.csv", "stock/dividends.csv"]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -125,7 +129,8 @@ def record(st, kind, ok, message=""):
     if st[key] >= FAIL_NOTIFY and not st.get(f"{kind}_notified"):
         what = {"prices": "株価（SoftHompo）", "forecast": "配当予想（決算短信）",
                 "calendar": "配当カレンダーの決算月の書き出し（EDINETの値から）",
-                "listings": "銘柄の一覧の見直し（東証の上場廃止一覧・EDINETの会社一覧）"}.get(kind, "EDINET")
+                "listings": "銘柄の一覧の見直し（東証の上場廃止一覧・EDINETの会社一覧）",
+                "yutai": "株主優待の一覧（かぶらいふ）"}.get(kind, "EDINET")
         notify(f"{kind}：{st[key]}回続けて失敗",
                f"{what}の取得が続けて失敗しています：{message}\n"
                f"記録：{LOG_FILE}。株価・業績は前の値のままです。秘書が中身を見て、システム部へ回すか、判断が要るものだけご本人に伺ってください。")
@@ -302,6 +307,40 @@ def step_listings(st, force=False):
         save_state(st)
 
 
+# ===== 株主優待の一覧（[ST-YUTAI]、2026-12-17、brain #-602） =====
+
+def step_yutai(st, force=False):
+    """月1回（YUTAI_DAY日かその後の最初の回）。かぶらいふの権利確定月別の一覧（約120ページ、1秒に1回）。失敗した日は取り直さない。"""
+    t = now()
+    month, today = t.strftime("%Y-%m"), t.date().isoformat()
+    if t.hour < OPEN_HOUR:
+        return
+    if not force:
+        if t.day < YUTAI_DAY or st.get("yutai_done_month") == month:
+            return
+        if st.get("yutai_try_date") == today:
+            log("株主優待：今日はもう取りに行った（失敗）。次の日に取り直します")
+            return
+    log("株主優待：開始")
+    touch_lock()
+    st["yutai_try_date"] = today
+    try:
+        git_ready()
+        code, tail = run_py("fetch_yutai.py", "--data-dir", str(DATA), "--wait-seconds", "1", timeout=1800)
+        if code:
+            raise RuntimeError(f"fetch_yutai.pyが終了コード{code}：{tail}")
+        commit_push(YUTAI_PATHS, "chore: 株主優待の一覧を更新（かぶらいふ、手元のPC）")
+        st["yutai_done_month"] = month
+        st["yutai_last_success"] = now().isoformat(timespec="seconds")
+        record(st, "yutai", True)
+        log("株主優待：完了")
+    except Exception as e:
+        log(f"株主優待：失敗 {e}")
+        record(st, "yutai", False, str(e))
+    finally:
+        save_state(st)
+
+
 # ===== EDINET =====
 
 def edinet_remaining():
@@ -389,13 +428,16 @@ def main():
     force = "--force" in sys.argv
     st = load_state()
     st["last_run"] = now().isoformat(timespec="seconds")
-    only = [o for o in ("--prices-only", "--edinet-only", "--forecast-only", "--listings-only", "--calendar-only") if o in sys.argv]
+    only = [o for o in ("--prices-only", "--edinet-only", "--forecast-only", "--listings-only", "--calendar-only",
+                            "--yutai-only") if o in sys.argv]
     want = lambda name: not only or f"--{name}-only" in only
     try:
         if want("prices"):
             step_prices(st, force)
         if want("listings"):
             step_listings(st, force)
+        if want("yutai"):
+            step_yutai(st, force)
         if want("forecast"):
             step_forecast(st, force)
         if want("edinet"):

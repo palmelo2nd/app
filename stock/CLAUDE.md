@@ -27,6 +27,7 @@
 | `[ST-TOP]` | TOPの要対応・今の資産（評価額・損益・年間配当・達成率。計画書：`app_data/docs/stock/261211_TOPの今の資産と要対応.md`） | `README.md`（2. TOP） | `js/modules/holdingsSummary.js`・`js/modules/dashboardAttention.js`・`js/app.js`（`loadDashboardSummary`） |
 | `[ST-CHART]` | チャート（自前描画） | `README.md` | `js/modules/chartGeometry.js` |
 | `[ST-OFFLINE]` | 圏外でも前回の内容で表示（読んだファイルを全部Cache Storageの`stock-data`に残し、圏外・8秒で返らないときは端末の版と読み込んだ日時を出す。圏外では書き込まない。2026-12-17、brain #-598） | `docs/offline.md` | `js/modules/github.js`・`js/modules/shell.js`・`sw.js`・`js/app.js`（冒頭の`onOfflineFallback`・再読込ボタン） |
+| `[ST-YUTAI]` | 株主優待の一覧（優待のある上場銘柄すべて約1,700社の権利確定月・必要株数・内容。かぶらいふから手元のPCで月1回。手で直す分を優先して重ねる。データタブ「その他：優待」。2026-12-17、brain #-602） | `docs/yutai.md` | `scripts/fetch_yutai.py`・`tools/stock_local.py`（`step_yutai`）・`js/modules/yutai.js`・`js/app.js`（`loadYutai`） |
 
 ---
 
@@ -44,7 +45,7 @@
 
 ### 現在の modules 構成
 
-`storage.js`（トークンのLocalStorageキャッシュ）／`github.js`（GitHub API通信。読んだファイルを端末に残す`[ST-OFFLINE]`も持つ）／`shell.js`（Service Workerの登録。2026-12-17追加）／`csv.js`（CSVパース・書き出し）／`brokerCsv.js`（証券会社ネイティブCSVのパース）／`holdingsSummary.js`（保有銘柄の階層集計）／`dashboardAttention.js`（TOPの要対応の判定）／`defensiveScore.js`（SIMのディフェンシブ度スコア算出）／`portfolioScore.js`（スコアページのポートフォリオスコア算出）／`chartGeometry.js`（レーダーチャート・積み上げ棒グラフの座標計算）／`scoreConditions.js`（スコアタブの計算条件のCSV行⇔パラメータ変換）／`financialScore.js`（データタブ「業績」モードの業績スコア算出。2026-10-31追加）／`dividendCalendar.js`（配当カレンダーの実績と予定の月ごとの集計。2026-12-17追加）。
+`storage.js`（トークンのLocalStorageキャッシュ）／`github.js`（GitHub API通信。読んだファイルを端末に残す`[ST-OFFLINE]`も持つ）／`shell.js`（Service Workerの登録。2026-12-17追加）／`csv.js`（CSVパース・書き出し）／`brokerCsv.js`（証券会社ネイティブCSVのパース）／`holdingsSummary.js`（保有銘柄の階層集計）／`dashboardAttention.js`（TOPの要対応の判定）／`defensiveScore.js`（SIMのディフェンシブ度スコア算出）／`portfolioScore.js`（スコアページのポートフォリオスコア算出）／`chartGeometry.js`（レーダーチャート・積み上げ棒グラフの座標計算）／`scoreConditions.js`（スコアタブの計算条件のCSV行⇔パラメータ変換）／`financialScore.js`（データタブ「業績」モードの業績スコア算出。2026-10-31追加）／`dividendCalendar.js`（配当カレンダーの実績と予定の月ごとの集計。2026-12-17追加）／`yutai.js`（株主優待の一覧の重ね合わせと絞り込み。2026-12-17追加）。
 
 ### modules の関数構成（必須4段落）
 
@@ -91,7 +92,7 @@
 | データリポジトリ（個人データ） | `palmelo2nd/app_data` | `main` | `app_data/stock` |
 | 共通データリポジトリ | `palmelo2nd/stock_data` | `main` | `stock_data/stock` |
 
-- **共通／個人の分離（2026-11-02）**：全用途で同じデータ（`prices/`・`latest_prices.csv`・`bulk_update_status.json`・`master.csv`・`delisted.csv`・`delisting_schedule.csv`・`delisting_candidates.csv`・`extra_targets.csv`・`financials*.csv`・`dividends.csv`・`div_calendar.csv`・`edinet/`・`edinet_status.json`・`split_history.csv`・`irbank*.csv`・`scores.csv`・品質チェックのレポート類・`input/listed_companies`）は`stock_data`（コード上は`MARKET_REPO`）、個人データ（`holdings.csv`・`realized_gains.csv`・`dividend_history.csv`・`labels.csv`・`label_reviews.csv`・`score_*.csv`・`asset_info.csv`・`users/`・`input/trades`）は`app_data`（`DATA_REPO`）。ワークフロー・notebook・scriptsの出力先は`stock_data`。旧`stock/past/`はローカルの`Desktop/office/app/data/stock_archive/`へ移した（git管理外）
+- **共通／個人の分離（2026-11-02）**：全用途で同じデータ（`prices/`・`latest_prices.csv`・`bulk_update_status.json`・`master.csv`・`delisted.csv`・`delisting_schedule.csv`・`delisting_candidates.csv`・`extra_targets.csv`・`financials*.csv`・`dividends.csv`・`div_calendar.csv`・`yutai.csv`・`yutai_manual.csv`・`edinet/`・`edinet_status.json`・`split_history.csv`・`irbank*.csv`・`scores.csv`・品質チェックのレポート類・`input/listed_companies`）は`stock_data`（コード上は`MARKET_REPO`）、個人データ（`holdings.csv`・`realized_gains.csv`・`dividend_history.csv`・`labels.csv`・`label_reviews.csv`・`score_*.csv`・`asset_info.csv`・`users/`・`input/trades`）は`app_data`（`DATA_REPO`）。ワークフロー・notebook・scriptsの出力先は`stock_data`。旧`stock/past/`はローカルの`Desktop/office/app/data/stock_archive/`へ移した（git管理外）
 - **株価の保持期間**：`stock/prices`は「過去10年＋今年」を保持し、毎年1/1に最古の1年を`stock_archive`へ移す（初回2027/1/1に2013〜2016年）。手順：stock_dataをpull → `python scripts/trim_old_years.py --dry-run`で確認 → 実行 → stock_dataでcommit・push。保管先は`stock_archive/prices/<年>.csv`（code,date,close）。ディフェンシブ判定の期間入力は最大10年
 
 - **このコードの置き場は公開リポジトリ（2026-12-11、brain #-72）**：証券会社のCSVや、保有・損益の出力が残ったノートブックを置かない（動作確認用の実ファイルは`data/stock_archive/`へ）。`code/.gitignore`で`stock/`の下のCSVを除外している。旧`past/`は`data/stock_archive/code_past_notebooks/`へ移し、履歴からも消した
@@ -124,6 +125,8 @@
 - 業績8項目（`financials*.csv`）と配当実績（`dividends.csv`）は、EDINETの有価証券報告書から毎日取り、株式分割を今の株数の基準にそろえて書く。配当・EPSはその年の報告書の値だけを使う。EDINETで入らなかった古い年はIRBANK由来のまま（2026-12-14、brain #-492） → `docs/edinet.md`（`[ST-EDINET]`）
 
 - 配当予想は、保有・ラベルと配当のある内国株式の全部（2026-12-17、#-581で3,206社）を対象に、会社のIRページの決算短信から決算の時期に取る。自動取得を禁じている会社は手入力（2026-12-16、brain #-580）。一覧がJavaScriptの会社は手元のPCのブラウザ（Playwright）で開いて読み、読めなければ手入力（2026-12-17、brain #-588） → `docs/forecast.md`（`[ST-FORECAST]`）
+
+- 株主優待の一覧は、優待情報サイト（かぶらいふ）の権利確定月別の一覧から手元のPCで月1回取る。手で直した分（`yutai_manual.csv`）を優先する（2026-12-17、brain #-602） → `docs/yutai.md`（`[ST-YUTAI]`）
 
 - IRBANK企業ID取得（旧`notebooks/C01`）は規約により実行しない。ノートブックは非公開の`data/stock_archive/code_notebooks_irbank/`へ移した → `docs/irbank.md`（`[ST-IRBANK]`）
 

@@ -14,6 +14,7 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-16、brain #-
   - 手元の最初のEDINETは、GitHubで12/16 18:33に始まった回（最長340分）が終わる12/17 0:30より後（`stock_local.py`の`EDINET_START_AFTER`）
 - **配当予想（`scripts/fetch_div_forecast.py`、2026-12-16、brain #-580）:** 株価のあと・EDINETの前に1日1回（9時以降）。決算の時期だけ会社のIRページを見に行く。詳しくは`docs/forecast.md`（`[ST-FORECAST]`）。`--forecast-only`で配当予想だけ動かせる。失敗が続いたときの知らせは株価・EDINETと同じ
 - **銘柄の一覧の見直し（`scripts/update_listings.py`、2026-12-17、brain #-594）:** 株価のあと・配当予想の前に、月1回（3日かその後の最初の回、9時以降）。済んだ月は`state.json`の`listings_done_month`、失敗した日は`listings_try_date`に残し、失敗した日は取り直さない（次の日に）。`--listings-only`で銘柄の一覧だけ動かせる。仕組みは`docs/targets.md`（`[ST-TARGET]`）
+- **株主優待の一覧（`scripts/fetch_yutai.py`、2026-12-17、brain #-602）:** 銘柄の一覧の見直しのあと・配当予想の前に、月1回（5日かその後の最初の回、9時以降）。かぶらいふの一覧を1秒に1回、約120ページ。済んだ月は`state.json`の`yutai_done_month`、失敗した日は`yutai_try_date`。`--yutai-only`で単独。失敗の種類名は`yutai`。詳細は`docs/yutai.md`（`[ST-YUTAI]`）
 - **GitHub側:** `fetch-stock-prices-bulk.yml`・`fetch-edinet.yml`・`update-listings.yml`（2026-12-17、#-594）の予約は外した（手動の起動だけ残す。手元の処理と同時に動かさない）。品質チェック・鮮度チェック・修理用の手動の道具は、今のままGitHubで動く
 - **アプリ:** データタブ「株価更新」の「全銘柄更新」ボタンは外し、「取得の状態」に最後に取れた日（`covered_date`と`last_success_at`）と最後の失敗（`last_error`）を出す。失敗は今までどおりTOPの「要対応」にも出る
 - **知らせ:** 株価・EDINET・配当予想・銘柄の一覧がそれぞれ2回続けて失敗したら、`%LOCALAPPDATA%/stock_local/通知.md`に書き、トーストで知らせる（BrainSyncと同じ形）。直ったら「解消」を書く。記録は同じ場所の`run.log`、状態は`state.json`

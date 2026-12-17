@@ -45,7 +45,7 @@
 - soudan：アプリが質問を`talks/<id>.json`に書き、PCの常駐処理SoudanWorker（`soudan/tools/soudan_worker.py`、20秒ごと）が`claude -p`で答えてGitHub APIで書き戻す。人を選んだ相談は、アプリが書いた`people/<id>.md`を読んで合わせる（2026-12-10、brain #-443・#-445、`[SD-WORKER]`・`[SD-PEOPLE]`）
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
 - bodymap：筋トレ・ストレッチのメニュー（readingのd03）を変えた部署が、`app_data/bodymap/menu.json`も一緒に直す（2026-12-10、brain #-446。d03は文章なので自動では読まない）
-- stock：GitHub Actions（`.github/workflows/`）が株価（SoftHompo）と業績・配当（EDINET、secret`EDINET_API_KEY`、`[ST-EDINET]`）を取得し`stock_data`へ書く。ローカル専用のnotebookもある（`[ST-PRICE]`・`[ST-IRBANK]`）
+- stock：手元のPCの定期処理StockLocal（`stock/tools/stock_local.py`、`[ST-LOCAL]`。2026-12-16にGitHub Actionsから移した）が、株価（SoftHompo）・業績と配当（EDINET、キーは`office/research/.env`）・配当予想・銘柄の一覧・株主優待の一覧（かぶらいふ、月1回、`[ST-YUTAI]`）を取り`stock_data`へ書く。品質チェックなどはGitHub Actionsのまま
 
 ## 3. 共通の仕組み
 

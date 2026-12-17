@@ -7,32 +7,33 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=53';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=54';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=53';
-import { registerShellWorker } from './modules/shell.js?v=53';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=53';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=53';
+} from './modules/github.js?v=54';
+import { registerShellWorker } from './modules/shell.js?v=54';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=54';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=54';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=53';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=53';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=53';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=53';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=53';
+} from './modules/brokerCsv.js?v=54';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=54';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=54';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=54';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=54';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=53';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=53';
+} from './modules/portfolioScore.js?v=54';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=54';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=53';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=53';
+} from './modules/scoreConditions.js?v=54';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=54';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=54';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -117,6 +118,8 @@ const IRBANK_ASSET_TYPE = '内国株式'; // notebooks/C01_IRBANK企業ID取得.
 const IRBANK_EXCLUDED_PATH = 'stock/irbank_excluded.csv';
 const IRBANK_EXCLUDED_HEADERS = ['code', 'note', 'updated_at'];
 const DIV_FORECASTS_PATH = 'stock/div_forecasts.csv'; // [ST-FORECAST] 決算短信の配当予想の会社ごとの結果（tools/stock_local.pyが毎日。2026-12-16、brain #-580）
+const YUTAI_PATH = 'stock/yutai.csv';               // [ST-YUTAI] 株主優待の一覧（scripts/fetch_yutai.pyがかぶらいふから月1回。2026-12-17、brain #-602）
+const YUTAI_MANUAL_PATH = 'stock/yutai_manual.csv'; // [ST-YUTAI] 手で直した分（値の入った列だけ自動より優先）
 const DIV_CALENDAR_PATH = 'stock/div_calendar.csv'; // [ST-DIVCAL] 銘柄ごとの決算月・中間配当の割合（scripts/build_div_calendar.pyがEDINETから。2026-12-17、brain #-596）
 const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。2026-12-14からscripts/fetch_edinet.pyがEDINETの値で更新（古い年はIRBANK由来）
 // source＝書いた元（2026-12-17、brain #-594）：manual＝この画面の「1株配当の手動登録」／tanshin＝配当予想の台本（決算短信）／
@@ -254,10 +257,10 @@ STOCK_VIEWS.forEach(v => {
 });
 
 // ===== データ更新：表示対象の切り替え（保有銘柄／売買履歴／株価／企業ID／配当／ラベル／銘柄情報／DEF／業績） =====
-const DATAUPDATE_MODES = ['holdings', 'gains', 'dividend_history', 'price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin'];
+const DATAUPDATE_MODES = ['holdings', 'gains', 'dividend_history', 'price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai'];
 
 // よく使う3つ以外は「その他」にまとめる（2026-12-11、brain #-459。よく使う3つはapp_dataの更新回数で選んだ）
-const DATAUPDATE_OTHER_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin'];
+const DATAUPDATE_OTHER_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai'];
 
 /** 「その他」の中身を開け閉めする。 */
 function toggleDataupdateOthers(open) {
@@ -295,6 +298,7 @@ function autoLoadDataupdateMode(mode) {
     else if (mode === 'dividend')  { loadDividendStatus(); loadForecastStatus(); }
     else if (mode === 'labels')    loadLabels();
     else if (mode === 'assetinfo') loadMasterFundList();
+    else if (mode === 'yutai')     loadYutai();
 }
 
 DATAUPDATE_MODES.forEach(mode => {
@@ -4544,6 +4548,85 @@ async function loadLabels() {
 }
 
 document.getElementById('attributes-reload-btn')?.addEventListener('click', loadLabels);
+
+// ===== [ST-YUTAI] データタブ「優待」：株主優待の一覧（2026-12-17、brain #-602。資料はdocs/yutai.md） =====
+let yutaiRows = [];            // mergeYutaiの結果
+let yutaiHeldCodes = new Set(); // 保有中の銘柄コード（holdings.csv）
+let yutaiFetchedAt = '';
+
+/** yutai.csv・yutai_manual.csv・保有銘柄を読み、一覧を出す。 */
+async function loadYutai() {
+    const statusEl = document.getElementById('yutai-status');
+    const token = getTokenValue();
+    if (!token) { statusEl.textContent = 'トークンを入力してください。'; return; }
+    statusEl.textContent = '読み込み中...';
+    try {
+        const optional = promise => promise.catch(error => { console.error(error); return null; });
+        const [autoText, manualText, holdingsText] = await Promise.all([
+            fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_PATH),
+            optional(fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_MANUAL_PATH)),
+            optional(fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath())),
+        ]);
+        if (!autoText) { statusEl.textContent = 'まだ優待の一覧がありません（手元のPCの定期処理が月1回作ります）。'; return; }
+        const autoRows = parseCsv(autoText);
+        yutaiRows = mergeYutai(autoRows, manualText ? parseCsv(manualText) : []);
+        yutaiHeldCodes = new Set((holdingsText ? parseCsv(holdingsText) : []).map(r => r.code));
+        yutaiFetchedAt = (autoRows[0]?.fetched_at || '').slice(0, 10);
+        renderYutaiTable();
+    } catch (error) {
+        console.error(error);
+        statusEl.textContent = `読み込みに失敗しました: ${error.message}`;
+    }
+}
+
+function renderYutaiTable() {
+    const table = document.getElementById('yutai-table');
+    const statusEl = document.getElementById('yutai-status');
+    const rows = filterYutai(yutaiRows, {
+        month: Number(document.getElementById('yutai-filter-month').value),
+        heldOnly: document.getElementById('yutai-filter-held').checked,
+        heldCodes: yutaiHeldCodes,
+        search: document.getElementById('yutai-filter-search').value,
+    });
+    const cols = ['コード', '銘柄名', '権利確定月', '必要株数', '必要投資金額', '優待の内容', '長期', '優待利回り', '保有', '手'];
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; htr.appendChild(th); });
+    thead.appendChild(htr);
+    const tbody = document.createElement('tbody');
+    rows.forEach(r => {
+        const tr = document.createElement('tr');
+        const values = [
+            r.code, r.name,
+            (r.rights_months || '').split(';').filter(Boolean).map(m => `${m}月`).join('・'),
+            r.min_shares ? `${Number(r.min_shares).toLocaleString()}株` : '',
+            r.min_invest ? `${Number(r.min_invest).toLocaleString()}円` : '',
+            r.content || '', r.long_term || '',
+            r.yutai_yield ? `${r.yutai_yield}%` : '',
+            yutaiHeldCodes.has(r.code) ? '○' : '',
+            r.manual?.length ? '○' : '',
+        ];
+        values.forEach((v, i) => {
+            const td = document.createElement('td');
+            if (i === 1 && r.source_url) {
+                const a = document.createElement('a');
+                a.href = r.source_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = v;
+                td.appendChild(a);
+            } else {
+                td.textContent = v;
+            }
+            if (i === 9 && r.manual?.length) td.title = `手で直した列：${r.manual.join('・')}${r.note ? `（${r.note}）` : ''}`;
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+    table.replaceChildren(thead, tbody);
+    statusEl.textContent = `${rows.length}件（全${yutaiRows.length}社。取得日：${yutaiFetchedAt || '不明'}、出典：かぶらいふ）`;
+}
+
+document.getElementById('yutai-reload-btn')?.addEventListener('click', loadYutai);
+['yutai-filter-month', 'yutai-filter-held'].forEach(id => document.getElementById(id)?.addEventListener('change', renderYutaiTable));
+document.getElementById('yutai-filter-search')?.addEventListener('input', renderYutaiTable);
 
 /** 証券コード欄の入力値を、カンマ区切り（前後の空白は許容）でコード配列に分解する。空要素は除く。 */
 function parseAttributesCodes(raw) {
