@@ -582,8 +582,12 @@ async function handleSaveConflict(token) {
         const { mainData: baseMain,   masterData: baseMaster }   = parseMarkdown(lastSyncedMarkdown);
 
         const { merged, conflicts } = mergeMainData(baseMain, currentMainData, remoteMain);
-        currentMainData   = await resolveMergeConflicts(merged, conflicts, currentMainData, remoteMain, false);
-        currentMasterData = resolveMasterData(baseMaster, currentMasterData, remoteMaster);
+        const mergedMain   = await resolveMergeConflicts(merged, conflicts, currentMainData, remoteMain, false);
+        const mergedMaster = resolveMasterData(baseMaster, currentMasterData, remoteMaster);
+        // マージの結果が大きく減るなら、画面・端末内の内容を変える前に確かめる（brain #-599）
+        if (!confirmLargeShrink(mergedMain, mergedMaster, false)) return;
+        currentMainData   = mergedMain;
+        currentMasterData = mergedMaster;
         invalidateTaskorg2HierarchyCache(); // currentMainDataを丸ごと差し替えたため親ID階層キャッシュも破棄する
         renderCategoryFilter();
         renderSummary();
@@ -615,6 +619,25 @@ async function handleSaveConflict(token) {
  * 押すか、競合バナーの「今すぐ確認して保存」ボタンを押すまでは、自動保存はスキップされ続ける）。
  * (2) インプット: token (string), silent (boolean) - trueの場合、進捗表示・完了アラートを出さない（自動保存用）
  */
+/**
+ * 同期済みの内容より大きく減る保存（SHRINK_CONFIRM_ROWS行以上減る・マスタが空になる）を確かめる（brain #-599）。
+ * 自動保存（silent）では送らずバッジで知らせ、手動ではconfirmで聞く。
+ * (4) アウトプット: 送ってよければtrue
+ */
+function confirmLargeShrink(mainRows, masterRows, silent) {
+    const base = parseMarkdown(lastSyncedMarkdown);
+    if (!base.ok) return true;
+    const lostMaster = base.masterData.length > 0 && masterRows.length === 0;
+    if (base.mainData.length - mainRows.length < SHRINK_CONFIRM_ROWS && !lostMaster) return true;
+    if (silent) {
+        setNetworkStatus('<span class="status-badge unsaved-badge">大きな削除の確認待ち（Saveで確かめます）</span>');
+        return false;
+    }
+    const msg = `保存すると、GitHub上のbrainの行が ${base.mainData.length}件 → ${mainRows.length}件 に減ります` +
+        (lostMaster ? '（設定のマスタも空になります）' : '') + '。';
+    return confirm(`${msg}\nこのまま保存してよろしいですか？\n（覚えのない減り方なら「キャンセル」を押し、「Load」で読み直してください）`);
+}
+
 function saveToGithub(token, silent = false) {
     // 自動保存は、ほかの読込・保存が実行中なら見送る（次の回で保存される）。手動の保存は順番を待ってから実行する
     return runSync(() => saveToGithubNow(token, silent), silent);
@@ -653,18 +676,9 @@ async function saveToGithubNow(token, silent) {
     }
 
     // 同期済みの内容より大きく減る保存は、確かめてから送る（自動保存では送らず、Saveを待つ。brain #-599）
-    const base = parseMarkdown(lastSyncedMarkdown);
-    const baseRows = base.ok ? base.mainData.length : 0;
-    const lostMaster = base.ok && base.masterData.length > 0 && currentMasterData.length === 0;
-    if (baseRows - currentMainData.length >= SHRINK_CONFIRM_ROWS || lostMaster) {
-        writeLocalCache(newMarkdown);
-        const msg = `保存すると、GitHub上のbrainの行が ${baseRows}件 → ${currentMainData.length}件 に減ります` +
-            (lostMaster ? '（設定のマスタも空になります）' : '') + '。';
-        if (silent) {
-            setNetworkStatus('<span class="status-badge unsaved-badge">大きな削除の確認待ち（Saveで確かめます）</span>');
-            return;
-        }
-        if (!confirm(`${msg}\nこのまま保存してよろしいですか？\n（覚えのない減り方なら「キャンセル」を押し、「Load」で読み直してください）`)) return;
+    if (!confirmLargeShrink(currentMainData, currentMasterData, silent)) {
+        writeLocalCache(newMarkdown); // 送らない変更も端末内には残す
+        return;
     }
 
     writeLocalCache(newMarkdown);
