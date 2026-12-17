@@ -5,9 +5,9 @@
 // app.js の状態は使わないため ctx は無く、resolveMergeConflicts だけを export する。
 
 // (1) インポート
-import { MAIN_DATA_COLUMNS, formatCellValue } from '../modules/dataModel.js?v=108';
-import { nextMainId } from '../modules/task.js?v=108';
-import { pickNewer, reassignDuplicatedParentChildren } from '../modules/merge.js?v=108';
+import { MAIN_DATA_COLUMNS, formatCellValue } from '../modules/dataModel.js?v=109';
+import { nextMainId } from '../modules/task.js?v=109';
+import { pickNewer, reassignDuplicatedParentChildren } from '../modules/merge.js?v=109';
 
 /** conflict（{ id, base, local, remote }）から、local/remoteで値が異なる列だけを抽出して返す（IDは除く）。 */
 function getConflictDiffColumns(conflict) {
