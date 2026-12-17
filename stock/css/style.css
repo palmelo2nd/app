@@ -958,3 +958,14 @@ body {
 .divcal-detail-title { font-size: 12px; font-weight: 700; margin: 4px 0 2px; }
 .divcal-detail-list { font-size: 12px; margin: 0 0 6px; padding-left: 18px; white-space: normal; }
 .divcal-notes { font-size: 12px; color: #555; padding-left: 18px; }
+
+/* [ST-OFFLINE] 圏外で端末に残した内容を出しているときの帯（2026-12-17、brain #-598） */
+.offline-banner {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #fff4d6;
+    color: #6b4e00;
+    font-size: 0.9rem;
+}
+.offline-banner[hidden] { display: none; }

@@ -5,8 +5,8 @@
 // app.js の状態や関数は、引数の ctx（部品）経由でだけ使う。
 
 // (1) インポート
-import { formatJpDatetime, isRecurringParentRow, isNormalTaskRow } from '../modules/task.js?v=107';
-import { compareDateAscEmptyLast, getSuspendedTasks as getSuspendedTasksM, getTasksByStatus as getTasksByStatusM } from '../modules/calendar.js?v=107';
+import { formatJpDatetime, isRecurringParentRow, isNormalTaskRow } from '../modules/task.js?v=108';
+import { compareDateAscEmptyLast, getSuspendedTasks as getSuspendedTasksM, getTasksByStatus as getTasksByStatusM } from '../modules/calendar.js?v=108';
 
 /**
  * (2) インプット: ctx = {

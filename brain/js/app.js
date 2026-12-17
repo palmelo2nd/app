@@ -7,13 +7,13 @@
 // recurring.js（dataModel.js・task.js）が内部importする分の「?v=N」は、値を変数化できず文字列として
 // 個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に一括で書き換える
 // こと（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
-import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=107';
-import { fetchFile, saveFile } from './modules/github.js?v=107';
-import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=107';
-import { mergeMainData, rowsEqual } from './modules/merge.js?v=107';
-import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=107';
-import { resolveMergeConflicts } from './views/conflictModal.js?v=107';
-import { exportToExcel, importFromExcel } from './modules/excel.js?v=107';
+import { loadToken, saveToken, loadCache, saveCache } from './modules/storage.js?v=108';
+import { fetchFile, saveFile } from './modules/github.js?v=108';
+import { parseMarkdown, stringifyMarkdown, MAIN_DATA_COLUMNS, MASTER_DATA_COLUMNS, formatCellValue } from './modules/dataModel.js?v=108';
+import { mergeMainData, rowsEqual } from './modules/merge.js?v=108';
+import { isThreadWrittenRow, LAST_EDITOR_KEY, OWNER_SELF } from './modules/author.js?v=108';
+import { resolveMergeConflicts } from './views/conflictModal.js?v=108';
+import { exportToExcel, importFromExcel } from './modules/excel.js?v=108';
 import {
     RECURRING_FREQ_KEY,
     RECURRING_FREQ_OPTIONS,
@@ -24,8 +24,8 @@ import {
     stringifyChildTemplates,
     getRecurringTemplatesValue,
     RECURRING_TEMPLATE_KEY
-} from './modules/recurring.js?v=107';
-import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=107';
+} from './modules/recurring.js?v=108';
+import { parseExceptions, getDefaultType } from './modules/workCalendar.js?v=108';
 import {
     parseJpDatetime,
     formatJpDatetime,
@@ -52,7 +52,7 @@ import {
     getRowKind,
     setSystemField,
     getSystemInfo
-} from './modules/task.js?v=107';
+} from './modules/task.js?v=108';
 import {
     isDayPlanRow,
     isTaskDoneForCalendar,
@@ -67,24 +67,24 @@ import {
     getPriorityDotClass,
     taskOrganizeStatusRank,
     detachDayPlanRefs
-} from './modules/calendar.js?v=107';
+} from './modules/calendar.js?v=108';
 import {
     computeMasterWarnings as computeMasterWarningsM
-} from './modules/master.js?v=107';
-import { createProjectTreeView } from './views/projectTree.js?v=107';
-import { createMindMapView } from './views/mindMap.js?v=107';
-import { createGanttView } from './views/gantt.js?v=107';
-import { createWorkCalendarView } from './views/workCalendar.js?v=107';
-import { createInfoView } from './views/info.js?v=107';
-import { createReportView } from './views/report.js?v=107';
-import { createDayPlanView } from './views/dayPlan.js?v=107';
-import { createWeekPlanView } from './views/weekPlan.js?v=107';
-import { createTaskListsView } from './views/taskLists.js?v=107';
-import { createProjectAdminView } from './views/projectAdmin.js?v=107';
-import { createRecurringListView } from './views/recurringList.js?v=107';
-import { createFiltersView } from './views/filters.js?v=107';
-import { createTaskTableView } from './views/taskTable.js?v=107';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=107';
+} from './modules/master.js?v=108';
+import { createProjectTreeView } from './views/projectTree.js?v=108';
+import { createMindMapView } from './views/mindMap.js?v=108';
+import { createGanttView } from './views/gantt.js?v=108';
+import { createWorkCalendarView } from './views/workCalendar.js?v=108';
+import { createInfoView } from './views/info.js?v=108';
+import { createReportView } from './views/report.js?v=108';
+import { createDayPlanView } from './views/dayPlan.js?v=108';
+import { createWeekPlanView } from './views/weekPlan.js?v=108';
+import { createTaskListsView } from './views/taskLists.js?v=108';
+import { createProjectAdminView } from './views/projectAdmin.js?v=108';
+import { createRecurringListView } from './views/recurringList.js?v=108';
+import { createFiltersView } from './views/filters.js?v=108';
+import { createTaskTableView } from './views/taskTable.js?v=108';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=108';
 
 // 画面右上の「vバッジ」表示（top-barの「キャッシュ更新」ボタン右）。import.meta.urlはこのモジュール
 // 自身の完全URL（?v=N込み）を返すため、キャッシュバスティングの値を別途手入力・同期する必要がない
@@ -112,6 +112,10 @@ function setMainData(rows) {
 }
 let lastSyncedMarkdown = null;   // 直近でGitHub/キャッシュと一致している状態のMarkdown（未保存差分の判定基準）
 let saveConflictPending = false; // true: 自動保存が他デバイスとの更新競合を検出し、自動マージを保留中（手動保存で解決するまでtrue）
+// [BR-SYNC] 読めないデータで上書きしない（2026-12-17、brain #-599。経緯はdocs/sync.mdの「読めないときは保存しない」）
+let remoteUnreadable = false;      // true: GitHub上のbrainを読めなかった（JSONが壊れているなど）。読み直して読めるまで保存・自動保存を止める
+let remoteUnreadableWarned = false; // 読めないことの知らせ（alert）は、起動中に1回だけ出す
+const SHRINK_CONFIRM_ROWS = 20;    // 同期済みの内容よりこの行数以上減る保存は、確かめてから送る（自動保存では送らない）
 let currentCategory   = 'すべて';        // カテゴリフィルタの選択値
 // 上部のカテゴリの選択の表示名（2026-12-16、brain #-540。値は日本語のまま、表示だけ英語）
 const CATEGORY_LABEL_EN = { 'すべて': 'All', '仕事': 'Work', '家庭': 'Home', '自分': 'Owner', '分類': 'Category' };
@@ -383,9 +387,10 @@ function renderInfoDataTables() { infoView.renderDataTables(); }
  * Markdownテキストを受け取り、グローバル状態を更新して現在ページを再描画する。
  */
 function applyContent(content, sha) {
+    const { mainData, masterData, ok } = parseMarkdown(content);
+    if (!ok) return false; // 読めない内容で画面のデータを空にしない（brain #-599）
     invalidateTaskorg2HierarchyCache();
     currentSha = sha;
-    const { mainData, masterData } = parseMarkdown(content);
     currentMainData   = mainData;
     currentMasterData = masterData;
 
@@ -398,6 +403,7 @@ function applyContent(content, sha) {
 
     renderCategoryFilter();   // データ更新時にカテゴリ一覧を再構築
     renderSummary();
+    return true;
 }
 
 // ===== 競合解決モーダル：js/views/conflictModal.js（resolveMergeConflicts） =====
@@ -431,9 +437,24 @@ function runSync(task, skipIfBusy = false) {
 function applyCachedContent() {
     const cached = loadCache();
     if (!cached) return false;
-    applyContent(cached.content, cached.sha);
-    lastSyncedMarkdown = cached.base;
+    if (!applyContent(cached.content, cached.sha)) return false; // 端末内の内容が読めなければ使わない（brain #-599）
+    // 基準が読めなければ内容を基準にする（読めない基準でマージすると、行が消えたと判定されるため）
+    lastSyncedMarkdown = parseMarkdown(cached.base).ok ? cached.base : cached.content;
     return true;
+}
+
+/**
+ * GitHub上のbrainが読めなかったとき（JSONが壊れているなど）、保存・自動保存を止めて知らせる（brain #-599）。
+ * 画面のデータ（端末内の内容）はそのまま残す。直ったGitHubの内容を「Load」で読めたら解除する（loadFromGithubNow）。
+ */
+function blockSaveForUnreadableRemote(silent) {
+    remoteUnreadable = true;
+    setNetworkStatus('<span class="status-badge error-badge">GitHubのデータが読めません（保存を止めています）</span>');
+    if (remoteUnreadableWarned && silent) return;
+    remoteUnreadableWarned = true;
+    alert('GitHub上のbrainのデータを読めませんでした（data.mdの形が壊れている可能性があります）。\n' +
+        '全件が消えるのを防ぐため、保存と自動保存を止めています。画面の内容は端末内の前回の内容です。\n' +
+        'data.mdを直してから「Load」を押してください（読めたら保存を再開します）。');
 }
 
 /**
@@ -449,6 +470,15 @@ function loadFromGitproject(token, silent = false) {
 async function loadFromGithubNow(token, silent) {
     try {
         const { content, sha } = await fetchFile(token, OWNER, REPO, PATH);
+
+        // 読めない内容（JSONが壊れているなど）は、画面にもマージにも使わない。空として扱うと、
+        // 保存のときにほぼ全件が消える（2026-12-17の事故、brain #-599）
+        if (!parseMarkdown(content).ok) {
+            if (lastSyncedMarkdown === null) applyCachedContent(); // 起動直後でまだ何も出ていなければ、端末内の前回の内容を出す
+            blockSaveForUnreadableRemote(silent);
+            return;
+        }
+        remoteUnreadable = false;
 
         // ローカルに未保存の変更（前回の同期済み内容から書き換わっている）が残ったまま読込むと、
         // そのまま上書きしてしまうと変更が失われるため、その場合だけ直近の同期済み内容を基準に
@@ -547,7 +577,8 @@ function renderSyncConflictBanner() {
 async function handleSaveConflict(token) {
     try {
         const { content: remoteContent, sha: remoteSha } = await fetchFile(token, OWNER, REPO, PATH);
-        const { mainData: remoteMain, masterData: remoteMaster } = parseMarkdown(remoteContent);
+        const { mainData: remoteMain, masterData: remoteMaster, ok: remoteOk } = parseMarkdown(remoteContent);
+        if (!remoteOk) { blockSaveForUnreadableRemote(false); return; } // 読めない相手とはマージしない（brain #-599）
         const { mainData: baseMain,   masterData: baseMaster }   = parseMarkdown(lastSyncedMarkdown);
 
         const { merged, conflicts } = mergeMainData(baseMain, currentMainData, remoteMain);
@@ -609,12 +640,31 @@ function stampSelfAsLastEditor() {
 
 async function saveToGithubNow(token, silent) {
     if (silent && saveConflictPending) return; // 競合解決待ちの間は自動保存を行わない
+    if (remoteUnreadable) { // GitHubのデータが読めない間は保存しない（brain #-599）
+        if (!silent) alert('GitHub上のbrainのデータが読めないため、保存を止めています。data.mdを直してから「Load」を押してください。変更は端末内に残っています。');
+        return;
+    }
 
     stampSelfAsLastEditor();
     const newMarkdown = stringifyMarkdown(currentMainData, currentMasterData);
 
     if (newMarkdown === lastSyncedMarkdown) {
         return;
+    }
+
+    // 同期済みの内容より大きく減る保存は、確かめてから送る（自動保存では送らず、Saveを待つ。brain #-599）
+    const base = parseMarkdown(lastSyncedMarkdown);
+    const baseRows = base.ok ? base.mainData.length : 0;
+    const lostMaster = base.ok && base.masterData.length > 0 && currentMasterData.length === 0;
+    if (baseRows - currentMainData.length >= SHRINK_CONFIRM_ROWS || lostMaster) {
+        writeLocalCache(newMarkdown);
+        const msg = `保存すると、GitHub上のbrainの行が ${baseRows}件 → ${currentMainData.length}件 に減ります` +
+            (lostMaster ? '（設定のマスタも空になります）' : '') + '。';
+        if (silent) {
+            setNetworkStatus('<span class="status-badge unsaved-badge">大きな削除の確認待ち（Saveで確かめます）</span>');
+            return;
+        }
+        if (!confirm(`${msg}\nこのまま保存してよろしいですか？\n（覚えのない減り方なら「キャンセル」を押し、「Load」で読み直してください）`)) return;
     }
 
     writeLocalCache(newMarkdown);

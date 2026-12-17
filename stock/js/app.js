@@ -7,37 +7,52 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=52';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=53';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
-    getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=52';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=52';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=52';
+    getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
+} from './modules/github.js?v=53';
+import { registerShellWorker } from './modules/shell.js?v=53';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=53';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=53';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=52';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=52';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=52';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=52';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=52';
+} from './modules/brokerCsv.js?v=53';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=53';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=53';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=53';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=53';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=52';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=52';
+} from './modules/portfolioScore.js?v=53';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=53';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=52';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=52';
+} from './modules/scoreConditions.js?v=53';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=53';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
 if (versionBadgeEl && CURRENT_VERSION) versionBadgeEl.textContent = `v${CURRENT_VERSION}`;
+
+// [ST-OFFLINE] 圏外でも前回の内容で表示（2026-12-17、brain #-598）。アプリ本体はService Worker（sw.js）が、
+// データは github.js が端末に残す。端末の版を使ったら、読み込んだ日時（一番古いもの）を画面の上に出す
+registerShellWorker();
+onOfflineFallback(({ oldestSavedAt }) => {
+    const el = document.getElementById('offline-banner');
+    if (!el) return;
+    const pad = (n) => String(n).padStart(2, '0');
+    const when = oldestSavedAt
+        ? `${oldestSavedAt.getMonth() + 1}/${oldestSavedAt.getDate()} ${pad(oldestSavedAt.getHours())}:${pad(oldestSavedAt.getMinutes())}`
+        : '前回';
+    el.textContent = `圏外のため、${when} に読み込んだ内容です（保存はできません）`;
+    el.hidden = false;
+});
 
 const OWNER              = 'palmelo2nd';
 const CODE_REPO          = 'app';        // ワークフローファイルが置かれているコードリポジトリ
@@ -586,11 +601,21 @@ document.getElementById('info-reload-btn')?.addEventListener('click', loadInfoRe
  * 「?v=N」（js/app.js冒頭のコメント参照）で個別にキャッシュ制御しているが、それでも反映されない場合の
  * 手動の逃げ道として2026-09-09追加した。 */
 document.getElementById('force-reload-btn')?.addEventListener('click', async () => {
-    if ('caches' in window) {
-        // 同じドメインの他のアプリ（bookの「端末に保存した本」など）のキャッシュを消さないよう、自分の名前で始まるものだけ消す
-        const keys = await caches.keys();
-        await Promise.all(keys.filter(k => k.startsWith('stock-')).map(k => caches.delete(k)));
+    // 圏外でアプリ本体を消すと、電波が戻るまでstockを開けなくなるため、圏外では消さない
+    if (isOfflineMode() || navigator.onLine === false) {
+        alert('圏外では再読込できません（アプリ本体を消すと開けなくなるため）。電波のある所で押してください。');
+        return;
     }
+    try {
+        // [ST-OFFLINE] 消すのはアプリ本体（stock-shell）とstockのService Workerだけ。端末に残したデータ（stock-data）は消さない
+        // （同じドメインの他のアプリのキャッシュも消さない）
+        if ('caches' in window) await caches.delete('stock-shell');
+        if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            const scope = new URL('./', location.href).href;
+            await Promise.all(regs.filter(r => r.scope.startsWith(scope)).map(r => r.unregister()));
+        }
+    } catch (e) { console.error(e); }
     const url = new URL(location.href);
     url.searchParams.set('_r', Date.now().toString());
     location.href = url.toString();
@@ -7110,10 +7135,13 @@ async function runSuggestion(token, progressElements) {
 
         // 2026-09-08：計算結果を計算条件に紐づけて自動保存する（同一条件・同日なら上書き）。
         // あわせてその条件の使用回数を+1する（「使用回数が最も多い条件」の自動選択に使う）。
-        statusEl.textContent = 'スコア履歴を保存中...';
-        await saveScoreHistorySnapshot(token, latestOverallScore, currentConditionId, latestScopeNote);
-        recordedScore = latestOverallScore;
-        await bumpConditionUsage(token, currentConditionId);
+        // [ST-OFFLINE] 圏外（端末の版を表示中）では保存せず、計算結果だけ出す（2026-12-17、brain #-598）
+        if (!isOfflineMode()) {
+            statusEl.textContent = 'スコア履歴を保存中...';
+            await saveScoreHistorySnapshot(token, latestOverallScore, currentConditionId, latestScopeNote);
+            recordedScore = latestOverallScore;
+            await bumpConditionUsage(token, currentConditionId);
+        }
 
         const owners = [...new Set(targetRows.map(r => r.owner))].sort((a, b) => a.localeCompare(b, 'ja'));
         renderScoreExtraSection(extraEl, targetRows, context.allCategories, params, owners);

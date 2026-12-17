@@ -68,20 +68,27 @@ export function compactMainRow(row) {
  *
  * (2) インプット: mdText — Front Matterを含む可能性があるMarkdown文字列
  * (3) メイン: "---\n...\n---" の正規表現でFront Matter部分を取り出し JSON.parse
- * (4) アウトプット: { mainData: Array（各行は normalizeMainRow で全列そろえた形）, masterData: Array }
+ * (4) アウトプット: { mainData: Array（各行は normalizeMainRow で全列そろえた形）, masterData: Array, ok: boolean }
+ *     ok は「Front Matterがあり、JSONとして読め、mainDataが配列だった」ときだけtrue。読めなかったときは空の配列を返すが、
+ *     呼び出し側は ok を見て、空の内容で画面・保存を置き換えないこと（2026-12-17の事故、brain #-599：
+ *     GitHub上のJSONが壊れていたのを空として読み、2行だけで保存してほぼ全件が消えた）。
  */
 export function parseMarkdown(mdText) {
+    const empty = { mainData: [], masterData: [], ok: false };
+    if (typeof mdText !== 'string') return empty;
     const match = mdText.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-    if (!match) return { mainData: [], masterData: [] };
+    if (!match) return empty;
 
     try {
         const parsed = JSON.parse(match[1]);
+        if (!parsed || !Array.isArray(parsed.mainData)) return empty;
         return {
-            mainData:   Array.isArray(parsed.mainData)   ? parsed.mainData.map(normalizeMainRow) : [],
-            masterData: Array.isArray(parsed.masterData) ? parsed.masterData : []
+            mainData:   parsed.mainData.map(normalizeMainRow),
+            masterData: Array.isArray(parsed.masterData) ? parsed.masterData : [],
+            ok: true
         };
     } catch {
-        return { mainData: [], masterData: [] };
+        return empty;
     }
 }
 

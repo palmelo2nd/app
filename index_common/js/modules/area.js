@@ -6,9 +6,9 @@
 // 最初の表示は、どの入口も開くたびにテキスト（切り替えは覚えない。開いている間だけ有効。2026-12-16、brain #-546）。
 // 左上の「全体マップへ」は、全体マップ（master）から開いたとき（?from=map。同じタブのあいだ覚える）だけ出す。ご家族の方の画面には出ない。
 // (1) インポート
-import { sceneSvg } from './scene.js?v=34';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=34';
-import { loadToken } from './storage.js?v=34';
+import { sceneSvg } from './scene.js?v=35';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=35';
+import { loadToken } from './storage.js?v=35';
 
 const FROM_MAP_KEY = 'index_from_map';   // sessionStorage（同じタブのあいだだけ）
 // エリアごとの絵の作り方。css・js はこのファイル（index_common/js/modules/）からの相対

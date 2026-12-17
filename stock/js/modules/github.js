@@ -1,6 +1,125 @@
-// (1) インポート — なし（Web標準 fetch API のみ使用）
+// (1) インポート — なし（Web標準 fetch API・Cache Storage のみ使用）
+// [ST-OFFLINE] 圏外でも前回の内容で表示（2026-12-17、brain #-598。要件：office/works/261217_stockを圏外でも前回の内容で表示.md）
+// fetchFile・fetchFileIfExistsで読めたファイルを全部 Cache Storage の stock-data に残し、圏外・8秒で返らないときは端末の版を返す。
+// 端末の版を使ったら、読み込んだ日時を onOfflineFallback で知らせる（画面の表示は app.js）。
+// 端末の版を一度でも使ったら、この画面を開き直すまで書き込み（commitFile・dispatchWorkflow）をしない（古い内容で上書きしないため）。
 
 const API_BASE = 'https://api.github.com';
+const DATA_CACHE = 'stock-data';          // 「再読込」ボタンで消さない（消すのは stock-shell とSWだけ）
+const FETCH_TIMEOUT_MS = 8000;            // 応答（ヘッダー）がこれを過ぎても来なければ端末の版を使う
+export const OFFLINE_SAVE_MESSAGE = '圏外では保存できません（端末に残した内容を表示中です。電波のある所で開き直してください）';
+
+const offlineState = { used: false, oldestSavedAt: null };
+const offlineListeners = [];
+
+/** 端末の版を使ったときに呼ぶ関数を登録する。cb({ oldestSavedAt: Date }) */
+export function onOfflineFallback(cb) {
+    offlineListeners.push(cb);
+    if (offlineState.used) cb({ oldestSavedAt: offlineState.oldestSavedAt });
+}
+
+/** 今の画面で端末の版を使ったかどうか */
+export function isOfflineMode() {
+    return offlineState.used;
+}
+
+function markOffline(savedAt) {
+    offlineState.used = true;
+    if (savedAt && (!offlineState.oldestSavedAt || savedAt < offlineState.oldestSavedAt)) offlineState.oldestSavedAt = savedAt;
+    offlineListeners.forEach(cb => { try { cb({ oldestSavedAt: offlineState.oldestSavedAt }); } catch (_) { /* 表示の失敗は無視 */ } });
+}
+
+/** 書き込みの前に呼ぶ。圏外（または端末の版を表示中）なら例外を投げる */
+function assertOnlineForWrite() {
+    if (offlineState.used || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        throw new Error(OFFLINE_SAVE_MESSAGE);
+    }
+}
+
+let persistRequested = false;
+/** 端末に残したデータを、空き容量が減ったときにブラウザが消さないよう頼む（1画面で1回） */
+function requestPersistOnce() {
+    if (persistRequested) return;
+    persistRequested = true;
+    try {
+        if (navigator.storage?.persist) {
+            navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist(); }).catch(() => {});
+        }
+    } catch (_) { /* 使えない環境では何もしない */ }
+}
+
+/** 読めたファイルを端末に残す（status 200＝中身、404＝無いことの印）。失敗しても読み込みは止めない */
+async function saveToDevice(url, status, text) {
+    try {
+        if (typeof caches === 'undefined') return;
+        const cache = await caches.open(DATA_CACHE);
+        await cache.put(url, new Response(text ?? '', {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Stock-Status': String(status), 'X-Stock-Saved-At': new Date().toISOString() },
+        }));
+        requestPersistOnce();
+    } catch (error) {
+        console.warn('端末に残せませんでした', url, error);
+    }
+}
+
+/** 端末の版を読む。無ければnull。あれば { status, text, savedAt } */
+async function loadFromDevice(url) {
+    try {
+        if (typeof caches === 'undefined') return null;
+        const res = await caches.match(url, { cacheName: DATA_CACHE });
+        if (!res) return null;
+        const savedAtText = res.headers.get('X-Stock-Saved-At');
+        return { status: Number(res.headers.get('X-Stock-Status') || 200), text: await res.text(), savedAt: savedAtText ? new Date(savedAtText) : null };
+    } catch (_) {
+        return null;
+    }
+}
+
+/**
+ * ファイルを読む共通の入口。ネットから取れたら端末に残し、圏外・8秒で返らない・5xxのときは端末の版を返す。
+ * (4) アウトプット: { status: 200|404, text }。ネットも端末の版も無いときは例外
+ */
+async function readFileWithDevice(token, owner, repo, path) {
+    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
+    let networkError;
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+        try {
+            // 同じファイルへ短時間に複数回読み書きする呼び出し元（例: スコア履歴・計算条件の自動保存）があるため、
+            // ブラウザキャッシュから古い内容を返さないようcache: 'no-store'を指定する（commitFileと同じ理由）。
+            const response = await fetch(url, {
+                cache: 'no-store',
+                signal: controller.signal,
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Accept': 'application/vnd.github.raw+json'
+                }
+            });
+            clearTimeout(timer);
+            if (response.status === 404) {
+                saveToDevice(url, 404, '');
+                return { status: 404, text: null };
+            }
+            if (response.ok) {
+                const text = await decodeContentsResponse(response);
+                saveToDevice(url, 200, text);
+                return { status: 200, text };
+            }
+            if (response.status < 500) throw new Error(`取得失敗 (${response.status})`);  // 401・403などは今までどおり失敗
+            networkError = new Error(`取得失敗 (${response.status})`);
+        } catch (error) {
+            clearTimeout(timer);
+            if (error instanceof Error && /^取得失敗 \((4\d\d)\)$/.test(error.message)) throw error;
+            if (error instanceof Error && error.message.startsWith('ファイル内容の取得に失敗')) throw error;
+            networkError = error;
+        }
+    }
+    const saved = await loadFromDevice(url);
+    if (!saved) throw (networkError || new Error('取得失敗（圏外で、端末にも残っていません）'));
+    markOffline(saved.savedAt);
+    return saved.status === 404 ? { status: 404, text: null } : { status: 200, text: saved.text };
+}
 
 /**
  * GitHub ActionsのワークフローをAPI経由で手動起動する（workflow_dispatch）。
@@ -10,6 +129,7 @@ const API_BASE = 'https://api.github.com';
  * (4) アウトプット: なし（成功時はレスポンスボディなし。失敗時は例外を投げる）
  */
 export async function dispatchWorkflow(token, owner, repo, workflowFile, ref, inputs) {
+    assertOnlineForWrite();
     const url = `${API_BASE}/repos/${owner}/${repo}/actions/workflows/${workflowFile}/dispatches`;
 
     const response = await fetch(url, {
@@ -69,21 +189,9 @@ async function decodeContentsResponse(response) {
  * (4) アウトプット: ファイル内容の文字列
  */
 export async function fetchFile(token, owner, repo, path) {
-    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
-
-    // 同じファイルへ短時間に複数回読み書きする呼び出し元（例: スコア履歴・計算条件の自動保存）があるため、
-    // ブラウザキャッシュから古い内容を返さないようcache: 'no-store'を指定する（commitFileと同じ理由）。
-    const response = await fetch(url, {
-        cache: 'no-store',
-        headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/vnd.github.raw+json'
-        }
-    });
-
-    if (!response.ok) throw new Error(`取得失敗 (${response.status})`);
-
-    return await decodeContentsResponse(response);
+    const { status, text } = await readFileWithDevice(token, owner, repo, path);
+    if (status === 404) throw new Error('取得失敗 (404)');
+    return text;
 }
 
 /**
@@ -95,21 +203,8 @@ export async function fetchFile(token, owner, repo, path) {
  * (4) アウトプット: ファイル内容の文字列。存在しない場合はnull
  */
 export async function fetchFileIfExists(token, owner, repo, path) {
-    const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
-
-    // fetchFileと同じ理由でcache: 'no-store'を指定する。
-    const response = await fetch(url, {
-        cache: 'no-store',
-        headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/vnd.github.raw+json'
-        }
-    });
-
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`取得失敗 (${response.status})`);
-
-    return await decodeContentsResponse(response);
+    const { status, text } = await readFileWithDevice(token, owner, repo, path);
+    return status === 404 ? null : text;
 }
 
 /**
@@ -120,6 +215,7 @@ export async function fetchFileIfExists(token, owner, repo, path) {
  * (4) アウトプット: なし（失敗時は例外を投げる）
  */
 export async function commitFile(token, owner, repo, path, branch, content, message) {
+    assertOnlineForWrite();
     const url = `${API_BASE}/repos/${owner}/${repo}/contents/${path}`;
 
     // 同じファイルへ短時間に複数回コミットする呼び出し元（例: スコア履歴・計算条件の自動保存）があるため、
@@ -156,6 +252,7 @@ export async function commitFile(token, owner, repo, path, branch, content, mess
         const detail = await putResponse.text().catch(() => '');
         throw new Error(`コミットに失敗しました (${putResponse.status}) ${detail}`);
     }
+    await saveToDevice(url, 200, content);  // [ST-OFFLINE] 書いた内容を端末の版にも反映する（直後に圏外になっても今の内容で出すため）
 }
 
 /**
