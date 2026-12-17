@@ -6,9 +6,10 @@
 手元のPCの定期処理（stock/tools/stock_local.py）が毎日1回実行する。
   1. 対象：app_data の holdings.csv と labels.csv から、その回ごとに決める（ラベルの付け外しで次の回から変わる）
   2. 会社ごとの登録：stock_data/stock/div_forecast_sources.csv（決算短信の一覧のページ・選ぶリンクの正規表現・
-     robots.txtと利用条件を確かめた日と結果・auto か manual か）。manual と未登録の会社には取りに行かない
+     robots.txtと利用条件を確かめた日と結果・auto か manual か）。manual と未登録の会社には取りに行かない。
+     一覧のURLに年や期の番号が入る会社は、URLに「{Y}」（今年。{Y+1}・{Y-1987:03}も可）を書く（#-584、list_url_candidates）
   3. 決算の時期だけ回る：前の決算短信の日から80日たつまでは見に行かない。80〜130日は3日おき、それ以外は7日おき。
-     まだ取れていない会社は7日おき。1社につき1回に一覧のページ1回（新しい決算短信があればPDF1回）。通信の間隔は5秒以上
+     まだ取れていない会社は7日おき。1社につき1回に一覧のページ1回（年の入るURLは最大3回。新しい決算短信があればPDF1回）。通信の間隔は5秒以上
   4. 取りに行く前に毎回 robots.txt を読み、一覧のページかPDFが禁止なら取りに行かず「要手入力」にする
   5. 一覧のページで正規表現に合う最初のPDFのリンクを最新の決算短信とし、PDFの1ページ目の「配当の状況」から
      「（予想）」の行の年間の額をPyMuPDFで抜き出す。PDFは保存せず、数値だけ残す
@@ -346,18 +347,52 @@ def fmt(v: float) -> str:
 
 # ---- 1社 ----
 
+YEAR_SLOT = re.compile(r"\{Y([+-]\d+)?(?::(\d+))?\}")
+
+
+def list_url_candidates(list_url: str, today: date) -> list[str]:
+    """一覧のURLに年や期の番号が入る会社（五洋建設・関電工・オリンパスなど、#-584）は、登録のURLに
+    「{Y}」（今年の西暦）を書く。「{Y+1}」「{Y-1987}」のように足し引きでき、「{Y-1987:03}」は3けたの0埋め（039）。
+    年度が替わる前後でも取れるよう、今年の値を基準に、1年先・今年・1年前の順の候補を返す（新しいページから見る）。
+    「{Y}」が無ければ、登録のURLだけを返す。"""
+    if not YEAR_SLOT.search(list_url):
+        return [list_url]
+
+    def fill(y: int) -> str:
+        return YEAR_SLOT.sub(lambda m: str(y + int(m.group(1) or 0)).zfill(int(m.group(2) or 0)), list_url)
+    return [fill(today.year + d) for d in (1, 0, -1)]
+
+
+def open_list(client: Client, list_url: str, link_regex: str, today: date) -> tuple[str, str]:
+    """一覧のページを開き、最新の決算短信のPDF（URL, リンクの文字）を返す。年の入るURLは、新しい年から順に見て、
+    決算短信のリンクがある最初のページを使う（まだ無い年のページは404か、リンクの無いページになる）。"""
+    cands = list_url_candidates(list_url, today)
+    blocked = []
+    for url in cands:
+        if not client.allowed(url):
+            blocked.append(url)                    # 年の入るURLは、禁止の年だけ飛ばしてほかの年を見る
+            continue
+        try:
+            html, final = client.page(url)
+        except FetchError as e:
+            if len(cands) > 1 and "HTTP 404" in str(e):
+                continue                           # その年のページはまだ（もう）無い
+            raise
+        hit = find_latest(html, final, link_regex)
+        if hit:
+            return hit
+    if len(blocked) == len(cands):
+        raise ReadError(f"robots.txtで一覧のページが禁止（{blocked[0]}）。取りに行かないので手入力")
+    where = f"（{cands[0]}〜{cands[-1]}のどの年にも）" if len(cands) > 1 else ""
+    raise ReadError(f"一覧のページに決算短信のPDFのリンクが見つからない{where}（作り替え・JavaScriptで読み込みの可能性）")
+
+
 def run_one(client: Client, code: str, name: str, src: dict, prev: dict, splits, now: str) -> dict:
     row = {k: prev.get(k, "") for k in FORECAST_HEADERS}
     row.update(code=code, name=name, checked_at=now)
     list_url = src.get("list_url", "")
     try:
-        if not client.allowed(list_url):
-            raise ReadError(f"robots.txtで一覧のページが禁止（{list_url}）。取りに行かないので手入力")
-        html, final = client.page(list_url)
-        hit = find_latest(html, final, src.get("link_regex", ""))
-        if not hit:
-            raise ReadError("一覧のページに決算短信のPDFのリンクが見つからない（作り替え・JavaScriptで読み込みの可能性）")
-        pdf_url, label = hit
+        pdf_url, label = open_list(client, list_url, src.get("link_regex", ""), date.fromisoformat(now[:10]))
         if pdf_url == prev.get("pdf_url") and prev.get("status") == "ok":
             row["message"] = ""
             return row                               # 新しい決算短信はまだ
