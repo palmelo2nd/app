@@ -942,3 +942,19 @@ body {
     font-size: 11.5px;
     color: #57606a;
 }
+
+/* ===== [ST-DIVCAL] 配当履歴：配当カレンダー（2026-12-17、brain #-596） ===== */
+.divcal-row td:first-child { white-space: nowrap; }
+.divcal-row--current td { font-weight: 700; }
+.divcal-row--thin td:first-child { color: #b35900; }
+.divcal-bar-cell { width: 40%; min-width: 80px; }
+.divcal-track { height: 7px; background: #f6f8fa; border-radius: 2px; position: relative; margin: 2px 0; }
+.divcal-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; }
+.divcal-fill--actual { background: #1a7f37; }
+.divcal-fill--plan { background: #0d6efd; }
+.divcal-legend { font-size: 12px; margin: 6px 0; }
+.divcal-swatch { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin: 0 4px 0 8px; position: static; }
+.data-table tbody tr.divcal-detail { cursor: default; background: #fbfcfd; }
+.divcal-detail-title { font-size: 12px; font-weight: 700; margin: 4px 0 2px; }
+.divcal-detail-list { font-size: 12px; margin: 0 0 6px; padding-left: 18px; white-space: normal; }
+.divcal-notes { font-size: 12px; color: #555; padding-left: 18px; }

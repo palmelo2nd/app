@@ -18,3 +18,6 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-16、brain #-
 - **アプリ:** データタブ「株価更新」の「全銘柄更新」ボタンは外し、「取得の状態」に最後に取れた日（`covered_date`と`last_success_at`）と最後の失敗（`last_error`）を出す。失敗は今までどおりTOPの「要対応」にも出る
 - **知らせ:** 株価・EDINET・配当予想・銘柄の一覧がそれぞれ2回続けて失敗したら、`%LOCALAPPDATA%/stock_local/通知.md`に書き、トーストで知らせる（BrainSyncと同じ形）。直ったら「解消」を書く。記録は同じ場所の`run.log`、状態は`state.json`
 - **止める・入れ直す:** `powershell -ExecutionPolicy Bypass -File register_task.ps1 [-Remove]`
+
+### 配当カレンダーの決算月も書き出す（2026-12-17、brain #-596）
+- 毎回EDINETのあとに`scripts/build_div_calendar.py`で`stock/div_calendar.csv`（銘柄ごとの決算月・中間配当の割合）を作り、変わったときだけcommit・push（`step_calendar`、`--calendar-only`で単独）。失敗の種類名は`calendar`。詳細は`docs/div_calendar.md`（`[ST-DIVCAL]`）

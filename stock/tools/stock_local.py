@@ -15,7 +15,9 @@ GitHubからはSoftHompoに403で断られ、EDINETのさかのぼりはGitHub�
 - 配当予想（fetch_div_forecast.py）：株価のあと、EDINETの前に1日1回。決算の時期だけ会社のIRページを見に行く（[ST-FORECAST]）
 - 銘柄の一覧の見直し（update_listings.py）：月1回、3日かその後の最初の回に、株価のあと（2026-12-17、brain #-594。
   GitHubの update-listings.yml から移した。[ST-TARGET]）。通信は2回で間は5秒。失敗した日は1回だけで、次の日に取り直す
-使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only | --listings-only] [--force]
+- 配当カレンダーの決算月（build_div_calendar.py）：毎回EDINETのあとに、edinet/values.csv から銘柄ごとの決算月と
+  中間配当の割合を div_calendar.csv に書き出す（2026-12-17、brain #-596。中身が変わったときだけcommit。[ST-DIVCAL]）
+使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only | --listings-only | --calendar-only] [--force]
   --force は株価の「20時間」「平日」「今日は確認済み」の止めを外す（9時前・通信の上限・間隔は外さない）
 """
 import datetime as dt
@@ -57,6 +59,7 @@ FORECAST_PATHS = ["stock/div_forecasts.csv", "stock/dividends.csv"]
 LISTINGS_PATHS = ["stock/master.csv", "stock/delisted.csv", "stock/delisting_schedule.csv", "stock/delisting_candidates.csv"]
 LISTINGS_DAY = 3         # 銘柄の一覧：毎月この日以後の最初の回に1回
 APP_STOCK = OFFICE / "app" / "data" / "app_data" / "stock"   # 配当予想の対象（holdings.csv・labels.csv）を読むだけ
+CALENDAR_PATHS = ["stock/div_calendar.csv"]
 EDINET_PATHS = ["stock/edinet", "stock/edinet_status.json", "stock/financials.csv", "stock/financials_recent.csv", "stock/dividends.csv"]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -121,6 +124,7 @@ def record(st, kind, ok, message=""):
     st[f"{kind}_last_error"] = f"{now():%Y-%m-%d %H:%M} {message}"
     if st[key] >= FAIL_NOTIFY and not st.get(f"{kind}_notified"):
         what = {"prices": "株価（SoftHompo）", "forecast": "配当予想（決算短信）",
+                "calendar": "配当カレンダーの決算月の書き出し（EDINETの値から）",
                 "listings": "銘柄の一覧の見直し（東証の上場廃止一覧・EDINETの会社一覧）"}.get(kind, "EDINET")
         notify(f"{kind}：{st[key]}回続けて失敗",
                f"{what}の取得が続けて失敗しています：{message}\n"
@@ -351,6 +355,25 @@ def step_edinet(st, force=False):
         step_prices(st)
 
 
+# ===== 配当カレンダーの決算月（[ST-DIVCAL]、2026-12-17、brain #-596） =====
+
+def step_calendar(st):
+    """毎回。数秒で終わり、中身が変わったときだけcommitする。失敗は calendar の種類で数えて知らせる。"""
+    touch_lock()
+    try:
+        git_ready()
+        code, tail = run_py("build_div_calendar.py", "--data-dir", str(DATA), timeout=600)
+        if code:
+            raise RuntimeError(f"build_div_calendar.pyが終了コード{code}：{tail}")
+        commit_push(CALENDAR_PATHS, "chore: 配当カレンダーの決算月・中間配当の割合を更新（EDINETから、手元のPC）")
+        record(st, "calendar", True)
+    except Exception as e:
+        log(f"配当カレンダー：失敗 {e}")
+        record(st, "calendar", False, str(e))
+    finally:
+        save_state(st)
+
+
 # ===== 起動 =====
 
 def touch_lock():
@@ -366,7 +389,7 @@ def main():
     force = "--force" in sys.argv
     st = load_state()
     st["last_run"] = now().isoformat(timespec="seconds")
-    only = [o for o in ("--prices-only", "--edinet-only", "--forecast-only", "--listings-only") if o in sys.argv]
+    only = [o for o in ("--prices-only", "--edinet-only", "--forecast-only", "--listings-only", "--calendar-only") if o in sys.argv]
     want = lambda name: not only or f"--{name}-only" in only
     try:
         if want("prices"):
@@ -377,6 +400,8 @@ def main():
             step_forecast(st, force)
         if want("edinet"):
             step_edinet(st, force)
+        if want("calendar"):
+            step_calendar(st)
     finally:
         save_state(st)
         LOCK.unlink(missing_ok=True)

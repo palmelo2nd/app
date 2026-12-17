@@ -20,6 +20,7 @@
 | `[ST-EDINET]` | 業績8項目・配当実績の取得（EDINETの有価証券報告書。株式分割を今の基準にそろえる） | `docs/edinet.md` | `scripts/fetch_edinet.py`・`scripts/edinet.py`・`scripts/build_split_history.py`・`../.github/workflows/fetch-edinet.yml`・`js/app.js`（`loadDividendStatus`）・`js/modules/dashboardAttention.js` |
 | `[ST-LOCAL]` | 株価・EDINETを手元のPCの定期処理で取る（タスクスケジューラ「StockLocal」。2026-12-16、brain #-579） | `docs/local.md` | `tools/stock_local.py`・`tools/register_task.ps1`・`js/app.js`（`loadPriceFetchStatus`） |
 | `[ST-FORECAST]` | 配当予想を会社の決算短信から取る（保有・ラベルと、配当のある内国株式の全部3,206社。2026-12-16、brain #-580・#-581） | `docs/forecast.md` | `scripts/fetch_div_forecast.py`・`tools/stock_local.py`（`step_forecast`）・`js/app.js`（`loadForecastStatus`）・`js/modules/dashboardAttention.js` |
+| `[ST-DIVCAL]` | 配当カレンダー（配当履歴で、過去12か月の実績と先12か月の入金予定を月ごとに並べる。決算月・中間配当の割合はEDINETから書き出す。2026-12-17、brain #-596） | `docs/div_calendar.md` | `js/modules/dividendCalendar.js`・`js/app.js`（`renderDividendCalendar`）・`scripts/build_div_calendar.py`・`tools/stock_local.py`（`step_calendar`） |
 | `[ST-IRBANK]` | IRBANK企業ID取得・業績情報取得（ローカル専用） | `docs/irbank.md` | （旧`notebooks/C01`・`C07`は2026-12-13に`data/stock_archive/code_notebooks_irbank/`へ移した。実行しない） |
 | `[ST-SCORE]` | SIM・DEF・業績スコア | `docs/scores.md` | `js/modules/defensiveScore.js`・`js/modules/financialScore.js`・`js/modules/portfolioScore.js`・`js/modules/scoreConditions.js`・`js/modules/holdingsSummary.js` |
 | `[ST-UPLOAD]` | TOPのまとめてアップロード（中身で種類を判定し、保有銘柄・売買履歴・配当履歴を更新。計画書：`app_data/docs/stock/261209_まとめてアップロード.md`） | `README.md`（2. TOP） | `js/modules/brokerCsv.js`（`detectBrokerCsvKind`）・`js/app.js`（`importUploadedText`・`save*ToGitHub`・登録に続くスコア計算`runScoreAfterUpload`） |
@@ -42,7 +43,7 @@
 
 ### 現在の modules 構成
 
-`storage.js`（トークンのLocalStorageキャッシュ）／`github.js`（GitHub API通信）／`csv.js`（CSVパース・書き出し）／`brokerCsv.js`（証券会社ネイティブCSVのパース）／`holdingsSummary.js`（保有銘柄の階層集計）／`dashboardAttention.js`（TOPの要対応の判定）／`defensiveScore.js`（SIMのディフェンシブ度スコア算出）／`portfolioScore.js`（スコアページのポートフォリオスコア算出）／`chartGeometry.js`（レーダーチャート・積み上げ棒グラフの座標計算）／`scoreConditions.js`（スコアタブの計算条件のCSV行⇔パラメータ変換）／`financialScore.js`（データタブ「業績」モードの業績スコア算出。2026-10-31追加）。
+`storage.js`（トークンのLocalStorageキャッシュ）／`github.js`（GitHub API通信）／`csv.js`（CSVパース・書き出し）／`brokerCsv.js`（証券会社ネイティブCSVのパース）／`holdingsSummary.js`（保有銘柄の階層集計）／`dashboardAttention.js`（TOPの要対応の判定）／`defensiveScore.js`（SIMのディフェンシブ度スコア算出）／`portfolioScore.js`（スコアページのポートフォリオスコア算出）／`chartGeometry.js`（レーダーチャート・積み上げ棒グラフの座標計算）／`scoreConditions.js`（スコアタブの計算条件のCSV行⇔パラメータ変換）／`financialScore.js`（データタブ「業績」モードの業績スコア算出。2026-10-31追加）／`dividendCalendar.js`（配当カレンダーの実績と予定の月ごとの集計。2026-12-17追加）。
 
 ### modules の関数構成（必須4段落）
 
@@ -89,7 +90,7 @@
 | データリポジトリ（個人データ） | `palmelo2nd/app_data` | `main` | `app_data/stock` |
 | 共通データリポジトリ | `palmelo2nd/stock_data` | `main` | `stock_data/stock` |
 
-- **共通／個人の分離（2026-11-02）**：全用途で同じデータ（`prices/`・`latest_prices.csv`・`bulk_update_status.json`・`master.csv`・`delisted.csv`・`delisting_schedule.csv`・`delisting_candidates.csv`・`extra_targets.csv`・`financials*.csv`・`dividends.csv`・`edinet/`・`edinet_status.json`・`split_history.csv`・`irbank*.csv`・`scores.csv`・品質チェックのレポート類・`input/listed_companies`）は`stock_data`（コード上は`MARKET_REPO`）、個人データ（`holdings.csv`・`realized_gains.csv`・`dividend_history.csv`・`labels.csv`・`label_reviews.csv`・`score_*.csv`・`asset_info.csv`・`users/`・`input/trades`）は`app_data`（`DATA_REPO`）。ワークフロー・notebook・scriptsの出力先は`stock_data`。旧`stock/past/`はローカルの`Desktop/office/app/data/stock_archive/`へ移した（git管理外）
+- **共通／個人の分離（2026-11-02）**：全用途で同じデータ（`prices/`・`latest_prices.csv`・`bulk_update_status.json`・`master.csv`・`delisted.csv`・`delisting_schedule.csv`・`delisting_candidates.csv`・`extra_targets.csv`・`financials*.csv`・`dividends.csv`・`div_calendar.csv`・`edinet/`・`edinet_status.json`・`split_history.csv`・`irbank*.csv`・`scores.csv`・品質チェックのレポート類・`input/listed_companies`）は`stock_data`（コード上は`MARKET_REPO`）、個人データ（`holdings.csv`・`realized_gains.csv`・`dividend_history.csv`・`labels.csv`・`label_reviews.csv`・`score_*.csv`・`asset_info.csv`・`users/`・`input/trades`）は`app_data`（`DATA_REPO`）。ワークフロー・notebook・scriptsの出力先は`stock_data`。旧`stock/past/`はローカルの`Desktop/office/app/data/stock_archive/`へ移した（git管理外）
 - **株価の保持期間**：`stock/prices`は「過去10年＋今年」を保持し、毎年1/1に最古の1年を`stock_archive`へ移す（初回2027/1/1に2013〜2016年）。手順：stock_dataをpull → `python scripts/trim_old_years.py --dry-run`で確認 → 実行 → stock_dataでcommit・push。保管先は`stock_archive/prices/<年>.csv`（code,date,close）。ディフェンシブ判定の期間入力は最大10年
 
 - **このコードの置き場は公開リポジトリ（2026-12-11、brain #-72）**：証券会社のCSVや、保有・損益の出力が残ったノートブックを置かない（動作確認用の実ファイルは`data/stock_archive/`へ）。`code/.gitignore`で`stock/`の下のCSVを除外している。旧`past/`は`data/stock_archive/code_past_notebooks/`へ移し、履歴からも消した

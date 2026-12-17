@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=51">
+    <link rel="stylesheet" href="css/style.css?v=52">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -603,12 +603,23 @@
                  集計する。既定は閉じた状態（3.2.3の銘柄別実現損益合計と同じ、普段は一覧の確認がメインの運用） -->
             <div class="update-form">
                 <details class="advanced-settings">
-                    <summary>受取金額の推移</summary>
+                    <summary>受取金額の推移・配当カレンダー</summary>
                     <div class="view-toggle">
                         <button type="button" id="dividend-trend-mode-yearly"  class="view-btn view-btn--active" data-mode="yearly">年別</button>
                         <button type="button" id="dividend-trend-mode-monthly" class="view-btn" data-mode="monthly">月別</button>
+                        <button type="button" id="dividend-trend-mode-calendar" class="view-btn" data-mode="calendar">カレンダー</button>
                     </div>
                     <div id="dividend-trend-chart" class="gains-chart"></div>
+                    <!-- [ST-DIVCAL] 配当カレンダー：過去12か月の実績と今月から先12か月の予定（2026-12-17、brain #-596） -->
+                    <div id="dividend-calendar-panel" style="display:none">
+                        <div id="dividend-calendar-owner" class="view-toggle"></div>
+                        <p id="dividend-calendar-status" class="update-status"></p>
+                        <p class="divcal-legend"><span class="divcal-swatch divcal-fill--actual"></span>実績 <span class="divcal-swatch divcal-fill--plan"></span>予定</p>
+                        <div class="table-wrapper table-wrapper--limited">
+                            <table id="dividend-calendar-table" class="data-table"></table>
+                        </div>
+                        <ul id="dividend-calendar-notes" class="divcal-notes"></ul>
+                    </div>
                 </details>
             </div>
             </div>
@@ -1429,6 +1440,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=51"></script>
+<script type="module" src="js/app.js?v=52"></script>
 </body>
 </html>

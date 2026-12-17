@@ -7,30 +7,31 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=51';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=52';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun
-} from './modules/github.js?v=51';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=51';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=51';
+} from './modules/github.js?v=52';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=52';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=52';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=51';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=51';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=51';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=51';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=51';
+} from './modules/brokerCsv.js?v=52';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=52';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=52';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=52';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=52';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=51';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=51';
+} from './modules/portfolioScore.js?v=52';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=52';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=51';
+} from './modules/scoreConditions.js?v=52';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=52';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -101,6 +102,7 @@ const IRBANK_ASSET_TYPE = '内国株式'; // notebooks/C01_IRBANK企業ID取得.
 const IRBANK_EXCLUDED_PATH = 'stock/irbank_excluded.csv';
 const IRBANK_EXCLUDED_HEADERS = ['code', 'note', 'updated_at'];
 const DIV_FORECASTS_PATH = 'stock/div_forecasts.csv'; // [ST-FORECAST] 決算短信の配当予想の会社ごとの結果（tools/stock_local.pyが毎日。2026-12-16、brain #-580）
+const DIV_CALENDAR_PATH = 'stock/div_calendar.csv'; // [ST-DIVCAL] 銘柄ごとの決算月・中間配当の割合（scripts/build_div_calendar.pyがEDINETから。2026-12-17、brain #-596）
 const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。2026-12-14からscripts/fetch_edinet.pyがEDINETの値で更新（古い年はIRBANK由来）
 // source＝書いた元（2026-12-17、brain #-594）：manual＝この画面の「1株配当の手動登録」／tanshin＝配当予想の台本（決算短信）／
 // edinet＝EDINETの実績／irbank＝IRBANKの時代。台本は、今の予想の年より前の仕組みの予想（tanshin・irbank）を外し、manualは残す
@@ -2409,6 +2411,7 @@ async function loadDividendHistory() {
     try {
         const text = await fetchFileIfExists(token, OWNER, DATA_REPO, dividendHistoryPath());
         dividendHistoryRows = text ? parseCsv(text) : [];
+        dividendCalendarInputs = null; // 配当カレンダーの保有・予想も読み直す
         renderDividendLatestDates();
         renderDividendListFilters();
         await renderDividendTable();
@@ -2568,9 +2571,13 @@ async function renderDividendTable() {
 // 配当は常に正の値のため、売買履歴のようなプラス/マイナス2分割は不要で、renderGainsBarGroup
 // （単一方向の横棒グラフ。rowsは{code, name, total}形式）をそのまま流用する（nameを空文字にし、
 // codeに期間文字列を入れることでラベルとして表示させる）。
-let dividendTrendMode = 'yearly'; // 'yearly' | 'monthly'
+let dividendTrendMode = 'yearly'; // 'yearly' | 'monthly' | 'calendar'
 
 function renderDividendTrendChart() {
+    const isCalendar = dividendTrendMode === 'calendar';
+    document.getElementById('dividend-trend-chart').style.display = isCalendar ? 'none' : '';
+    document.getElementById('dividend-calendar-panel').style.display = isCalendar ? '' : 'none';
+    if (isCalendar) { renderDividendCalendar(); return; }
     const groups = new Map(); // 期間文字列（YYYY or YYYY-MM） -> 合計受取金額
     dividendHistoryRows.forEach(r => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return;
@@ -2589,7 +2596,7 @@ function renderDividendTrendChart() {
     renderGainsBarGroup('dividend-trend-chart', rows, 'gains-chart-fill--positive');
 }
 
-const DIVIDEND_TREND_MODES = ['yearly', 'monthly'];
+const DIVIDEND_TREND_MODES = ['yearly', 'monthly', 'calendar'];
 DIVIDEND_TREND_MODES.forEach(mode => {
     document.getElementById(`dividend-trend-mode-${mode}`)?.addEventListener('click', () => {
         dividendTrendMode = mode;
@@ -2599,6 +2606,182 @@ DIVIDEND_TREND_MODES.forEach(mode => {
         renderDividendTrendChart();
     });
 });
+
+// ===== [ST-DIVCAL] 配当履歴：配当カレンダー（2026-12-17、brain #-596。方針は office/works/261217_配当カレンダー.md） =====
+// 過去12か月の実績（読込済みのdividendHistoryRows）と、今月から先12か月の予定を月ごとに並べる。予定の計算は
+// modules/dividendCalendar.js。保有・年間1株配当・決算月・銘柄マスタは、カレンダーを開いたときに1回だけ読む
+// （配当履歴の「読込」で読み直す）。
+const DIVIDEND_TAX_RATE = 0.20315;          // 特定口座の源泉徴収（所得税15.315%＋住民税5%）
+const DIVIDEND_TAX_FREE_ACCOUNTS = ['NISA'];
+let dividendCalendarInputs = null;           // { holdingsRows, dividendPickMap, calendarMap, masterMap }
+let dividendCalendarLoading = null;          // 読込中のPromise（二重に読まないため）
+let dividendCalendarOwner = 'all';
+let dividendCalendarOpenYm = null;           // 中身を開いている月
+
+async function loadDividendCalendarInputs() {
+    const token = getTokenValue();
+    const [holdingsText, dividendsText, calendarText, masterText] = await Promise.all([
+        fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
+        fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
+        fetchFileIfExists(token, OWNER, MARKET_REPO, DIV_CALENDAR_PATH).catch(() => null),
+        fetchFile(token, OWNER, MARKET_REPO, MASTER_PATH),
+    ]);
+    const rowsOf = text => (text ? parseCsv(text) : []);
+    // 年間1株配当はTOPの「今の資産」と同じ採用ルール（予想優先。年度は昨年〜来年だけ）
+    const yearWindow = getDividendYearWindow();
+    const dividendPickMap = new Map([...buildDividendPickMap(rowsOf(dividendsText))].filter(([, d]) => yearWindow.includes(d.year)));
+    return {
+        holdingsRows: rowsOf(holdingsText),
+        dividendPickMap,
+        calendarMap: new Map(rowsOf(calendarText).map(r => [r.code, r])),
+        masterMap: new Map(parseCsv(masterText).map(r => [r.code, r])),
+        hasCalendarFile: Boolean(calendarText),
+    };
+}
+
+async function renderDividendCalendar() {
+    const statusEl = document.getElementById('dividend-calendar-status');
+    if (!getTokenValue()) { statusEl.textContent = 'トークンを入力してください。'; return; }
+    if (!dividendCalendarInputs) {
+        statusEl.textContent = '保有銘柄と配当の予想を読み込み中...';
+        try {
+            dividendCalendarLoading = dividendCalendarLoading || loadDividendCalendarInputs();
+            dividendCalendarInputs = await dividendCalendarLoading;
+        } catch (error) {
+            console.error(error);
+            statusEl.textContent = `読込に失敗しました: ${error.message}`;
+            return;
+        } finally {
+            dividendCalendarLoading = null;
+        }
+        if (dividendTrendMode !== 'calendar') return;
+    }
+    const inputs = dividendCalendarInputs;
+    const owners = [...new Set(inputs.holdingsRows.map(r => r.owner).filter(Boolean))].sort();
+    if (dividendCalendarOwner !== 'all' && !owners.includes(dividendCalendarOwner)) dividendCalendarOwner = 'all';
+    renderDividendCalendarOwnerButtons(owners);
+
+    const currentYm = formatJstTimestamp().slice(0, 7);
+    const cal = buildDividendCalendar(inputs.holdingsRows, dividendHistoryRows, inputs.dividendPickMap, inputs.calendarMap,
+        inputs.masterMap, { currentYm, owner: dividendCalendarOwner, taxRate: DIVIDEND_TAX_RATE, taxFreeAccounts: DIVIDEND_TAX_FREE_ACCOUNTS });
+    const yen = n => Math.round(n).toLocaleString('ja-JP');
+    statusEl.textContent = `予定の年間合計 ${yen(cal.planNet)}円（税引後の見込み。税引前 ${yen(cal.planGross)}円）・月平均 ${yen(cal.planAverage)}円。`
+        + `過去12か月の実績 ${yen(cal.actualTotal)}円。`
+        + (inputs.hasCalendarFile ? '' : '決算月のファイル（div_calendar.csv）がまだ無いため、実績の無い銘柄は「予定なし」になります。');
+    renderDividendCalendarTable(cal);
+
+    const notes = [];
+    if (!dividendHistoryRows.length) notes.push('配当履歴が読み込まれていません（0件）。実績が0円になり、入金月はすべて決算月からの推定になります。上の「読込」を押してください。');
+    if (cal.ownersWithoutHistory.length) notes.push(`${cal.ownersWithoutHistory.join('・')}の実績は未記録です（予定だけ出しています）。`);
+    notes.push('「少」の印は、予定が12か月の平均の半分に満たない月です。月を押すと、どの銘柄がいくら入るかを開きます。');
+    notes.push('予定は「株数×年間1株配当（今期の予想を優先）」で、特定口座は約20%の税を引いています。入金月は過去2年の実績の月、無ければ決算月の3か月後（期末）・9か月後（中間）です。');
+    if (cal.unplanned.length) {
+        notes.push(`予定なし：${cal.unplanned.map(u => `${u.name}（${u.owner}、${u.reason}）`).join('、')}`);
+    }
+    if (cal.excluded.length) notes.push(`外したもの（投資信託）：${[...new Set(cal.excluded.map(e => e.name))].join('、')}`);
+    const notesEl = document.getElementById('dividend-calendar-notes');
+    notesEl.replaceChildren(...notes.map(text => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        return li;
+    }));
+}
+
+function renderDividendCalendarOwnerButtons(owners) {
+    const box = document.getElementById('dividend-calendar-owner');
+    const choices = [['all', '全員'], ...owners.map(o => [o, o])];
+    box.replaceChildren(...choices.map(([value, label]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'view-btn' + (value === dividendCalendarOwner ? ' view-btn--active' : '');
+        btn.textContent = label;
+        btn.addEventListener('click', () => {
+            dividendCalendarOwner = value;
+            renderDividendCalendar();
+        });
+        return btn;
+    }));
+}
+
+function renderDividendCalendarTable(cal) {
+    const table = document.getElementById('dividend-calendar-table');
+    const max = Math.max(1, ...cal.months.map(m => Math.max(m.actual || 0, m.plan || 0)));
+    const yen = n => (n == null ? '' : Math.round(n).toLocaleString('ja-JP'));
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    ['月', '実績', '予定', ''].forEach(label => {
+        const th = document.createElement('th');
+        th.textContent = label;
+        hRow.appendChild(th);
+    });
+    thead.appendChild(hRow);
+    const tbody = document.createElement('tbody');
+    // 新しい月が上（先の予定→今月→過去の実績）。今月の行は太字
+    [...cal.months].reverse().forEach(m => {
+        const tr = document.createElement('tr');
+        tr.className = 'divcal-row' + (m.thin ? ' divcal-row--thin' : '') + (!m.isPast && !m.isFuture ? ' divcal-row--current' : '');
+        const monthTd = document.createElement('td');
+        monthTd.textContent = `${m.ym}${!m.isPast && !m.isFuture ? '（今月）' : ''}${m.thin ? ' 少' : ''}`;
+        const actualTd = document.createElement('td');
+        actualTd.className = 'gains-trend-num';
+        actualTd.textContent = yen(m.actual);
+        const planTd = document.createElement('td');
+        planTd.className = 'gains-trend-num';
+        planTd.textContent = yen(m.plan);
+        const barTd = document.createElement('td');
+        barTd.className = 'divcal-bar-cell';
+        [['actual', m.actual], ['plan', m.plan]].forEach(([kind, value]) => {
+            if (value == null) return;
+            const track = document.createElement('div');
+            track.className = 'divcal-track';
+            const fill = document.createElement('div');
+            fill.className = `divcal-fill divcal-fill--${kind}`;
+            fill.style.width = `${(value / max) * 100}%`;
+            track.appendChild(fill);
+            barTd.appendChild(track);
+        });
+        tr.append(monthTd, actualTd, planTd, barTd);
+        tr.addEventListener('click', () => {
+            dividendCalendarOpenYm = dividendCalendarOpenYm === m.ym ? null : m.ym;
+            renderDividendCalendarTable(cal);
+        });
+        tbody.appendChild(tr);
+        if (dividendCalendarOpenYm === m.ym) tbody.appendChild(buildDividendCalendarDetailRow(m));
+    });
+    table.replaceChildren(thead, tbody);
+}
+
+/** 開いた月の中身（予定と実績の銘柄ごとの金額）を1行にまとめる。 */
+function buildDividendCalendarDetailRow(m) {
+    const tr = document.createElement('tr');
+    tr.className = 'divcal-detail';
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    const yen = n => Math.round(n).toLocaleString('ja-JP');
+    const section = (title, items, withBasis) => {
+        const p = document.createElement('p');
+        p.className = 'divcal-detail-title';
+        p.textContent = title;
+        const ul = document.createElement('ul');
+        ul.className = 'divcal-detail-list';
+        if (!items.length) {
+            const li = document.createElement('li');
+            li.textContent = 'なし';
+            ul.appendChild(li);
+        }
+        items.forEach(item => {
+            const li = document.createElement('li');
+            li.textContent = `${item.code} ${item.name}：${yen(item.amount)}円` + (withBasis ? `（${item.basis}）` : '');
+            ul.appendChild(li);
+        });
+        return [p, ul];
+    };
+    if (m.plan != null) td.append(...section('予定（税引後の見込み）', m.planItems, true));
+    if (m.actual != null) td.append(...section('実績', m.actualItems, false));
+    tr.appendChild(td);
+    tr.addEventListener('click', e => e.stopPropagation());
+    return tr;
+}
 
 // ===== 配当履歴：入力方法の切り替え（手動入力／CSV入力） =====
 const DIVIDEND_INPUT_MODES = ['manual', 'csv'];
