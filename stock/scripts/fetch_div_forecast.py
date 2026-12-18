@@ -18,7 +18,7 @@
      「（予想）」の行の年間の額をPyMuPDFで抜き出す。PDFは保存せず、数値だけ残す
   6. 今の株数の基準へ：決算短信の日より後の株式分割の比率で割る（split_history.csv＋price_splits.csv）
   7. 書き出し：div_forecasts.csv（会社ごとの結果）と dividends.csv（その年の予想。実績がある年は書かない。source=tanshin）。
-     今の予想の年より前の、仕組みが書いた予想の行（source が tanshin・irbank）は外す（#-589・#-594）
+     今の予想の年より前の、仕組みが書いた予想の行（source が tanshin・irbank・web）は外す（#-589・#-594・#-608）
   読めなかった会社（年間が「－」・未定・配当の欄に株式分割の注記・PDFの証券コードが違う・決算短信が200日より古い）は、値を書かずに
   status=manual_needed にする（アプリのTOPの「要対応」に手入力のお願いとして出る）
 
@@ -88,7 +88,8 @@ FORECAST_HEADERS = ["code", "name", "status", "fiscal_year", "amount", "raw_amou
                     "title", "pdf_url", "message", "checked_at", "updated_at"]
 DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at", "source"]
 # dividends.csv の source（書いた元。2026-12-17、brain #-594）：tanshin＝この台本／edinet＝fetch_edinet.pyの実績／
-# manual＝アプリの「1株配当の手動登録」／irbank＝2026-12-14より前（IRBANKの時代）。古い予想の行を外すときの見分けに使う
+# manual＝アプリの「1株配当の手動登録」／irbank＝2026-12-14より前（IRBANKの時代）／web＝会社の公式サイトをウェブで調べて確かめた会社予想
+# （2026-12-18、brain #-608。決算短信を自動で取れない会社の分）。古い予想の行を外すときの見分けに使う
 SOURCE = "tanshin"
 
 
@@ -707,7 +708,7 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
         for key in [k for k, d in div.items() if k[0] == code]:
             d = div[key]
             if (d.get("is_forecast") == "True" and int(d["year"]) < fy
-                    and d.get("source") in (SOURCE, "irbank")):
+                    and d.get("source") in (SOURCE, "irbank", "web")):
                 del div[key]
                 changed += 1
     if changed:
