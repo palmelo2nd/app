@@ -382,6 +382,10 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
                 div[key] = {"code": code, "year": str(year), "amount": text, "is_forecast": "False", "updated_at": now,
                             "source": "edinet"}
                 div_changed += 1
+            elif old.get("source") == "irbank":
+                # 値が同じでも、EDINETで裏付けが取れたので書いた元の印を直す（2026-12-18、brain #-608）
+                old["source"], old["updated_at"] = "edinet", now
+                div_changed += 1
     write_csv(data_dir / "dividends.csv", sorted(div.values(), key=lambda r: (r["code"], int(r["year"]))), DIV_HEADERS)
 
     write_recent(data_dir, fin_rows)
