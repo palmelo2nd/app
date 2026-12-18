@@ -290,6 +290,28 @@ def fmt(metric: str, v: float) -> str:
     return f"{v:.2f}".rstrip("0").rstrip(".")
 
 
+def load_listed_on(data_dir: Path) -> dict[str, date]:
+    """上場日（listing_dates.csv）。2026-12-18に東証の新規上場一覧（2021年12月以降）と株価の始まりの日から作った
+    （2017年より前から上場の会社と、決め切れない会社は載せていない）。それより後に株価が始まった会社は、株価の最初の日を上場日とみなす。"""
+    path = data_dir / "listing_dates.csv"
+    out, as_of = {}, ""
+    if path.exists():
+        for r in read_csv(path):
+            if r.get("listed_on"):
+                out[r["code"]] = date.fromisoformat(r["listed_on"])
+            as_of = max(as_of, r.get("updated_at") or "")
+    if as_of:
+        for p in (data_dir / "prices").glob("*.csv"):
+            if p.stem in out:
+                continue
+            with p.open(encoding="utf-8") as f:
+                next(f, None)
+                first = (next(f, "") or "")[:10]
+            if first > as_of:
+                out[p.stem] = date.fromisoformat(first)
+    return out
+
+
 def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]:
     splits = load_splits(data_dir)
     by_code = defaultdict(list)
@@ -306,6 +328,7 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
 
     notices = []
     final = {}
+    listed_on = load_listed_on(data_dir)
     # 12月は翌年の扱い（2026-12-18、ご本人「1月の更新まで1か月ほどなので、2016年を今移してよい」）
     first_year = (datetime.now(JST) + timedelta(days=31)).year - KEEP_PAST_YEARS
     for code, reps in by_code.items():
@@ -316,6 +339,10 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
             notices += [{"code": code, "doc_id": rep["doc_id"], "message": m, "date": now[:10]} for m in notes]
         final[code], notes = ed.combine(reps, adjusted)
         final[code] = {y: v for y, v in final[code].items() if y >= first_year}  # 古い年は書かない（保管庫へ移した年を戻さない）
+        if code in listed_on:
+            # 上場前の決算期は書かない（2026-12-18、ご本人「上場の時期より前は業績も株価もローカルへ」、brain #-608）
+            fy = max(r["fy_end"] for r in reps)
+            final[code] = {y: v for y, v in final[code].items() if ed.year_end_for(fy, fy.year - y) >= listed_on[code]}
         notices += [{"code": code, "doc_id": "", "message": m, "date": now[:10]} for m in notes]
 
     # financials.csv
