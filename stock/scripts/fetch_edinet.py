@@ -238,7 +238,7 @@ def fetch_docs(client: Client, docs: dict, values: dict, deadline: float, max_do
         doc = queue[0]
         try:
             rep = ed.extract(ed.read_zip(client.document_csv(doc["doc_id"])))
-            if rep["code"] != doc["code"]:
+            if rep["code"] and rep["code"] != doc["code"]:  # 報告書に証券コードが無い（「－」）ときは一覧の値を使う
                 raise ed.ReadError(f"証券コードが一覧（{doc['code']}）と違います（{rep['code']}）")
             # EPSの基準の日：訂正は元の報告書の提出日（元が一覧に無ければ訂正の提出日）
             parent = docs.get(doc.get("parent_doc_id") or "") if doc["doc_type"] == "130" else None

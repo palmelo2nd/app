@@ -157,18 +157,24 @@ def extract(rows) -> dict:
             company_rev.setdefault(mem, {}).setdefault(el, {})[rel] = val
 
     code = (dei.get("SecurityCodeDEI") or "")[:4]
+    if not re.fullmatch(r"[0-9][0-9A-Z]{3}", code):
+        code = ""  # 上場直後の報告書などで「－」のことがある。呼ぶ側が一覧の証券コードを使う（2026-12-18、brain #-608）
     fy_text = dei.get("CurrentFiscalYearEndDateDEI") or dei.get("CurrentPeriodEndDateDEI") or ""
     try:
         fy_end = date.fromisoformat(fy_text)
     except ValueError:
         raise ReadError("決算期末（CurrentFiscalYearEndDateDEI）がありません")
-    if dei.get("TypeOfCurrentPeriodDEI") not in (None, "", "FY"):
+    # 「FY40」と書く会社がある（日本ライフライン。2026-12-18、brain #-608）。四半期・中間（Q・HY）だけを除く
+    if not (dei.get("TypeOfCurrentPeriodDEI") or "FY").startswith("FY"):
         raise ReadError(f"年度の報告書ではありません（{dei.get('TypeOfCurrentPeriodDEI')}）")
 
-    # 連結の表があるか。子会社がなくなった会社は、連結の欄が「－」のまま残るので、値があるかで見る
-    has_cons = dei.get("WhetherConsolidatedFinancialStatementsArePreparedDEI") != "false" and any(
-        k.startswith("jpcrp_cor:") and k.endswith(SUMMARY) and any(num(v) is not None for v in vals.values())
-        for k, vals in cons.items())
+    # 連結の表があるか。子会社がなくなった会社は、連結の欄が「－」のまま残るので、値があるかで見る。
+    # 期末に子会社ができた年は、連結の欄が貸借対照表の項目（純資産・自己資本比率など）だけで売上・EPSが「－」なので、
+    # 売上かEPSの値があるかで見る（2026-12-18、brain #-608。それまでは「主要な経営指標等の推移の値がありません」で読めなかった）
+    pl_names = {f"jpcrp_cor:{n}{s}" for n in CAND["revenue"] + CAND["eps"] for s in (SUMMARY, "KeyFinancialData")}
+    has_cons = dei.get("WhetherConsolidatedFinancialStatementsArePreparedDEI") != "false" and (any(
+        k in pl_names and any(num(v) is not None for v in vals.values()) for k, vals in cons.items())
+        or any(num(v) is not None for vals in company_rev.get("", {}).values() for v in vals.values()))
     main = cons if has_cons else non
     main_mem = "" if has_cons else NON
     years = {r: {} for r in range(5)}
@@ -209,8 +215,6 @@ def extract(rows) -> dict:
                 break
         if has_opinc:
             break
-    if not code:
-        raise ReadError("証券コード（SecurityCodeDEI）がありません")
     if not any(num(years[0].get(f)) is not None for f in ("revenue", "eps", "dividend")):
         raise ReadError("主要な経営指標等の推移の値がありません")
     return {"code": code, "fy_end": fy_end, "standard": standard, "has_cons": has_cons,
