@@ -306,7 +306,8 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
 
     notices = []
     final = {}
-    first_year = datetime.now(JST).year - KEEP_PAST_YEARS
+    # 12月は翌年の扱い（2026-12-18、ご本人「1月の更新まで1か月ほどなので、2016年を今移してよい」）
+    first_year = (datetime.now(JST) + timedelta(days=31)).year - KEEP_PAST_YEARS
     for code, reps in by_code.items():
         adjusted = []
         for rep in reps:
