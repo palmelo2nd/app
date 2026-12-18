@@ -10,6 +10,10 @@
 既に保管済みの (code, date) は重複して書かない（途中で止まって再実行しても安全）。
 保管ファイルを書いてから株価CSVを上書きするので、途中で止まっても行が失われることはない。
 
+業績（financials.csv）と配当実績（dividends.csv）も同じ年で外す（2026-12-18、brain #-608。ご本人「過去10年分を追う」）。
+保管先：stock_archive/irbank_old/financials_old.csv・dividends_old.csv（元の列のまま。既にある行は重ねない）。
+古い年の予想（IRBANKの時代の残り）も外す（外すのは今年より10年以上前だけなので、これからの予想には当たらない）。EDINETの組み立て（fetch_edinet.py）も同じ年より前は書かない。
+
 使い方（Desktop/office/app/code/stock で実行。先に stock_data を git pull しておく）：
     python scripts/trim_old_years.py --dry-run     # 外す行数の確認だけ
     python scripts/trim_old_years.py               # 実行 → stock_data で commit・push
@@ -47,9 +51,16 @@ def main():
     parser.add_argument("--keep-past-years", type=int, default=10, help="今年に加えて残す過去の年数（既定10）")
     parser.add_argument("--this-year", type=int, default=datetime.date.today().year, help="基準の年（既定は今年）")
     parser.add_argument("--dry-run", action="store_true", help="外す行数を表示するだけで、ファイルは変更しない")
+    parser.add_argument("--data-dir", default="../../../data/stock_data/stock", help="financials.csv・dividends.csv の置き場")
+    parser.add_argument("--fin-archive-dir", default="../../../data/stock_archive/irbank_old", help="業績・配当の保管先（git管理外）")
+    parser.add_argument("--only", choices=["prices", "financials"], default=None, help="片方だけ外す（既定は両方）")
     args = parser.parse_args()
 
     cutoff_year = args.this_year - args.keep_past_years  # この年より前を外す
+    if args.only != "prices":
+        trim_financials(Path(args.data_dir), Path(args.fin_archive_dir), cutoff_year, args.dry_run)
+    if args.only == "financials":
+        return
     prices_dir = Path(args.dir)
     files = sorted(prices_dir.glob("*.csv"))
     if not files:
@@ -86,6 +97,30 @@ def main():
 
     mode = "（確認のみ）" if args.dry_run else ""
     print(f"対象 {changed}銘柄・{total}行{mode}")
+
+
+def trim_financials(data_dir: Path, archive_dir: Path, cutoff_year: int, dry_run: bool):
+    """financials.csv・dividends.csv から cutoff_year より前の行を保管庫へ移す。"""
+    for name, keys in (("financials.csv", ["code", "metric", "year"]), ("dividends.csv", ["code", "year"])):
+        path = data_dir / name
+        df = pd.read_csv(path, dtype=str, keep_default_na=False)
+        old = df["year"].astype(int) < cutoff_year
+        n = int(old.sum())
+        print(f"{name}: {cutoff_year}年より前 {n}行{'（確認のみ）' if dry_run else ''}")
+        if dry_run or n == 0:
+            continue
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        apath = archive_dir / name.replace(".csv", "_old.csv")
+        moved = df[old]
+        if apath.exists():
+            existing = pd.read_csv(apath, dtype=str, keep_default_na=False)
+            have = set(map(tuple, existing[keys].values))
+            moved = moved[[tuple(v) not in have for v in moved[keys].values]]
+            merged = pd.concat([existing, moved])
+        else:
+            merged = moved
+        merged.sort_values(keys, key=lambda c: c.astype(int) if c.name == "year" else c).to_csv(apath, index=False, lineterminator="\n")
+        df[~old].to_csv(path, index=False, lineterminator="\n")  # 元の改行（LF）のまま
 
 
 def flush(batch, archive_dir: Path):

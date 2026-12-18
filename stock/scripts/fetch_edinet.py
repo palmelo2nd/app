@@ -47,6 +47,7 @@ DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at", "source"]
 FIN_METRICS = ["revenue", "op_margin", "eps", "roe", "equity_ratio", "op_cf", "cash", "payout"]
 YEN_METRICS = {"revenue", "op_cf", "cash"}
 RECENT_FROM_YEAR = 2014
+KEEP_PAST_YEARS = 10  # 「過去10年＋今年」だけ書く。それより前は毎年1月に trim_old_years.py が保管庫へ移す（2026-12-18、brain #-608）
 
 
 class ApiError(Exception):
@@ -305,6 +306,7 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
 
     notices = []
     final = {}
+    first_year = datetime.now(JST).year - KEEP_PAST_YEARS
     for code, reps in by_code.items():
         adjusted = []
         for rep in reps:
@@ -312,6 +314,7 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
             adjusted.append(a)
             notices += [{"code": code, "doc_id": rep["doc_id"], "message": m, "date": now[:10]} for m in notes]
         final[code], notes = ed.combine(reps, adjusted)
+        final[code] = {y: v for y, v in final[code].items() if y >= first_year}  # 古い年は書かない（保管庫へ移した年を戻さない）
         notices += [{"code": code, "doc_id": "", "message": m, "date": now[:10]} for m in notes]
 
     # financials.csv
