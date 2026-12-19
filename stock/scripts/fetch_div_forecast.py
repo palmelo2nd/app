@@ -700,7 +700,8 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
     # [ST-FORECAST] 古い予想の行の片付け（2026-12-17、brain #-589・#-594）：決算短信の予想が入った会社では、
     # 今の予想の年より前の年の予想の行のうち、仕組みが書いたもの（source が tanshin＝この台本、irbank＝IRBANKの時代）を
     # 外す（年度が進むと前の年の予想が残り、画面に古い額が出るため）。アプリで手で入れた予想（manual）・印の無い行・
-    # 実績の行・予想が取れていない会社の行・今の予想より後の年の行は残す
+    # 実績の行・予想が取れていない会社の行・今の予想より後の年の行は残す。web（ウェブ調査、#-608）と
+    # visual（ご本人の目視、2026-12-19、#-609）も仕組みの予想と同じく、同じ年は決算短信で上書きし、古い年は外す
     for code, r in results.items():
         if r.get("status") != "ok" or not r.get("fiscal_year"):
             continue
@@ -708,7 +709,7 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
         for key in [k for k, d in div.items() if k[0] == code]:
             d = div[key]
             if (d.get("is_forecast") == "True" and int(d["year"]) < fy
-                    and d.get("source") in (SOURCE, "irbank", "web")):
+                    and d.get("source") in (SOURCE, "irbank", "web", "visual")):
                 del div[key]
                 changed += 1
     if changed:

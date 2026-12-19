@@ -123,7 +123,7 @@ const YUTAI_MANUAL_PATH = 'stock/yutai_manual.csv'; // [ST-YUTAI] 手で直し�
 const DIV_CALENDAR_PATH = 'stock/div_calendar.csv'; // [ST-DIVCAL] 銘柄ごとの決算月・中間配当の割合（scripts/build_div_calendar.pyがEDINETから。2026-12-17、brain #-596）
 const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。2026-12-14からscripts/fetch_edinet.pyがEDINETの値で更新（古い年はIRBANK由来）
 // source＝書いた元（2026-12-17、brain #-594）：manual＝この画面の「1株配当の手動登録」／tanshin＝配当予想の台本（決算短信）／
-// edinet＝EDINETの実績／irbank＝IRBANKの時代。台本は、今の予想の年より前の仕組みの予想（tanshin・irbank）を外し、manualは残す
+// edinet＝EDINETの実績／irbank＝IRBANKの時代／web＝ウェブ調査（#-608）／visual＝ご本人の目視（#-609）。台本は、今の予想の年より前の仕組みの予想（tanshin・irbank・web・visual）を外し、manualは残す
 const DIVIDEND_HEADERS = ['code', 'year', 'amount', 'is_forecast', 'updated_at', 'source'];
 const LABELS_PATH = 'stock/labels.csv';
 // L_*_atは各ラベルを付けた日時（2026-11-01追加。OFF→ONにした時点で記録し、ONのまま再保存しても変えない。OFFにすると空欄）。
