@@ -7,33 +7,33 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=54';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=55';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=54';
-import { registerShellWorker } from './modules/shell.js?v=54';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=54';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=54';
+} from './modules/github.js?v=55';
+import { registerShellWorker } from './modules/shell.js?v=55';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=55';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=55';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=54';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=54';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=54';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=54';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=54';
+} from './modules/brokerCsv.js?v=55';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=55';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=55';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=55';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=55';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=54';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=54';
+} from './modules/portfolioScore.js?v=55';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=55';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=54';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=54';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=54';
+} from './modules/scoreConditions.js?v=55';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=55';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=55';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -2373,12 +2373,17 @@ async function saveGainsPendingToGitHub(token) {
         added++;
     });
 
-    const content = stringifyCsv(existingRows, REALIZED_GAINS_HEADERS);
-    await commitFile(token, OWNER, DATA_REPO, realizedGainsPath(), DATA_REPO_BRANCH, content, 'chore: 売買履歴（実現損益）を追加');
+    // 全件が重複のときは書き込まない（同じ内容のコミットを作らないため。2026-12-20、brain #-613の実データ確認で見つけた）
+    if (added > 0) {
+        const content = stringifyCsv(existingRows, REALIZED_GAINS_HEADERS);
+        await commitFile(token, OWNER, DATA_REPO, realizedGainsPath(), DATA_REPO_BRANCH, content, 'chore: 売買履歴（実現損益）を追加');
+    }
 
     gainsPendingRows = [];
     renderGainsPendingTable();
-    const message = `登録しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
+    const message = added > 0
+        ? `登録しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`
+        : `登録しました（追加: 0件 / 重複スキップ: ${skipped}件。すべて登録済みのため、書き込みはしていません）。`;
     document.getElementById('gains-save-status').textContent = message;
     await loadRealizedGains();
     return message;
