@@ -297,6 +297,7 @@ body {
 .dashboard-pnl--plus { color: #1e7e34 !important; }
 .dashboard-pnl--minus { color: #c0392b !important; }
 .dashboard-goal { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: #1a2744; }
+.dashboard-recent { margin: 4px 0 0; font-size: 13px; color: #1a2744; }
 .attention-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; }
 .attention-item {
     display: block; width: 100%; margin-bottom: 6px; padding: 8px 12px; text-align: left; font-family: inherit; cursor: pointer;
