@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=57';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=58';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=57';
-import { registerShellWorker } from './modules/shell.js?v=57';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=57';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=57';
+} from './modules/github.js?v=58';
+import { registerShellWorker } from './modules/shell.js?v=58';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=58';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=58';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=57';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=57';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=57';
-import { pickLatestScoreRecord, monthsBefore, sumRealizedGains } from './modules/dashboardRecent.js?v=57';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=57';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=57';
+} from './modules/brokerCsv.js?v=58';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=58';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=58';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=58';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=58';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=58';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=57';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=57';
+} from './modules/portfolioScore.js?v=58';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=58';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=57';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=57';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=57';
+} from './modules/scoreConditions.js?v=58';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=58';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=58';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -378,7 +378,7 @@ const ATTENTION_CODES_MAX = 5; // 要対応の1項目に名前を出す銘柄数
 let dashboardSummary = null;   // summarizeHoldingsの結果
 let dashboardGoal = null;      // { rate, conditionName }（目標達成率。計算条件が無ければnull）
 const RECENT_LOAD_FAILED = Symbol('読み込めなかった'); // 直近の成績のファイルが読めなかった印（「無い」と分けるため）
-let dashboardRecent = null;    // { score: { total, recordedAt, conditionName } | null, gains: { year, month, yearFrom, monthFrom, today } | null }（直近の成績、brain #-614）
+let dashboardRecent = null;    // { score: { total, recordedAt, conditionName } | null, gains: { year, lastMonth, thisMonth, yearFrom, today } | null }（直近の成績、brain #-614）
 let dashboardLoadSeq = 0;      // 読み込みが重なったとき、古い方の結果を捨てるための番号
 
 /** 保有銘柄と市場データを読み込み、TOPの「要対応」「今の資産」を描く。 */
@@ -456,7 +456,8 @@ async function loadDashboardSummary() {
         const today = formatJstTimestamp().slice(0, 10);
         const gainsRows = gainsFailed ? [] : rowsOf(realizedGainsText);
         const yearFrom = `${today.slice(0, 4)}-01-01`;
-        const monthFrom = monthsBefore(today, 1);
+        const lastMonth = monthRange(today, 1);   // 先月：前月の1日〜末日（brain #-622）
+        const thisMonth = monthRange(today, 0);   // 今月：今月の1日〜今日
         dashboardRecent = {
             scoreFailed, gainsFailed,
             score: scoreRecord ? {
@@ -466,8 +467,9 @@ async function loadDashboardSummary() {
             } : null,
             gains: gainsFailed || realizedGainsText === null ? null : {
                 year: sumRealizedGains(gainsRows, { from: yearFrom, to: today, adjustBroker: GAINS_ADJUST_BROKER }),
-                month: sumRealizedGains(gainsRows, { from: monthFrom, to: today, adjustBroker: GAINS_ADJUST_BROKER }),
-                yearFrom, monthFrom, today,
+                lastMonth: { ...sumRealizedGains(gainsRows, { from: lastMonth.from, to: lastMonth.to, adjustBroker: GAINS_ADJUST_BROKER }), ...lastMonth },
+                thisMonth: { ...sumRealizedGains(gainsRows, { from: thisMonth.from, to: today, adjustBroker: GAINS_ADJUST_BROKER }), ...thisMonth, to: today },
+                yearFrom, today,
             },
         };
 
@@ -604,7 +606,7 @@ function renderDashboardSummaryTable() {
     table.replaceChildren(thead, tbody);
 }
 
-/** 直近の成績（ポートフォリオスコアの直近の記録・実現損益の今年と直近1か月）を描く。金額は「金額を隠す」に従う。 */
+/** 直近の成績（ポートフォリオスコアの直近の記録・実現損益の今年と先月・今月）を描く。金額は「金額を隠す」に従う。 */
 function renderDashboardRecent(formatPnl) {
     const scoreEl = document.getElementById('dashboard-recent-score');
     const gainsEl = document.getElementById('dashboard-recent-gains');
@@ -618,7 +620,7 @@ function renderDashboardRecent(formatPnl) {
     const gains = recent?.gains;
     gainsEl.textContent = !recent ? ''
         : recent.gainsFailed ? '実現損益：売買履歴を読み込めませんでした（「読込」でやり直せます）'
-        : gains ? `実現損益：今年 ${formatPnl(gains.year.net)}（${gains.year.count}件）／直近1か月 ${formatPnl(gains.month.net)}（${gains.month.count}件、${gains.monthFrom}〜）`
+        : gains ? `実現損益：今年 ${formatPnl(gains.year.net)}（${gains.year.count}件）／先月（${gains.lastMonth.label}） ${formatPnl(gains.lastMonth.net)}（${gains.lastMonth.count}件）／今月（${gains.thisMonth.label}1日〜今日） ${formatPnl(gains.thisMonth.net)}（${gains.thisMonth.count}件）`
         : '実現損益：売買履歴がありません';
 }
 

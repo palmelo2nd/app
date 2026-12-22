@@ -19,20 +19,20 @@ export function pickLatestScoreRecord(historyRows, preferredConditionId) {
 }
 
 /**
- * 日付文字列（YYYY-MM-DD）のnか月前の同じ日を返す（その月に無い日は月末にそろえる。例：3/31の1か月前は2/28）。
+ * 日付文字列（YYYY-MM-DD）の月から、nか月前の月の1日〜末日を返す（2026-12-22、brain #-622：TOPの先月・今月）。
  *
- * (2) インプット: dateStr（YYYY-MM-DD）, months（数）
- * (3) メイン: 年・月を引き、日を月末で頭打ちにする
- * (4) アウトプット: YYYY-MM-DD
+ * (2) インプット: dateStr（YYYY-MM-DD）, months（0＝その月、1＝前の月）
+ * (3) メイン: 年・月を引き、その月の1日と末日を作る
+ * (4) アウトプット: { from, to, label }（labelは「YYYY年M月」）
  */
-export function monthsBefore(dateStr, months) {
-    const [y, m, d] = dateStr.split('-').map(Number);
+export function monthRange(dateStr, months) {
+    const [y, m] = dateStr.split('-').map(Number);
     const total = y * 12 + (m - 1) - months;
     const year = Math.floor(total / 12);
     const month = total % 12 + 1;
     const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const pad = n => String(n).padStart(2, '0');
-    return `${year}-${pad(month)}-${pad(Math.min(d, lastDay))}`;
+    return { from: `${year}-${pad(month)}-01`, to: `${year}-${pad(month)}-${pad(lastDay)}`, label: `${year}年${month}月` };
 }
 
 /**
