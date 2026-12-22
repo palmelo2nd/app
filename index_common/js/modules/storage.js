@@ -15,7 +15,8 @@ export const APP_TOKEN_KEYS = [
     'hobby_pat_token', 'flickflock_pat_token', 'office_pat_token',   // 2026-12-05足す（officeが古いトークンのまま各アプリへ引き継がないため）
     'japan_pat_token',   // 2026-12-08足す（japanの段階B、brain #-417）
     'soudan_pat_token',   // 2026-12-10足す（相談アプリ、brain #-443）
-    'bodymap_pat_token'   // 2026-12-10足す（人体マップ、brain #-446）
+    'bodymap_pat_token',   // 2026-12-10足す（人体マップ、brain #-446）
+    'report_pat_token'   // 2026-12-22足す（報告書、brain #-618）
 ];
 
 function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }

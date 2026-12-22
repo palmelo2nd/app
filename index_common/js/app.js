@@ -1,7 +1,7 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 33
-import { loadToken, saveToken, activate } from './modules/storage.js?v=35';
-import { setupArea } from './modules/area.js?v=35';
+// 現在のバージョン: 36
+import { loadToken, saveToken, activate } from './modules/storage.js?v=36';
+import { setupArea } from './modules/area.js?v=36';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -21,6 +21,7 @@ if (versionBadgeEl && CURRENT_VERSION) versionBadgeEl.textContent = `v${CURRENT_
 // ===== アプリ一覧（名前・説明の辞書。表示するかどうかはデータ側のapps.jsonで決める） =====
 // offline: true は、圏外でも開けるアプリ（自分のsw.jsを持つもの）。それ以外は圏外のとき薄く表示して「圏外では開けません」と添える
 const APPS = [
+    { id: 'report', name: '報告書', desc: '各部署からの報告の受信トレイ。返信で指示も書ける', offline: true },
     { id: 'brain',  name: 'Brain',  desc: 'タスク管理', offline: true },
     { id: 'stock',  name: 'Stock',  desc: '投資・ポートフォリオ', offline: true },
     { id: 'cook',   name: 'Cook',   desc: '料理データベース' },

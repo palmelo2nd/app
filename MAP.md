@@ -10,6 +10,7 @@
 
 | アプリ | 中身 | データ | 記号 |
 |---|---|---|---|
+| report | 報告書の受信トレイ（各部署の報告・返信のスレッド。2026-12-22） | `app_data/docs/report/`（1件1ファイル。返信は末尾の「## やりとり」） | RP |
 | brain | タスク管理 | `app_data/brain/data.md` | BR |
 | note | ナレッジ | `app_data/note/`（1ノート1ファイル） | NT |
 | reading | 読む・目指す・決まり・記録 | book＝`book_data`（暗号化）、dream・rules・log＝`app_data/reading/02〜04` | RD |
@@ -37,13 +38,14 @@
 ## 2. データの流れ（アプリの外から書くもの）
 
 - brain：AI（各部署）が`data.md`を直接書いてcommitし、PCの定期処理BrainSync（`brain/tools/brain_sync.py`、5分おき）がpull・push・タスク単位の3者マージを行う。**`brain/js/modules/dataModel.js`・`merge.js`の規則を変えたら`brain_sync.py`も合わせる**（`[BR-PCSYNC]`）
-- reading：bookの本文は編集部などが`~/.claude/scripts/book/book_data.py`で暗号化版へ書く。rules・log・b19は5分おきの`reading_copy.py --auto`（タスクReadingCopy。app_dataはローカルcommitだけでpushはBrainSync）が写しを作る（手で直さない）
+- reading：bookの本文は編集部などが`~/.claude/scripts/book/book_data.py`で暗号化版へ書く。rules・log（報告書を除く。報告書は2026-12-22から報告書アプリが元のファイルを直接読む）・b19は5分おきの`reading_copy.py --auto`（タスクReadingCopy。app_dataはローカルcommitだけでpushはBrainSync）が写しを作る（手で直さない）
 - office：PCの定期処理OfficeStatusPush（`office/tools/office_status.py`、常駐）が案件の台帳から`status.json`を、天気・チャレンジ・やりたいこと（`schedule.py --yaritai`）・判断待ち（台帳とworkファイル）・お金の実績（readingのd02の判定の表、`stock/score_history.csv`の最新の行）・本棚（`research/調査`の確認済みでないもの）から`portal.json`をGitHub APIで書く（2026-12-02、brain #-254・#-265）。秘書への依頼はofficeアプリが`office/依頼.json`に書き、秘書が拾って済みにする（#-265）。同じ常駐がPCの定期処理6つの停止も見張り、今日の通知に出す（対象の表は`office/tools/task_watch.py`。定期処理を新しく作ったら1行足す。2026-12-11、brain #-461、`[OF-TASKWATCH]`）
 - shogi：編集部が本のKIFを`~/.claude/scripts/book/shogi_note_add.mjs`で暗号化したノートとして足す（`[SG-CRYPT]`）
 - opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く
 - kakeibo：アプリがレシートの画像を`family_data/kakeibo/receipts/inbox/`に置き、PCの定期処理KakeiboReceipt（`kakeibo/tools/receipt_worker.py`、1分ごと）が`claude -p`で読んで`receipts/results/<id>.json`をgitでpushする。アプリが確認のあとに両方消す（2026-12-07、brain #219、`[KB-RECEIPT]`。2026-12-09、#-423で1枚の写真に複数のレシート＝結果は`レシート`の配列）。科目の一覧は`categories.json`から読む
 - soudan：アプリが質問を`talks/<id>.json`に書き、PCの常駐処理SoudanWorker（`soudan/tools/soudan_worker.py`、20秒ごと）が`claude -p`で答えてGitHub APIで書き戻す。人を選んだ相談は、アプリが書いた`people/<id>.md`を読んで合わせる（2026-12-10、brain #-443・#-445、`[SD-WORKER]`・`[SD-PEOPLE]`）
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
+- report：報告書は各部署が書く（共通のhandoffスキル「ご本人への報告書」）。ご本人は報告書アプリで状態（未確認・保留・承認）を押し、返信を「## やりとり」へ書く。部署は返信に答えて札（対応待ち→対応中→完了）を書き換える。対応待ちの返信はofficeの今日の通知に出る（`notice_report_replies`。2026-12-22、brain #-618）
 - bodymap：筋トレ・ストレッチのメニュー（readingのd03）を変えた部署が、`app_data/bodymap/menu.json`も一緒に直す（2026-12-10、brain #-446。d03は文章なので自動では読まない）
 - stock：手元のPCの定期処理StockLocal（`stock/tools/stock_local.py`、`[ST-LOCAL]`。2026-12-16にGitHub Actionsから移した）が、株価（SoftHompo）・業績と配当（EDINET、キーは`office/research/.env`）・配当予想・銘柄の一覧・株主優待の一覧（かぶらいふ、月1回、`[ST-YUTAI]`）を取り`stock_data`へ書く。品質チェックなどはGitHub Actionsのまま
 
@@ -51,7 +53,7 @@
 
 - **オフラインファースト**：GitHub API＋LocalStorageの二重化（LocalStorageは全アプリで約5MBを分け合うので、大きい写しや未送信はIndexedDBへ。readingの写しと日記の未送信は2026-12-06に移した、brain #-351）。各アプリの`js/modules/github.js`・`storage.js`が持つ（アプリごとに中身が違う。複製ではなく別物として扱う）
 - **キャッシュバスティング**：`?v=N`。アプリごとに関係するファイルの値をそろえて+1。`tools/check_version.py`がpre-pushで確かめる（警告だけ）
-- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan・yotei・stock（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
+- **圏外対策（Service Worker）**：`common/sw_core.js`（共通部品）を、各アプリの`sw.js`（数行）が`importScripts`で読む。使っているのはbrain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan・yotei・stock・report（shogiの`sw.js`は見出しCOOP/COEPの補いも持つ。`shogi/docs/engine.md`）。`sw_core.js`を直したら全部の`sw.js`の`?v=N`を上げる。圏外で開けるアプリは`index_common/js/app.js`の`APPS`に`offline: true`を付ける
 - **キャッシュ名**：Cache Storage・localStorageのキーは`<アプリ名>-`／`<アプリ名>_`で始め、「キャッシュ更新」は自分の分だけ消す（`app/CLAUDE.md`の2節）
 - **見た目**：`DESIGN.md`
 
@@ -62,8 +64,8 @@
 | 部品 | 置き場 | 使うアプリ | 直すとき |
 |---|---|---|---|
 | 未送信の積み方（端末に当てて積む→読み直してidで当てる→保存、409・422はやり直す） | 各アプリの`js/app.js`の同期の節（複製） | kakeibo（`[KB-SYNC]`、年ごとのCSVに1件ずつ）・yotei（`[YT-SYNC]`、年ごとのJSONに予定・書き込みを1件ずつ。`js/modules/model.js`の`applyOp`）・japan（`[JP-SYNC]`、visits.jsonにまとめて。ぶつかりは両方残す`js/modules/visits.js`） | 片方を直したら、もう片方に要るか確かめる |
-| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan・yotei・stock | 全部の`sw.js`の`?v=N`を上げる |
-| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary・kakeibo・soudan・yotei・stock（ほぼ同じ。stockは端末に残すのをgithub.jsが持つので`requestPersistentStorage`を外した版）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
+| Service Workerの中身 | `common/sw_core.js`（共通） | brain・note・memory・diary・reading・master・index_my・shogi・kakeibo・soudan・yotei・stock・report | 全部の`sw.js`の`?v=N`を上げる |
+| SWの登録と残すファイルの一覧 | 各アプリの`js/modules/shell.js`（複製） | brain・note・memory・diary・kakeibo・soudan・yotei・stock・report（ほぼ同じ。stockは端末に残すのをgithub.jsが持つので`requestPersistentStorage`を外した版）、reading（4機能をたどる別版）、shogi（見出しのための1回の読み直しと、エンジンを先に残す引数を足した版） | 4つを合わせて直す。**共通化の候補**（3つ以上で使う。readingとnoteの違いを引数にすれば`common/`へ移せる。次に直すときに移す） |
 | 図の全画面・拡大 | `reading/js/modules/diagramZoom.js`・`brain/js/views/diagramZoom.js`（複製） | reading・brain | 両方を合わせて直す |
 | 暗号化（book_dataの形式） | `reading/js/modules/crypto.js`・`shogi/js/modules/crypto.js`（複製。PythonはBook側`~/.claude/scripts/book/book_crypto.py`） | reading・shogi | 形式を変えるときは両方とPython側を合わせる。shogiの`keycheck.json`はbook_dataの写し |
 | 3者マージ | 各アプリの`js/modules/merge.js` | brain・note・memory（それぞれ別の作り） | brainはBrainSyncのPython版も合わせる |

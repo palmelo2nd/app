@@ -11,8 +11,8 @@
 // ここでは絵か、テキストの節（アプリの一覧の節を除く。一覧はindex_myのもの）を出す（2026-12-16、brain #-546）。
 // office/index.html はindex_myへ移るだけのページになった（同日）。単独で動く分（!EMBED）は残してあるが、今は使わない。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, putFile } from './modules/github.js?v=26';
-import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=26';
+import { fetchFile, putFile } from './modules/github.js?v=27';
+import { loadToken, saveToken, handOffToken, loadCache, saveCache, loadPortalCache, savePortalCache, loadAppsCache, saveAppsCache, loadTextMode, saveTextMode } from './modules/storage.js?v=27';
 
 const EMBED = window.OFFICE_EMBED || null;   // [OF-AREA] index_myに組み込まれているとき { active: () => 絵を出しているか }
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -54,7 +54,7 @@ const APP_NAMES = {
     brain: 'Brain', stock: 'Stock', cook: 'Cook', reading: 'Reading', memory: 'Memory', kanzi: 'Kanzi',
     note: 'Note', typing: '文字入力', flickflock: 'ふりっくふろっく', skillmap: 'スキルマップ', opnote: '操作ノート',
     world: 'World', japan: 'Japan', hobby: '趣味ハブ', office: 'オフィス', shogi: '将棋検討', soudan: '相談',
-    bodymap: '人体マップ',
+    bodymap: '人体マップ', report: '報告書',
 };
 const APP_PLACE = {
     brain: '壁のカレンダー', reading: '本棚', stock: '金庫', note: 'ファイルキャビネット',
@@ -849,9 +849,9 @@ function renderAsk() {
       <p class="sub">すぐ：このあと秘書の会話を開き「${ASK_WORD}」と送ると、秘書が立ち上げます／あとで：秘書が次に動くとき（朝の案内・会話の始め）にまとめて拾います。</p>`;
 }
 
-// 未確認の報告書（2026-12-13、brain #-469）：確認はReadingのlogの「報告書」で押す
+// 未確認の報告書（2026-12-13、brain #-469）：確認は報告書アプリで押す（2026-12-22、brain #-618。それまではReadingのlogの「報告書」）
 function reportLink() {
-    return appShown('reading') ? `<a class="app-btn" href="${appUrl('reading')}?m=log">Readingの報告書を開く</a>` : '';
+    return appShown('report') ? `<a class="app-btn" href="${appUrl('report')}">報告書を開く</a>` : '';
 }
 
 function reportItems(list) {
@@ -863,7 +863,7 @@ function reportsBody() {
     const list = portal?.未確認の報告書;
     if (!list) return '<p class="sub">PCの定期処理が新しくなると出ます。</p>';
     const body = list.length ? reportItems(list) : '<p class="sub">未確認の報告書はありません。</p>';
-    return body + reportLink() + '<p class="sub">Readingで「承認」などを押すと、5分ほどで数が減ります。</p>';
+    return body + reportLink() + '<p class="sub">報告書アプリで「承認」などを押すと、5分ほどで数が減ります。</p>';
 }
 
 function renderInbox() {
