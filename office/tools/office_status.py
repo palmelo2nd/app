@@ -61,6 +61,7 @@ SCORE_CSV = OFFICE / "app" / "data" / "app_data" / "stock" / "score_history.csv"
 RESEARCH_DIR = OFFICE / "research" / "調査"
 # ご本人への報告書（handoffスキルの「ご本人への報告書」。名前が「_」で始まるものはreadingに載らないので数えない）
 REPORT_DIR = OFFICE / "app" / "data" / "app_data" / "docs" / "report"
+REPLY_STALE_MIN = 30  # 報告書の返信がこの分数を過ぎても対応待ちなら、届け損ねとして通知に出す（brain #-620）
 # 2026-12-06（brain #-373）：#-354で未完了のworkを全部署共有のoffice/works/に集めた。部署は現在地の「担当：<呼び名>」から取る
 # （部署が空の行）。lab/works・myself/worksには完了済みだけが残るが、古い置き場として読み続ける
 WORK_DIRS = [("", OFFICE / "works", "*.md"),
@@ -612,17 +613,30 @@ def notice_report_genre():
 
 
 def notice_report_replies():
-    """[OF-NOTICE] 報告書へのご本人の返信で、部署がまだ手を付けていないもの（2026-12-22、brain #-618）。
+    """[OF-NOTICE] 報告書へのご本人の返信で、届いていないかもしれないもの（2026-12-22、brain #-618。#-620で届け損ねだけに絞った）。
     報告書アプリで書いた返信は、報告書の末尾の「## やりとり」に「### 1｜ご本人｜yyyy-mm-dd HH:MM｜対応待ち」の形で入る。
-    部署へ届ける仕組み（管理部へ送る）は設計部が決めるまでの間、ここに出して秘書が拾う。BrainSyncのpullのあとに出る。"""
+    届けるのは管理部の見張り（ops/tools/report_watch.py）で、部署は始めたら札を対応中にする（handoffの「報告書への返信」）。
+    ここには、返信の日時とファイルの更新（pull・やり直し）の新しいほうから30分を過ぎても対応待ちのままのものだけを出す。"""
     out = []
+    limit = dt.datetime.now() - dt.timedelta(minutes=REPLY_STALE_MIN)
     for f in sorted(REPORT_DIR.glob("*.md"), reverse=True):
         if f.name.startswith("_"):
             continue
         parts = f.stem.split("_")
         dept = parts[1] if len(parts) > 2 else ""
+        try:
+            mtime = dt.datetime.fromtimestamp(f.stat().st_mtime)
+        except OSError:
+            continue
         for m in re.finditer(r"^### (\d+(?:-\d+)*)｜ご本人｜([^｜\n]+)｜対応待ち\s*$", read_text(f) or "", re.M):
-            out.append({"種類": "報告書の返信", "本文": f"{f.stem}：返信#{m.group(1)}（{m.group(2).strip()}）が対応待ち。{dept or '書いた部署'}へ届ける"})
+            when = m.group(2).strip()
+            try:
+                since = max(dt.datetime.strptime(when, "%Y-%m-%d %H:%M"), mtime)
+            except ValueError:
+                since = mtime
+            if since > limit:
+                continue
+            out.append({"種類": "報告書の返信", "本文": f"{f.stem}：返信#{m.group(1)}（{when}）が{REPLY_STALE_MIN}分を過ぎても対応待ち。{dept or '書いた部署'}へ届いていないかもしれない（管理部の見張りを確かめる）"})
     return out
 
 
