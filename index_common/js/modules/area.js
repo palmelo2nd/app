@@ -1,14 +1,15 @@
 // [IX-AREA] 各入口の「エリア」（絵）とテキストの切り替え（2026-12-14、brain #-505。方針は office/works/261214_オフィスを全体マップに広げる.md）
 // 入口（index_my等）の INDEX_CONFIG.area があるときだけ使う。右上に「絵／テキスト」を出す。
 // テキスト＝アプリの一覧（#app-links）。絵＝そのエリアの絵：オフィス＝office/js/app.js を読み込んで #office-view に描く。
-// オフィス（index_my）は、テキストでも office/js/app.js を読み込み、オフィスのテキストの節（今日の通知・依頼など）をアプリの一覧の上に出す（2026-12-16、brain #-546。office単体のページはindex_myへ一本化）。
+// オフィス（index_my）は、テキストでも office/js/app.js を読み込み、オフィスのテキストの節（今日の通知・依頼など）を出す（2026-12-16、brain #-546。office単体のページはindex_myへ一本化）。
+// [IX-FOLD] オフィスでは、アプリの一覧を折りたたみ（初めから開いた<details>）に入れて、テキストの節より上に出す（2026-12-22、brain #-621。報告書などへすぐたどり着くため）。
 // 家・ふるさと（2026-12-14、brain #-506）＝scene.js の絵と、notices.js の知らせ（自分の用途のトークンで、その用途のデータだけ読む）。
 // 最初の表示は、どの入口も開くたびにテキスト（切り替えは覚えない。開いている間だけ有効。2026-12-16、brain #-546）。
 // 左上の「全体マップへ」は、全体マップ（master）から開いたとき（?from=map。同じタブのあいだ覚える）だけ出す。ご家族の方の画面には出ない。
 // (1) インポート
-import { sceneSvg } from './scene.js?v=36';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=36';
-import { loadToken } from './storage.js?v=36';
+import { sceneSvg } from './scene.js?v=37';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=37';
+import { loadToken } from './storage.js?v=37';
 
 const FROM_MAP_KEY = 'index_from_map';   // sessionStorage（同じタブのあいだだけ）
 // エリアごとの絵の作り方。css・js はこのファイル（index_common/js/modules/）からの相対
@@ -71,8 +72,18 @@ export function setupArea(config) {
     stage.innerHTML = area.scene
         ? `<div class="area-scene-box">${sceneSvg(config.area)}</div><div class="area-notices"></div>`
         : '<main id="office-view"></main>';
-    links.before(bar);
-    links.before(stage);
+    // オフィス：アプリの一覧を折りたたみに入れ、テキストの節の上に置く
+    let fold = links;   // 絵のときに隠すもの
+    if (area.withText) {
+        fold = document.createElement('details');
+        fold.className = 'app-links-fold';
+        fold.open = true;
+        fold.innerHTML = '<summary>アプリの一覧</summary>';
+        links.before(fold);
+        fold.appendChild(links);
+    }
+    fold.before(bar);
+    fold.after(stage);
 
     let mode = 'text';   // 開くたびテキスト。切り替えは覚えない
     let loaded = null;   // 読み込んだ絵のモジュール
@@ -82,7 +93,7 @@ export function setupArea(config) {
     const show = async () => {
         bar.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
         const pic = mode === 'pic';
-        links.hidden = pic && !failed;
+        fold.hidden = pic && !failed;
         stage.hidden = !pic && !area.withText;
         document.body.classList.toggle('area-pic', pic);
         if (area.scene) {
@@ -105,8 +116,8 @@ export function setupArea(config) {
         } catch (error) {
             console.error(error);
             failed = true;
-            stage.innerHTML = `<p class="app-links-message">${area.name}の情報を読み込めませんでした（圏外のときは、下のアプリの一覧から開いてください）。</p>`;
-            links.hidden = false;
+            stage.innerHTML = `<p class="app-links-message">${area.name}の情報を読み込めませんでした（圏外のときは、上のアプリの一覧から開いてください）。</p>`;
+            fold.hidden = false;
         }
     };
     bar.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {

@@ -100,7 +100,10 @@ body {
 .area-switch button { padding: 6px 14px; font-size: 13px; font-family: inherit; border: none; background: #fff; color: #555; cursor: pointer; }
 .area-switch button + button { border-left: 1px solid #ccd; }
 .area-switch button.active { background: #1a2744; color: #fff; font-weight: 600; }
-.area-stage[hidden], .app-links[hidden] { display: none; }
+.area-stage[hidden], .app-links[hidden], .app-links-fold[hidden] { display: none; }
+/* [IX-FOLD] オフィス（index_my）のアプリの一覧の折りたたみ（2026-12-22、brain #-621）。テキストの節より上に、初めから開いて出す */
+.app-links-fold { margin-bottom: 16px; }
+.app-links-fold > summary { cursor: pointer; font-weight: 600; font-size: 14px; color: #1a2744; padding: 6px 0; margin-bottom: 8px; }
 /* 絵のときは、入口の幅をオフィスの絵（officeのCSSの560px）に合わせる */
 body.area-pic .app-shell { max-width: 560px; margin: 0 auto; }
 
