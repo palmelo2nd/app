@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>数学の独学サイト（試作）</title>
+<!-- ?v=Nはキャッシュバスティング用。css・js（importを含む）を同じ値にそろえる -->
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div class="wrap">
+<header class="site"><a class="home" href="index.html">数学の独学サイト</a><span class="tag">試作</span></header>
+<h1>算数・数学を、なぜから自分で</h1>
+<div class="panel">
+  <p style="margin:0">小学校の算数から順に、<b>「なぜそうなるか」まで書いた解説</b>と、<b>その場で答え合わせできる練習問題</b>を置いています。どのページの答えも計算で確かめてあり（検算済みの印）、わからないときは前の単元へ戻れます。</p>
+  <p class="muted" style="margin:6px 0 0">いまは試作です。小学1年の1単元から始めています。</p>
+</div>
+<div class="panel">
+  <h2>学年別に解く</h2>
+  <div id="grades" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+</div>
+<div class="panel">
+  <h2>流れで読む</h2>
+  <p class="muted" style="margin:0">同じ考え方が学年をまたいでどうつながるかの順に並べています。</p>
+  <div id="flows"></div>
+</div>
+<footer>範囲は小学校学習指導要領（平成29年告示）に合わせています。問題文と数字は、このサイトで作ったものです。</footer>
+</div>
+<script type="module" src="js/top.js?v=1"></script>
+</body>
+</html>

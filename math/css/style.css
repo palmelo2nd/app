@@ -1,0 +1,90 @@
+/* 数学の独学サイト（試作）。色は DESIGN.md の変数。読み物なので本文は16pxにしている */
+:root {
+  --navy: #1a2744;
+  --accent: #2f6fed;
+  --border: #dfe3ea;
+  --muted: #6b7280;
+  --soft: #eef3fe;
+  --ok: #28a745;
+  --ng: #c0392b;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+  background: #f0f2f5;
+  color: #333;
+  font-size: 16px;
+  line-height: 1.8;
+}
+.wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+header.site { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+header.site a.home { color: var(--navy); font-weight: 700; font-size: 15px; text-decoration: none; }
+header.site .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; background: #fff; }
+h1 { color: var(--navy); font-size: 22px; line-height: 1.4; margin: 4px 0 12px; }
+h2 { color: var(--navy); font-size: 18px; margin: 0 0 8px; }
+h3 { color: var(--navy); font-size: 16px; margin: 16px 0 6px; }
+a { color: var(--accent); }
+.panel { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+.muted { color: var(--muted); font-size: 13px; }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.mark { font-size: 12px; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--border); background: #fff; }
+.mark.kenzan { background: #e2f0d9; color: #385723; border-color: #c5e0b4; }
+.mark.prev { background: var(--soft); color: var(--navy); }
+.mark.prev a { color: var(--navy); }
+.formula { font-size: 20px; font-weight: 600; color: var(--navy); letter-spacing: .05em; }
+.example { border-left: 4px solid var(--accent); background: var(--soft); border-radius: 6px; padding: 10px 14px; margin: 10px 0; }
+.example .label { font-size: 12px; color: var(--accent); font-weight: 700; }
+.note { font-size: 14px; background: #fafbfc; border: 1px dashed var(--border); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+details { margin: 8px 0; }
+details summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+table.simple { border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+table.simple th, table.simple td { border: 1px solid var(--border); padding: 4px 10px; text-align: center; }
+table.simple th { background: var(--soft); color: var(--navy); }
+
+/* 10のわく（ten-frame） */
+.frame { display: inline-grid; grid-template-columns: repeat(5, 22px); gap: 3px; padding: 4px; border: 2px solid var(--navy); border-radius: 6px; vertical-align: middle; background: #fff; }
+.frame span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); }
+.frame span.a { background: var(--navy); border-color: var(--navy); }
+.frame span.b { background: #f0a020; border-color: #f0a020; }
+.frame span.x { background: #fff; border: 2px dashed var(--ng); }
+.dots { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 8px; }
+.dots span { width: 22px; height: 22px; border-radius: 50%; background: #f0a020; }
+.frames-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+
+/* ボタン・入力 */
+button, .btn { font-family: inherit; font-size: 14px; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--navy); cursor: pointer; text-decoration: none; display: inline-block; line-height: 1.4; }
+button.primary, .btn.primary { background: var(--ok); color: #fff; border-color: var(--ok); }
+button.small { padding: 6px 12px; font-size: 13px; }
+input.answer { font-family: inherit; font-size: 16px; width: 6em; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+
+/* 学年のタブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tabs button { padding: 6px 14px; }
+.tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tabs button:disabled { color: #b0b6c0; cursor: default; }
+
+/* 問題 */
+.q { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; margin-bottom: 10px; }
+.q .head { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 8px; background: var(--soft); color: var(--navy); }
+.badge.hatten { background: #fce4d6; color: #9c4221; }
+.q .text { margin: 4px 0 8px; }
+.q .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.q .result { font-weight: 700; margin-top: 6px; }
+.q .result.ok { color: var(--ok); }
+.q .result.ng { color: var(--ng); }
+.q .result.warn { color: #9c4221; font-weight: 400; font-size: 14px; }
+.q .exp { font-size: 14px; background: #fafbfc; border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
+.score { position: sticky; bottom: 0; background: #1a2744; color: #fff; border-radius: 10px; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.score button { background: transparent; color: #fff; border-color: #fff; }
+.unitlist a { display: block; padding: 8px 0; border-bottom: 1px solid var(--border); text-decoration: none; }
+.unitlist a:last-child { border-bottom: none; }
+.flow { list-style: none; padding: 0; margin: 0; }
+.flow li { padding: 6px 0 6px 18px; position: relative; }
+.flow li::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; border-left: 2px solid var(--border); }
+.flow li .g { font-size: 12px; color: var(--muted); margin-right: 6px; }
+.soon { color: #b0b6c0; }
+footer { font-size: 12px; color: var(--muted); margin: 24px 0 8px; }
+.score a.miss { color: #fff; margin-left: 6px; }
+.q { scroll-margin-top: 12px; }
