@@ -36,7 +36,16 @@ JST = timezone(timedelta(hours=9))
 API = "https://api.edinet-fsa.go.jp/api/v2/"
 WAIT_SECONDS = 1.1
 YEARS_BACK = 10
-NOTICE_LIMIT = 300
+# 知らせは上限なしで全部書き、種類（kind）を付ける。アプリは種類ごとの件数と保有分を出す（2026-12-22、brain #-607。前は300件で切っていた）
+NOTICE_KINDS = [  # (種類, 文に含まれる言葉)。上から順に当てる
+    ("year_shift", "3割以上違います"),       # 処理済み：決算期の変更などで年がずれた年は、その年の報告書の値を使った
+    ("eps_split", "分割の基準が決められません"),  # EPSは前の値のまま
+    ("no_revenue", "売上の欄が見つかりません"),
+]
+
+
+def notice_kind(message: str) -> str:
+    return next((k for k, w in NOTICE_KINDS if w in message), "other")
 SAVE_EVERY = 50  # 書類をこの件数ごとに保存する（手元のPCで止まっても失うのは1分ほど。2026-12-16、brain #-579。前は200）
 DOC_HEADERS = ["doc_id", "code", "doc_type", "parent_doc_id", "period_end", "submitted", "status", "message", "updated_at"]
 VALUE_HEADERS = ["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.RAW_FIELDS
@@ -480,15 +489,19 @@ def main():
         if d["message"] and d["status"] in ("error", "ok"):
             merged.append({"code": d["code"], "doc_id": d["doc_id"], "message": d["message"], "date": d["submitted"][:10]})
     merged += notices
+    kind_counts = defaultdict(int)
     for n in merged:
         n["name"] = names.get(n["code"], "")
+        n["kind"] = notice_kind(n["message"])
+        kind_counts[n["kind"]] += 1
     counts = defaultdict(int)
     for d in docs.values():
         counts[d["status"]] += 1
     status.update({
         "finished_at": now,
         "last_error": "／".join(errors),
-        "notices": merged[:NOTICE_LIMIT],
+        "notices": merged,
+        "notice_counts": dict(kind_counts),
         "doc_counts": dict(counts),
         "companies": len({d["code"] for d in docs.values() if d["status"] == "ok"}),
     })

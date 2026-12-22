@@ -40,6 +40,9 @@ NONCONS = {
 }
 # 営業利益（損益計算書。当期・前期の2年だけ）
 OPINC = ["jpigp_cor:OperatingProfitLossIFRS", "jppfs_cor:OperatingIncome"]
+# 保険会社の売上＝経常収益（損益計算書。当期・前期の2年だけ）。主要な経営指標の表には会社独自の
+# 保険料等収入・資産運用収益しか無いため（第一ライフ・かんぽ・T&D・ライフネット。2026-12-22、brain #-607）
+REVENUE_INS = "jppfs_cor:OperatingIncomeINS"
 REVENUE_WORDS = ["売上", "営業収益"]
 
 RAW_FIELDS = ["revenue", "eps", "roe", "equity_ratio", "op_cf", "cash",
@@ -133,6 +136,7 @@ def extract(rows) -> dict:
     cons, non = {}, {}
     opinc = {}
     company_rev = {}
+    ins_rev = {}
     for el, label, ctx, val in rows:
         if el.startswith("jpdei_cor:"):
             dei[el[10:]] = val
@@ -143,6 +147,9 @@ def extract(rows) -> dict:
             continue
         if el in OPINC and base in ("CurrentYearDuration", "Prior1YearDuration") and mem in ("", NON):
             opinc.setdefault((el, mem), {})[rel] = val
+            continue
+        if el == REVENUE_INS and base in ("CurrentYearDuration", "Prior1YearDuration") and mem in ("", NON):
+            ins_rev.setdefault(mem, {})[rel] = val
             continue
         if not el.endswith(SUMMARY) and not el.endswith("KeyFinancialData"):
             continue
@@ -196,7 +203,11 @@ def extract(rows) -> dict:
                 found = company_rev.get(main_mem, {})
                 # 「売上」を含むものを先に
                 pick = sorted(found, key=lambda e: (0 if "Operating" in e or "NetSales" in e else 1, e))
-                if found:
+                ins = ins_rev.get(main_mem, {})
+                if any(num(v) is not None for v in ins.values()):
+                    for rel, v in ins.items():
+                        years[rel]["revenue"] = v
+                elif found:
                     for rel, v in found[pick[0]].items():
                         years[rel]["revenue"] = v
                 else:

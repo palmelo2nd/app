@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=56';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=57';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=56';
-import { registerShellWorker } from './modules/shell.js?v=56';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=56';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=56';
+} from './modules/github.js?v=57';
+import { registerShellWorker } from './modules/shell.js?v=57';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=57';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=57';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=56';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=56';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=56';
-import { pickLatestScoreRecord, monthsBefore, sumRealizedGains } from './modules/dashboardRecent.js?v=56';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=56';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=56';
+} from './modules/brokerCsv.js?v=57';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=57';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=57';
+import { pickLatestScoreRecord, monthsBefore, sumRealizedGains } from './modules/dashboardRecent.js?v=57';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=57';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=57';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=56';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=56';
+} from './modules/portfolioScore.js?v=57';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=57';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=56';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=56';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=56';
+} from './modules/scoreConditions.js?v=57';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=57';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=57';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -3632,17 +3632,43 @@ async function loadDividendStatus() {
         if (st.last_error) lines.push(`最後の失敗: ${st.last_error}`);
         summaryEl.textContent = lines.join(' / ');
 
+        // 知らせは全件が種類（kind）付きで来る。種類ごとの件数と保有分を出し、種類ごとの一覧は閉じた中に置く。
+        // 処理済みの「年のずれ」は件数だけ（保有分は出す）（2026-12-22、brain #-607）
         const notices = st.notices || [];
         if (notices.length) {
-            const title = document.createElement('p');
-            title.textContent = `知らせ（${notices.length}件。この会社・年は前の値のままです）`;
-            const ul = document.createElement('ul');
-            notices.slice(0, 100).forEach(n => {
+            const holdingsText = await fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath());
+            const held = new Set((holdingsText ? parseCsv(holdingsText) : []).map(r => r.code));
+            const line = n => {
                 const li = document.createElement('li');
-                li.textContent = `${n.code} ${n.name || ''}：${n.message}（${n.doc_id}、${n.date}）`;
-                ul.appendChild(li);
+                li.textContent = `${n.code} ${n.name || ''}：${n.message}（${n.doc_id || '組み立て'}、${n.date}）`;
+                return li;
+            };
+            const list = items => { const ul = document.createElement('ul'); items.forEach(n => ul.appendChild(line(n))); return ul; };
+            const kinds = [
+                ['eps_split', 'EPSの分割の基準が決められない（EPSは前の値のまま）'],
+                ['no_revenue', '売上の欄が無い（売上は前の値のまま）'],
+                ['other', 'そのほか（読めない書類など。前の値のまま）'],
+                ['year_shift', '決算期の変更などで年がずれた（その年の報告書の値を使った。処理済み）'],
+            ];
+            const title = document.createElement('p');
+            title.textContent = `知らせ（${notices.length}件）：`
+                + kinds.map(([k, label]) => `${label.split('（')[0]} ${notices.filter(n => (n.kind || 'other') === k).length}件`).join('・');
+            const parts = [title];
+            const heldNotices = notices.filter(n => held.has(n.code));
+            const heldTitle = document.createElement('p');
+            heldTitle.textContent = heldNotices.length ? `保有銘柄の知らせ（${heldNotices.length}件）` : '保有銘柄の知らせはありません。';
+            parts.push(heldTitle);
+            if (heldNotices.length) parts.push(list(heldNotices));
+            kinds.filter(([k]) => k !== 'year_shift').forEach(([k, label]) => {
+                const items = notices.filter(n => (n.kind || 'other') === k);
+                if (!items.length) return;
+                const details = document.createElement('details');
+                const summary = document.createElement('summary');
+                summary.textContent = `${label}：${items.length}件`;
+                details.append(summary, list(items));
+                parts.push(details);
             });
-            noticeEl.replaceChildren(title, ul);
+            noticeEl.replaceChildren(...parts);
         }
     } catch (error) {
         console.error(error);
