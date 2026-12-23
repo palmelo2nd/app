@@ -16,7 +16,7 @@
 
 ---
 
-- 試作。全ページに`<meta name="robots" content="noindex, nofollow">`を付ける（検索に出さない。一般公開はご本人に聞く）。Indexのメニューには載せていない
+- 試作。全ページに`<meta name="robots" content="noindex, nofollow">`を付ける（検索に出さない。一般公開はご本人に聞く）。Index（my）のメニューに載せた（2026-12-23、ご本人指定）
 - 1単元の作り方（毎回同じ）：①学習指導要領の原文で範囲を確かめる ②`src/<単元>.json`に型（ひな形）・問題（型・数字・文・AIの答え）・例題・説明の主張を書く ③`units/<単元>.html`に解説を書く（印は`data-mark="kenzan"`・`data-mark="prev"`）④`python -I math/tools/check.py <単元>`が全部通ったら`data/problems/`へ書き出される ⑤`data/units.json`の状態を「公開」にする ⑥検査役・反論役 ⑦報告書と台帳
 - 答えはAIが解かない。`data/problems/`は手で直さず、`src/`を直して台本を回す。台本に無い型・主張は、台本に確かめ方を足してから使う
 - 他サイトの問題文・数字は写さない。型の「出どころ」に参考にした指導要領の箇所を書き、文は自作
