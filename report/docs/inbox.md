@@ -35,7 +35,7 @@
 - 対応待ちの返信は、officeの今日の通知に「報告書の返信」として出る（`office/tools/office_status.py`の`notice_report_replies`）。部署へ届ける仕組みは設計部へ依頼中
 
 ## 読み込みと書き込み [RP-DATA]
-- 読む：フォルダの一覧を1回読み、版の印（sha）が変わったファイルだけ読み直す。写しは`report_files`（localStorage）。圏外なら写しを出す
+- 読む：フォルダの一覧を1回読み、版の印（sha）が変わったファイルだけ読み直す。写しはIndexedDB（データベース`report`、キー`files`。`js/modules/idb.js`はdiaryの複製）。全アプリで約5MBを分け合うlocalStorageで約2MBになったため2026-12-23に移した（brain #-629）。前の版の`report_files`（localStorage）は最初に開いたとき移して消す。IndexedDBが使えない端末だけlocalStorageに置く。圏外なら写しを出す
 - 書く：押したもの・書いたものは`report_pending`に積み、画面にはすぐ当てる。順に「取り直す→書き換える→保存」し、送れたら消す。409は取り直して1回やり直す。404（ファイルが片付いた）は外す。電波が戻ったら（`online`）送る
 - トークンは`report_pat_token`（Index（my）とofficeが書く）。無ければreadingの`book_pat_token`
 

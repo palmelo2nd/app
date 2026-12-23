@@ -4,10 +4,10 @@
 // 返信欄に指示を書ける。部署の対応は返信の返信としてスレッドで連なる（書き方は modules/model.js の冒頭）。
 // 書き込みは端末に未送信として残してから送る（圏外でも押せる）。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, saveFile, listDir } from './modules/github.js?v=2';
-import { loadToken, saveToken, loadFiles, saveFiles, loadFilter, saveFilter, loadPending, savePending } from './modules/storage.js?v=2';
-import { STATUSES, ME, parseReport, openCount, applyStatus, applyReply, applyMark, nowStr, folderTree, inFolder } from './modules/model.js?v=2';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
+import { fetchFile, saveFile, listDir } from './modules/github.js?v=3';
+import { loadToken, saveToken, loadFiles, saveFiles, loadFilter, saveFilter, loadPending, savePending } from './modules/storage.js?v=3';
+import { STATUSES, ME, parseReport, openCount, applyStatus, applyReply, applyMark, nowStr, folderTree, inFolder } from './modules/model.js?v=3';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=3';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -18,7 +18,8 @@ const REPO = 'app_data';
 const DIR = 'docs/report';
 
 const view = document.getElementById('report-view');
-let files = loadFiles();           // { name: { sha, text } }（送った書き込みを含む、GitHubの最新の写し）
+let files = {};                    // { name: { sha, text } }。起動時にIndexedDBから読む（filesLoaded）（送った書き込みを含む、GitHubの最新の写し）
+const filesLoaded = loadFiles().then(f => { files = f; });   // 端末の写し（IndexedDB。2026-12-23、brain #-629）
 let reports = [];                  // parseReport の結果（未送信の書き込みを当てたもの）
 // 絞り込み：状態・対応待ちあり・フォルダ（[RP-FOLDER]。2026-12-23にジャンル・部署のボタンから左のフォルダへ替えた）
 const savedFilter = loadFilter() || {};
@@ -105,6 +106,7 @@ function flush() {
     return flushing;
 }
 async function doFlush() {
+    await filesLoaded;   // 写しを読み終える前に送ると、読んだ写しで上書きされるため
     const token = getToken();
     if (!token) return;
     for (const op of loadPending()) {
@@ -415,7 +417,8 @@ window.addEventListener('online', () => { if (loadPending().length) flush(); });
 
 // ===== 初期化 =====
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await filesLoaded;
     rebuild();
     const saved = loadToken();
     if (saved) document.querySelector('.js-token-input').value = saved;
