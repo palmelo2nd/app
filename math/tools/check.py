@@ -145,6 +145,88 @@ def check_claims(claims, errs):
     return results
 
 
+def norm_expr_text(s):
+    s = unicodedata.normalize('NFKC', re.sub(r'<[^>]+>', ' | ', s))
+    s = s.replace('−', '-').replace('×', '*')
+    # 数のすぐ後の「(」・「)」のすぐ後の数は、文のかっこ（式のかっこではない）
+    s = re.sub(r'(\d)\s*\(', r'\1 | (', s)
+    return re.sub(r'\)\s*(\d)', r') | \1', s)
+
+
+EXPR = r'[\d.()+\-* ]+'
+
+
+def balance(x):
+    # 文の（　）が式の端にかかったものを外す
+    x = x.strip()
+    while x.startswith('(') and x.count('(') > x.count(')'):
+        x = x[1:].strip()
+    while x.endswith(')') and x.count(')') > x.count('('):
+        x = x[:-1].strip()
+    return x
+
+
+def check_equations(text, where, errs):
+    # 「a + b = c」「a − b = c = d」の形の式を全部拾い、すべての辺が等しいかを計算で確かめる
+    n = 0
+    t = norm_expr_text(text)
+    for m in re.finditer(rf'{EXPR}(?:={EXPR})+', t):
+        parts = [x.strip() for x in m.group(0).split('=')]
+        parts = [balance(x) for x in parts]
+        if any(not re.search(r'\d', x) for x in parts):
+            continue
+        try:
+            vals = [sp.nsimplify(sp.sympify(x.replace(' ', ''), rational=True)) for x in parts]
+        except Exception:
+            errs.append(f'{where}: 式を読めない「{m.group(0).strip()}」')
+            continue
+        n += 1
+        if any(v != vals[0] for v in vals):
+            errs.append(f'{where}: 式が合わない「{m.group(0).strip()}」')
+    return n
+
+
+def check_page_numbers(page, claims_counts, n_problems, errs):
+    t = norm_expr_text(page)
+    # 「○通り」は、文の区切りごとに、繰り上がりの話なら36、1けたどうし全部なら81（台本の主張で数えた数）
+    for clause in re.split(r'[、。]', t):
+        for m in re.finditer(r'(\d+)通り', clause):
+            want = claims_counts.get('count_add') if '繰り上がり' in clause else claims_counts.get('count_all')
+            if int(m.group(1)) != want:
+                errs.append(f'ページの「{clause.strip()}」の数が台本の数{want}と違う')
+    for m in re.finditer(r'組はこの(\d+)つ', t):
+        if int(m.group(1)) != 5:
+            errs.append(f'ページの「{m.group(0)}」が10の組の数5と違う')
+    for m in re.finditer(r'10円玉(\d+)枚と1円玉(\d+)枚で(\d+)円', t):
+        x, y, z = map(int, m.groups())
+        if 10 * x + y != z:
+            errs.append(f'ページの「{m.group(0)}」が合わない')
+    for m in re.finditer(r'(\d+)と(\d+)、(\d+)と(\d+)、(\d+)と(\d+)、(\d+)と(\d+)、(\d+)と(\d+)', t):
+        v = list(map(int, m.groups()))
+        if any(v[i] + v[i + 1] != 10 for i in range(0, 10, 2)):
+            errs.append(f'ページの10の組「{m.group(0)}」が合わない')
+    pairs_th = re.findall(r'<th>(\d+)と(\d+)</th>', page)
+    if pairs_th and sorted(tuple(sorted(map(int, p))) for p in pairs_th) != [(1, 9), (2, 8), (3, 7), (4, 6), (5, 5)]:
+        errs.append(f'ページの10の組の表が合わない：{pairs_th}')
+    for m in re.finditer(r'(\d+)問(?!目)', t):
+        if int(m.group(1)) != n_problems:
+            errs.append(f'ページの「{m.group(0)}」が問題数{n_problems}と違う')
+    # 図：data-checkに書いた関係と、実際の●の数
+    for m in re.finditer(r'<div class="frames-row"[^>]*?data-check="([^"]+)"[^>]*>(.*?)</div>', page, re.S):
+        body = m.group(2)
+        frame = re.search(r'<span class="frame">(.*?)</span>\s*<span class="dots">', body, re.S)
+        cnt = {k: len(re.findall(rf'<span class="{k}">', frame.group(1) if frame else '')) for k in ('a', 'b', 'x')}
+        dots = re.search(r'<span class="dots">(.*?)</span>\s*$', body.strip(), re.S)
+        cnt['dots'] = len(re.findall(r'<span></span>', body.split('class="dots"')[1])) if 'class="dots"' in body else 0
+        syms = {k: sp.Integer(v) for k, v in cnt.items()}
+        for rel in m.group(1).split(';'):
+            l, r = rel.split('=')
+            if sp.sympify(l, locals=syms) != sp.sympify(r):
+                errs.append(f'図の数が合わない：{rel}（数えた数 {cnt}）')
+    if '<div class="frames-row"' in page and 'data-check=' not in page:
+        errs.append('図にdata-checkが無い')
+
+
 def norm_page(s):
     s = unicodedata.normalize('NFKC', re.sub(r'<[^>]+>', '', s))
     return re.sub(r'\s+', '', s).replace('−', '-')
@@ -163,6 +245,9 @@ def main(unit):
         if ans != q['AIの答え']:
             errs.append(f'{q["id"]}: 計算の答え{ans}とAIの答え{q["AIの答え"]}が違う')
         check_conditions(q['型'], n, errs, q['id'])
+        for m in re.finditer(r'答えは(\d+)', unicodedata.normalize('NFKC', q['解説'])):
+            if int(m.group(1)) != ans:
+                errs.append(f'{q["id"]}: 解説の「{m.group(0)}」が答え{ans}と違う')
         want = [n['a']] + ([n['b']] if 'b' in n else []) + ([n['c']] if 'c' in n else [])
         if q['型'] == 'comp10':
             want = [n['a'], 10]
@@ -174,7 +259,8 @@ def main(unit):
         o['答えの種類'] = '整数'
         # 問題の中の数そのものは、別の理由の誤りなので一言を付けない
         o['よくある誤り'] = [e for e in common_errors(q['型'], n, ans)
-                         if e['答え'] != ans and e['答え'] >= 0 and e['答え'] not in n.values()]
+                         if e['答え'] != ans and e['答え'] >= 0 and e['答え'] not in n.values()
+                         and e['答え'] not in (n['a'] + n.get('b', 0), abs(n['a'] - n.get('b', 0)))]  # 逆の計算をした誤りと重なるものは除く
         o['学年'] = src['学年']
         o['領域'] = src['領域']
         o['単元'] = src['単元']
@@ -191,18 +277,22 @@ def main(unit):
             errs.append(f'例題{ex["番号"]}: 計算{v}と答え{ex["答え"]}が違う')
         if (ex['式'].replace(' ', '') + '=' + str(v)) not in np_:
             errs.append(f'例題{ex["番号"]}: ページに「{ex["式"]} = {v}」が無い')
-    for m in re.findall(r'(\d+)問(?!目)', norm_page(page)):
-        if int(m) != len(out_qs):
-            errs.append(f'ページの「{m}問」が問題数{len(out_qs)}と違う')
-    if 'data-mark="kenzan"' not in page:
+    claims_counts = {c['確かめ']: cnt for c, (_, ok, cnt) in zip(src['主張'], claims) if ok}
+    check_page_numbers(page, claims_counts, len(out_qs), errs)
+    n_eq = check_equations(page, '解説ページ', errs)
+    for q in src['問題']:
+        n_eq += check_equations(q['解説'] + ' ' + q['ヒント'], q['id'], errs)
+    body = re.sub(r'<!--.*?-->', '', page, flags=re.S)  # コメントの中の文字では通さない
+    if not re.search(r'<span[^>]*data-mark="kenzan"[^>]*>[^<]*検算済み', body):
         errs.append('ページに検算済みの印が無い')
-    if 'data-mark="prev"' not in page:
+    if not re.search(r'<span[^>]*data-mark="prev"[^>]*>[^<]*前の単元', body):
         errs.append('ページに前の単元の欄が無い')
 
     # 内訳
     print(f'== {unit} 検算 {date.today()}')
     print('難しさ:', dict(Counter(q['難しさ'] for q in out_qs)))
     print('型:', dict(Counter(q['型'] for q in out_qs)))
+    print('ページと解説・ヒントの式:', n_eq, '本を計算')
     print('範囲:', dict(Counter(q['範囲'] for q in out_qs)))
     answers = [q['答え'] for q in out_qs]
     print('答え:', answers, '重なり:', {k: v for k, v in Counter(answers).items() if v > 1} or 'なし')
