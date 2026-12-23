@@ -9,7 +9,8 @@
 
 | 記号 | 機能 | 資料 | 主なコード |
 |---|---|---|---|
-| `[RP-INBOX]` | 受信トレイ（状態・対応待ちあり・ジャンル2段・部署の絞り込み）・報告書の表示・状態のボタン・承認したら次へ | `docs/inbox.md` | `js/app.js` |
+| `[RP-INBOX]` | 受信トレイ（状態・対応待ちありの絞り込み）・報告書の表示・状態のボタン・承認したら次へ | `docs/inbox.md` | `js/app.js` |
+| `[RP-FOLDER]` | 左のフォルダ（アプリ／アプリ名、部署／作業のジャンル、未確認の件数）・スマホの引き出し | `docs/inbox.md` | `js/modules/model.js`の`folderOf`・`folderTree`・`inFolder`、`js/app.js`の`renderFolders` |
 | `[RP-THREAD]` | 返信のスレッド（返信・完了にする・やり直し） | `docs/inbox.md` | `js/app.js`の`renderEntry`・`js/modules/model.js`の`applyReply`・`applyMark` |
 | `[RP-DATA]` | 報告書ファイルの読み書き・端末の写し・未送信 | `docs/inbox.md` | `js/modules/model.js`・`github.js`・`storage.js` |
 

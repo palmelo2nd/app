@@ -79,6 +79,44 @@ export function openCount(report) {
     return report.entries.filter(e => e.who === ME && e.mark && e.mark !== '完了').length;
 }
 
+// ===== [RP-FOLDER] 振り分けのフォルダ（2026-12-23、報告書の返信） =====
+// 1段目：「アプリ」と各部署。2段目：アプリならアプリのフォルダ名、部署なら作業のジャンル（本・日経・調べ物…）。
+// ジャンルの無いもの（その他）はどのフォルダにも入らず、受信トレイに残る。
+export const APP_TOP = 'アプリ';
+const DEPT_ORDER = ['秘書', 'システム部', '編集部', '情報部', '研究室', '設計部', '企画部', '管理部', '秘書補佐'];
+
+// (4) アウトプット: [1段目, 2段目] か null（受信トレイ）
+export function folderOf(report) {
+    const [g0, g1] = report.genre;
+    if (!g0 || g0 === 'その他') return null;
+    if (g0 === APP_TOP) return [APP_TOP, g1 || 'その他'];
+    return [report.dept || 'その他', g0];
+}
+
+// フォルダの木 [{ name, children: [{ name }] }]。アプリ→部署（呼び名の表の順）→そのほか、2段目は名前順
+export function folderTree(reports) {
+    const m = new Map();
+    reports.forEach(r => {
+        const f = folderOf(r);
+        if (!f) return;
+        if (!m.has(f[0])) m.set(f[0], new Set());
+        m.get(f[0]).add(f[1]);
+    });
+    const rank = (n) => n === APP_TOP ? -1 : (DEPT_ORDER.indexOf(n) + 1 || 99);
+    return [...m.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ja'))
+        .map(name => ({ name, children: [...m.get(name)].sort((a, b) => a.localeCompare(b, 'ja')).map(c => ({ name: c })) }));
+}
+
+// フォルダの鍵（'all'＝すべて、'inbox'＝受信トレイ、'アプリ'、'アプリ/stock' など）に入るか
+export function inFolder(report, key) {
+    if (!key || key === 'all') return true;
+    const f = folderOf(report);
+    if (key === 'inbox') return !f;
+    if (!f) return false;
+    const i = key.indexOf('/');
+    return i < 0 ? f[0] === key : (f[0] === key.slice(0, i) && f[1] === key.slice(i + 1));
+}
+
 // ===== 書き換える（どれも text → 新しい text。変わらなければ同じ text を返す） =====
 
 export function applyStatus(text, status) {

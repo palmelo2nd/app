@@ -18,7 +18,7 @@ export function saveToken(token) { safeSet('report_pat_token', token); }
 export function loadFiles() { return getJSON('report_files', {}); }
 export function saveFiles(files) { safeSet('report_files', JSON.stringify(files)); }
 
-// 絞り込み { statuses: [...], open: bool, top: '', sub: '', dept: '' }
+// 絞り込み { statuses: [...], open: bool, folder: 'all'|'inbox'|'アプリ'|'アプリ/stock'…, collapsed: [閉じた1段目] }
 export function loadFilter() { return getJSON('report_filter', null); }
 export function saveFilter(f) { safeSet('report_filter', JSON.stringify(f)); }
 

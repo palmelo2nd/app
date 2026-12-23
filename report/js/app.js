@@ -1,13 +1,13 @@
 // [RP-INBOX] 機能の記号（資料はreport/docs/inbox.md。2026-12-22、brain #-618）
 // 報告書の受信トレイ。各部署がご本人へ書いた報告書（app_data/docs/report/）を、メールの受信トレイのように一覧で見る。
-// 状態・返信の対応待ち・ジャンル・部署で絞ると、その場で一覧が増減する。報告書を開くと、状態（未確認・保留・承認）を押して変え、
+// 左のフォルダ（[RP-FOLDER]。アプリ／アプリ名、部署／作業のジャンル）を選び、状態・返信の対応待ちで絞ると、その場で一覧が増減する。報告書を開くと、状態（未確認・保留・承認）を押して変え、
 // 返信欄に指示を書ける。部署の対応は返信の返信としてスレッドで連なる（書き方は modules/model.js の冒頭）。
 // 書き込みは端末に未送信として残してから送る（圏外でも押せる）。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, saveFile, listDir } from './modules/github.js?v=1';
-import { loadToken, saveToken, loadFiles, saveFiles, loadFilter, saveFilter, loadPending, savePending } from './modules/storage.js?v=1';
-import { STATUSES, ME, parseReport, openCount, applyStatus, applyReply, applyMark, nowStr } from './modules/model.js?v=1';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=1';
+import { fetchFile, saveFile, listDir } from './modules/github.js?v=2';
+import { loadToken, saveToken, loadFiles, saveFiles, loadFilter, saveFilter, loadPending, savePending } from './modules/storage.js?v=2';
+import { STATUSES, ME, parseReport, openCount, applyStatus, applyReply, applyMark, nowStr, folderTree, inFolder } from './modules/model.js?v=2';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');
@@ -20,7 +20,15 @@ const DIR = 'docs/report';
 const view = document.getElementById('report-view');
 let files = loadFiles();           // { name: { sha, text } }（送った書き込みを含む、GitHubの最新の写し）
 let reports = [];                  // parseReport の結果（未送信の書き込みを当てたもの）
-let filter = Object.assign({ statuses: ['未確認'], open: false, top: '', sub: '', dept: '' }, loadFilter() || {});
+// 絞り込み：状態・対応待ちあり・フォルダ（[RP-FOLDER]。2026-12-23にジャンル・部署のボタンから左のフォルダへ替えた）
+const savedFilter = loadFilter() || {};
+let filter = {
+    statuses: Array.isArray(savedFilter.statuses) ? savedFilter.statuses : ['未確認'],
+    open: !!savedFilter.open,
+    folder: savedFilter.folder || 'all',
+    collapsed: Array.isArray(savedFilter.collapsed) ? savedFilter.collapsed : [],   // 閉じた1段目（既定は全部開く）
+};
+let drawerOpen = false;            // スマホの幅で、フォルダの一覧を開いているか
 let replyTo = null;                // 返信欄を開いている返信の番号（null＝どこも開いていない）
 let flash = '';                    // 開いた報告書の上に出す一言（承認して次へ進んだとき）
 let offline = false;
@@ -148,9 +156,7 @@ async function loadAll(token, silent = false) {
 function passes(r, skip = '') {
     if (skip !== 'status' && !filter.statuses.includes(r.status)) return false;
     if (skip !== 'open' && filter.open && !openCount(r)) return false;
-    if (skip !== 'top' && filter.top && r.genre[0] !== filter.top) return false;
-    if (skip !== 'top' && skip !== 'sub' && filter.sub && r.genre[1] !== filter.sub) return false;
-    if (skip !== 'dept' && filter.dept && r.dept !== filter.dept) return false;
+    if (skip !== 'folder' && !inFolder(r, filter.folder)) return false;
     return true;
 }
 function shown() { return reports.filter(r => passes(r)); }
@@ -167,16 +173,35 @@ function chip(attrs, label, n, on) {
 function renderFilter() {
     const st = countBy('status', r => r.status);
     const openN = reports.filter(r => passes(r, 'open') && openCount(r)).length;
-    const tops = countBy('top', r => r.genre[0]);
-    const subs = filter.top ? countBy('sub', r => r.genre[1]) : new Map();
-    const depts = countBy('dept', r => r.dept);
-    const row = (label, html) => `<div class="f-row"><span class="f-label">${label}</span><div class="f-chips">${html}</div></div>`;
-    return `<div class="filter panel">
-      ${row('状態', STATUSES.map(s => chip(`data-status="${s}"`, s, st.get(s), filter.statuses.includes(s))).join('') + chip('data-open="1"', '対応待ちあり', openN, filter.open))}
-      ${row('ジャンル', `<button class="chip-all${filter.top ? '' : ' on'}" data-top="">全部</button>` + [...tops].map(([k, n]) => chip(`data-top="${escapeHtml(k)}"`, k, n, filter.top === k)).join(''))}
-      ${subs.size ? row('', `<button class="chip-all${filter.sub ? '' : ' on'}" data-sub="">全部</button>` + [...subs].map(([k, n]) => chip(`data-sub="${escapeHtml(k)}"`, k, n, filter.sub === k)).join('')) : ''}
-      ${row('部署', `<button class="chip-all${filter.dept ? '' : ' on'}" data-dept="">全部</button>` + [...depts].map(([k, n]) => chip(`data-dept="${escapeHtml(k)}"`, k, n, filter.dept === k)).join(''))}
-    </div>`;
+    return `<div class="filter panel"><div class="f-row"><span class="f-label">状態</span><div class="f-chips">
+      ${STATUSES.map(s => chip(`data-status="${s}"`, s, st.get(s), filter.statuses.includes(s))).join('') + chip('data-open="1"', '対応待ちあり', openN, filter.open)}
+    </div></div></div>`;
+}
+
+// [RP-FOLDER] 左のフォルダ。（ ）の数は未確認の件数（状態の絞り込みに関係なく数える。メールの未読の数と同じ）
+function folderLabel(key) {
+    if (key === 'all') return 'すべて';
+    if (key === 'inbox') return '受信トレイ';
+    return key.replace('/', ' ／ ');
+}
+function renderFolders() {
+    const unread = (key) => reports.filter(r => r.status === '未確認' && inFolder(r, key)).length;
+    const item = (key, label, cls = '') => {
+        const n = unread(key);
+        return `<button class="fd${filter.folder === key ? ' on' : ''}${n ? ' has-unread' : ''} ${cls}" data-folder="${escapeHtml(key)}">
+          <span class="fd-name">${escapeHtml(label)}</span>${n ? `<span class="fd-n">(${n})</span>` : ''}</button>`;
+    };
+    const tree = folderTree(reports).map(t => {
+        const open = !filter.collapsed.includes(t.name) || filter.folder.startsWith(t.name + '/');
+        return `<div class="fd-group">
+          <div class="fd-top-row"><button class="fd-caret" data-toggle="${escapeHtml(t.name)}" aria-label="開く・閉じる">${open ? '▾' : '▸'}</button>${item(t.name, t.name, 'fd-top')}</div>
+          ${open ? t.children.map(c => item(`${t.name}/${c.name}`, c.name, 'fd-sub')).join('') : ''}
+        </div>`;
+    }).join('');
+    return `<nav class="folders panel${drawerOpen ? ' open' : ''}">
+      ${item('inbox', '受信トレイ')}${item('all', 'すべて')}
+      <div class="fd-sep"></div>${tree}
+    </nav>`;
 }
 
 function bindFilter() {
@@ -186,9 +211,19 @@ function bindFilter() {
         set({ statuses: filter.statuses.includes(s) ? filter.statuses.filter(x => x !== s) : [...filter.statuses, s] });
     }));
     view.querySelector('[data-open]')?.addEventListener('click', () => set({ open: !filter.open }));
-    view.querySelectorAll('[data-top]').forEach(b => b.addEventListener('click', () => set({ top: filter.top === b.dataset.top ? '' : b.dataset.top, sub: '' })));
-    view.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => set({ sub: filter.sub === b.dataset.sub ? '' : b.dataset.sub })));
-    view.querySelectorAll('[data-dept]').forEach(b => b.addEventListener('click', () => set({ dept: filter.dept === b.dataset.dept ? '' : b.dataset.dept })));
+    view.querySelectorAll('[data-folder]').forEach(b => b.addEventListener('click', () => {
+        const key = b.dataset.folder;
+        // 1段目を押したら、中も開く
+        const collapsed = filter.collapsed.filter(x => x !== key);
+        drawerOpen = false;
+        set({ folder: key, collapsed });
+    }));
+    view.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', () => {
+        const t = b.dataset.toggle;
+        set({ collapsed: filter.collapsed.includes(t) ? filter.collapsed.filter(x => x !== t) : [...filter.collapsed, t] });
+    }));
+    view.querySelector('[data-drawer]')?.addEventListener('click', () => { drawerOpen = !drawerOpen; render(); });
+    view.querySelector('.fd-backdrop')?.addEventListener('click', () => { drawerOpen = false; render(); });
 }
 
 // ===== 受信トレイ =====
@@ -205,9 +240,18 @@ function renderList() {
           <span class="row-meta">${escapeHtml(r.dept)}・${shortDate(r.latest)}・${escapeHtml(r.genre.join('／'))}${replies ? `・返信${replies}` : ''}${open ? `<span class="open-badge">対応待ち${open}</span>` : ''}</span>
         </button>`;
     }).join('');
-    view.innerHTML = `${renderFilter()}
-      <div class="panel list-panel"><div class="list-head">${list.length}件</div>
-      ${rows || '<p class="sub">絞り込みに合う報告書はありません。上の絞り込みを変えてください。</p>'}</div>`;
+    const empty = filter.folder === 'inbox' && !reports.some(r => inFolder(r, 'inbox'))
+        ? '受信トレイは空です。報告書はジャンルごとに左のフォルダへ振り分けています。'
+        : '絞り込みに合う報告書はありません。フォルダか状態の絞り込みを変えてください。';
+    view.innerHTML = `<div class="inbox-layout">
+      ${drawerOpen ? '<div class="fd-backdrop"></div>' : ''}
+      ${renderFolders()}
+      <div class="inbox-main">
+        <button class="btn-plain drawer-btn" data-drawer="1">☰ フォルダ：${escapeHtml(folderLabel(filter.folder))}</button>
+        ${renderFilter()}
+        <div class="panel list-panel"><div class="list-head">${escapeHtml(folderLabel(filter.folder))}・${list.length}件</div>
+        ${rows || `<p class="sub empty">${empty}</p>`}</div>
+      </div></div>`;
     bindFilter();
     view.querySelectorAll('[data-open-report]').forEach(b => b.addEventListener('click', () => openReport(b.dataset.openReport)));
 }
