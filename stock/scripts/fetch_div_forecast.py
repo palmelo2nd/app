@@ -442,6 +442,10 @@ def _matching_links(html: str, base: str, link_regex: str):
         if not (pat.search(href + " " + label) or pat.search(label + " " + href)) or skip.search(label):
             continue
         url = urllib.parse.quote(urllib.parse.urljoin(base, href), safe=":/?&=%#~+,;@!$'()*[]")
+        # 一覧のページ自身へのリンク（メニューの「決算短信」など）は選ばない。絞り込みが文字だけの会社で、
+        # PDFでないページを選んで「PDFではない」になっていた（2296伊藤ハム米久、brain #-627）
+        if urllib.parse.urldefrag(url)[0].rstrip("/") == urllib.parse.urldefrag(base)[0].rstrip("/"):
+            continue
         yield url, label, href
 
 
