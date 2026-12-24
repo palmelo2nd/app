@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>将棋検討</title>
 <!-- 「?v=N」はキャッシュバスティング用。JS・CSSを直したら、js/app.js冒頭の手順に従い、ここも含めて同じ新しい値にそろえる -->
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
 <div class="app-shell">
@@ -30,6 +30,7 @@
   <div class="mode-tabs" role="tablist">
     <button id="mode-note-btn" class="mode-tab active" role="tab">研究ノート</button>
     <button id="mode-prob-btn" class="mode-tab" role="tab">問題集</button>
+    <button id="mode-wars-btn" class="mode-tab" role="tab">昇段の記録</button>
   </div>
 
   <!-- 問題集の選択（[SG-PROB]） -->
@@ -43,6 +44,22 @@
       <summary>問題の一覧（緑＝正解・赤＝不正解）</summary>
       <div id="prob-grid" class="prob-grid"></div>
     </details>
+  </div>
+
+  <!-- 将棋ウォーズの昇段までの進捗（[SG-WARS]、brain #-633） -->
+  <div id="wars-panel" class="panel wars-panel" hidden>
+    <div class="wars-head">
+      <div class="panel-title">昇段までの進捗（将棋ウォーズ）</div>
+      <select id="wars-time" aria-label="持ち時間" hidden></select>
+    </div>
+    <div id="wars-hero" class="wars-hero"></div>
+    <div id="wars-tip" class="wars-tip">グラフをなぞると、その日の値を出します</div>
+    <div id="wars-chart" class="wars-chart"></div>
+    <details class="wars-table-box">
+      <summary>記録の表</summary>
+      <div class="wars-table-wrap"><table id="wars-table" class="wars-table"></table></div>
+    </details>
+    <div class="wars-note">秘書補佐が記録したスクショの値です。新しい記録は5分ほどで写るので、読込を押すと伸びます。</div>
   </div>
 
   <!-- ノートの選択 -->
@@ -61,7 +78,7 @@
   <div id="status-line" class="status-line"></div>
 
   <!-- 盤 -->
-  <div class="panel board-panel">
+  <div id="board-panel" class="panel board-panel">
     <div id="prob-head" class="prob-head" hidden>
       <div id="prob-title" class="prob-title"></div>
       <div id="prob-result" class="prob-result"></div>
@@ -108,7 +125,7 @@
   </div>
 
   <!-- 評価値 -->
-  <div class="panel">
+  <div id="eval-panel" class="panel">
     <div class="eval-head">
       <div class="panel-title">評価値</div>
       <button id="analyze-btn" class="btn-main btn-small">解析</button>
@@ -142,6 +159,6 @@
   </div>
 </div>
 
-<script type="module" src="js/app.js?v=4"></script>
+<script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>

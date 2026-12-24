@@ -9,7 +9,8 @@
 //   shogi_pbooks           … 問題集の一覧 { list: [{ id, name, kind, count, updated }], sha }（brain #-632）
 //   shogi_pbook_<id>       … 問題集 { book, sha }
 //   shogi_records          … 問題の記録 { data: { <本>: { <番号>: { r, at, n } } }, sha, dirty }
-//   shogi_pview            … { mode: 'note'|'prob', bookId, no }（前回の問題集の画面）
+//   shogi_pview            … { mode: 'note'|'prob'|'wars', bookId, no }（前回の問題集の画面）
+//   shogi_wars             … 将棋ウォーズの昇段の記録 { rows: [{ date, time, rank, pct, memo }], time（選んだ持ち時間） }（brain #-633）
 //   shogi_key              … ノートの暗号化の鍵（base64。readingの本と同じパスフレーズから作る。2026-12-02、brain #-261）
 // 2026-12-01、brain #-229
 
@@ -64,3 +65,6 @@ export function loadRecords() { return getJson('shogi_records', { data: {}, sha:
 export function saveRecords(v) { return setJson('shogi_records', v); }
 export function loadPview() { return getJson('shogi_pview', { mode: 'note' }); }
 export function savePview(v) { return setJson('shogi_pview', v); }
+// [SG-WARS] 昇段の記録（brain #-633）
+export function loadWars() { return getJson('shogi_wars', { rows: [], time: null }); }
+export function saveWars(v) { return setJson('shogi_wars', v); }

@@ -1,15 +1,16 @@
 // shogi（将棋検討）の画面。2026-12-01、brain #-229。資料：shogi/CLAUDE.md の機能の索引
 // キャッシュバスティング：JS・CSSを直したら、下のimportの「?v=N」と index.html の <link>・<script> を同じ新しい値にそろえる
-// 現在のバージョン: 4
-import * as S from './modules/shogi.js?v=4';
-import * as T from './modules/tree.js?v=4';
-import { parseKif, toKif } from './modules/kif.js?v=4';
-import { createEngine } from './modules/engine.js?v=4';
-import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=4';
-import * as store from './modules/storage.js?v=4';
-import * as C from './modules/crypto.js?v=4';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=4';
-import * as P from './modules/problem.js?v=4';
+// 現在のバージョン: 5
+import * as S from './modules/shogi.js?v=5';
+import * as T from './modules/tree.js?v=5';
+import { parseKif, toKif } from './modules/kif.js?v=5';
+import { createEngine } from './modules/engine.js?v=5';
+import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=5';
+import * as store from './modules/storage.js?v=5';
+import * as C from './modules/crypto.js?v=5';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=5';
+import * as P from './modules/problem.js?v=5';
+import * as W from './modules/wars.js?v=5';
 
 const VERSION = new URL(import.meta.url).searchParams.get('v');
 const OWNER = 'palmelo2nd';
@@ -23,6 +24,8 @@ const KEYCHECK_PATH = `${DIR}/keycheck.json`;
 const PBOOKS_PATH = `${DIR}/problems/index.json`;
 const pbookPath = (id) => `${DIR}/problems/${id}.enc`;
 const RECORDS_PATH = `${DIR}/problems/records.json`;
+// [SG-WARS] 将棋ウォーズの昇段の記録（life.mdの表の写し。読むだけ）。brain #-633
+const WARS_PATH = `${DIR}/wars.json`;
 // エンジンのファイルには ?v= を付けない（付けると版を上げるたびに端末から消える）。エンジンを入れ替えるときはファイル名を変える
 const ENGINE_SRC = './engine/yaneuraou.k-p.js';
 const ENGINE_FILES = [ENGINE_SRC, './engine/yaneuraou.k-p.wasm', './engine/yaneuraou.k-p.worker.js'];
@@ -41,7 +44,8 @@ const state = {
     pendingMoves: null,         // 成り・不成を選ぶ途中の手
     busy: false,
     wantId: null,               // 最後に選んだノート（取り込み中に別のノートを選んだときの見分け）
-    mode: 'note',               // 'note'＝研究ノート／'prob'＝問題集（[SG-PROB]）
+    mode: 'note',               // 'note'＝研究ノート／'prob'＝問題集（[SG-PROB]）／'wars'＝昇段の記録（[SG-WARS]）
+    wars: store.loadWars(),     // { rows, time }
     pbooks: store.loadPbooks(), // 問題集の一覧 { list, sha }
     records: store.loadRecords(), // { data, sha, dirty }
     book: null,                 // 開いている問題集
@@ -609,6 +613,8 @@ async function onLoad(silent = false) {
         state.index.sha = remote ? remote.sha : null;
         store.saveIndex(state.index);
         try { await loadProblemData(token); } catch (error) { console.warn('問題集の一覧を読めませんでした', error); }
+        try { await loadWarsData(token); } catch (error) { console.warn('昇段の記録を読めませんでした', error); }
+        if (state.mode === 'wars') { renderMode(); return state.wars.rows.length ? '' : '昇段の記録がまだありません'; }
         if (state.mode === 'prob') {
             // 解いている問題は開き直さない（一覧と記録だけ新しくする）。問題集が新しくなっていれば取り直す
             const entry = state.book && state.pbooks.list.find((b) => b.id === state.book.id);
@@ -842,8 +848,17 @@ async function onKifExport() {
 // ===== [SG-PROB] 問題集（brain #-632。資料：docs/problem.md） =====
 function renderMode() {
     const prob = state.mode === 'prob';
-    $('mode-note-btn').classList.toggle('active', !prob);
+    const wars = state.mode === 'wars';
+    $('mode-note-btn').classList.toggle('active', state.mode === 'note');
     $('mode-prob-btn').classList.toggle('active', prob);
+    $('mode-wars-btn').classList.toggle('active', wars);
+    $('wars-panel').hidden = !wars;
+    for (const id of ['board-panel', 'explain-panel', 'cand-panel', 'eval-panel']) $(id).hidden = wars;
+    if (wars) {
+        for (const id of ['note-bar', 'prob-bar', 'kif-panel']) $(id).hidden = true;
+        renderWars();
+        return;
+    }
     $('note-bar').hidden = prob;
     $('prob-bar').hidden = !prob;
     $('prob-head').hidden = !prob || !state.prob;
@@ -913,6 +928,13 @@ function setMode(mode) {
     if (state.mode === mode) return;
     state.mode = mode;
     store.savePview({ ...store.loadPview(), mode });
+    if (mode === 'wars') {
+        state.prob = null;
+        if (engineState.running) toggleAnalyze();
+        renderMode();
+        setStatus(state.wars.rows.length ? '' : '記録がありません。読込を押してください');
+        return;
+    }
     if (mode === 'note') {
         state.prob = null;
         const view = store.loadView();
@@ -1080,6 +1102,103 @@ async function saveRecordsFile(token) {
     }
 }
 
+// ===== [SG-WARS] 将棋ウォーズの昇段までの進捗（brain #-633。資料：docs/wars.md） =====
+async function loadWarsData(token) {
+    const remote = await fetchFile(token, OWNER, REPO, WARS_PATH);
+    if (!remote) return;
+    state.wars.rows = JSON.parse(remote.content).rows || [];
+    store.saveWars(state.wars);
+}
+
+const WARS_SIZE = { w: 360, h: 200, left: 34, right: 8, top: 14, bottom: 24 };  // スマホの幅（約330px）でほぼ等倍になる大きさ
+let warsPoints = [];
+
+function warsRows() {
+    const times = W.timesOf(state.wars.rows);
+    const time = times.includes(state.wars.time) ? state.wars.time : times[0];
+    return { times, time, rows: time ? W.rowsOf(state.wars.rows, time) : [] };
+}
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mdOf = (date) => `${+date.slice(5, 7)}/${+date.slice(8, 10)}`;
+
+function renderWars() {
+    const { times, time, rows } = warsRows();
+    const sel = $('wars-time');
+    sel.hidden = times.length < 2;
+    sel.innerHTML = times.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    sel.value = time || '';
+    const chart = $('wars-chart');
+    const table = $('wars-table');
+    if (!rows.length) {
+        $('wars-hero').innerHTML = '';
+        $('wars-tip').textContent = '記録がありません。読込を押してください';
+        chart.innerHTML = '';
+        table.innerHTML = '';
+        warsPoints = [];
+        return;
+    }
+    const sum = W.summary(rows);
+    const diff = sum.diff === null ? (sum.rankUp ? '昇段・降段しました' : '')
+        : `前回より ${sum.diff > 0 ? '+' : sum.diff < 0 ? '−' : '±'}${Math.abs(sum.diff).toFixed(1)}`;
+    $('wars-hero').innerHTML = `<span class="wars-rank">${esc(sum.last.rank)}</span><span class="wars-pct">${sum.last.pct.toFixed(1)}%</span>`
+        + `<span class="wars-sub">${esc(mdOf(sum.last.date))}時点${diff ? '・' + diff : ''}${times.length > 1 ? '' : '・' + esc(time)}</span>`;
+    $('wars-tip').textContent = 'グラフをなぞると、その日の値を出します';
+
+    const L = W.layout(rows, WARS_SIZE);
+    warsPoints = L.points;
+    const { w, h, left, right, top, bottom } = WARS_SIZE;
+    const parts = [];
+    for (const t of L.yTicks) {
+        parts.push(`<line class="grid" x1="${left}" x2="${w - right}" y1="${t.y}" y2="${t.y}"/>`);
+        parts.push(`<text class="axis" x="${left - 6}" y="${t.y + 4}" text-anchor="end">${t.label}</text>`);
+    }
+    for (const t of L.xTicks) parts.push(`<text class="axis" x="${t.x}" y="${h - 8}" text-anchor="${t.anchor || 'middle'}">${esc(t.label)}</text>`);
+    for (const m of L.rankMarks) {
+        parts.push(`<line class="rank-mark" x1="${m.x}" x2="${m.x}" y1="${top}" y2="${h - bottom}"/>`);
+        parts.push(`<text class="rank-label" x="${m.x + 4}" y="${top + 10}">${esc(m.label)}</text>`);
+    }
+    for (const seg of L.segments) {
+        parts.push(`<polyline class="line" points="${seg.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>`);
+    }
+    const last = L.points[L.points.length - 1];
+    parts.push(`<circle class="dot-last" cx="${last.x}" cy="${last.y}" r="4.5"/>`);
+    parts.push(`<line id="wars-cross" class="cross" x1="0" x2="0" y1="${top}" y2="${h - bottom}" visibility="hidden"/>`);
+    parts.push(`<circle id="wars-hover" class="dot-hover" r="5" visibility="hidden"/>`);
+    parts.push(`<rect id="wars-hit" x="${left}" y="0" width="${w - left - right}" height="${h}" fill="transparent"/>`);
+    chart.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(time)}の昇段までの進捗の推移（最新 ${sum.last.pct.toFixed(1)}%）">${parts.join('')}</svg>`;
+
+    table.innerHTML = '<thead><tr><th>日付</th><th>段位</th><th>進捗</th><th>メモ</th></tr></thead><tbody>'
+        + rows.slice().reverse().map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.rank)}</td><td class="num">${r.pct.toFixed(1)}%</td><td>${esc(r.memo || '')}</td></tr>`).join('')
+        + '</tbody>';
+}
+
+// なぞる（マウス・指）と、いちばん近い日の値を上の行に出す
+function bindWarsHover() {
+    const chart = $('wars-chart');
+    const show = (e) => {
+        const svg = chart.querySelector('svg');
+        if (!svg || !warsPoints.length) return;
+        const rect = svg.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * WARS_SIZE.w;
+        const p = W.nearest(warsPoints, x);
+        const cross = $('wars-cross');
+        const dot = $('wars-hover');
+        cross.setAttribute('x1', p.x); cross.setAttribute('x2', p.x); cross.setAttribute('visibility', 'visible');
+        dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y); dot.setAttribute('visibility', 'visible');
+        $('wars-tip').textContent = `${mdOf(p.row.date)}　${p.row.rank}　${p.row.pct.toFixed(1)}%${p.row.memo ? '　' + p.row.memo : ''}`;
+    };
+    const hide = () => {
+        if (!chart.querySelector('svg')) return;
+        $('wars-cross')?.setAttribute('visibility', 'hidden');
+        $('wars-hover')?.setAttribute('visibility', 'hidden');
+        $('wars-tip').textContent = 'グラフをなぞると、その日の値を出します';
+    };
+    chart.addEventListener('pointermove', show);
+    chart.addEventListener('pointerdown', show);
+    chart.addEventListener('pointerleave', hide);
+}
+
 // ===== イベント =====
 function bind() {
     $('first-btn').addEventListener('click', () => state.note && goTo(0));
@@ -1108,6 +1227,9 @@ function bind() {
     $('kif-export-btn').addEventListener('click', onKifExport);
     $('mode-note-btn').addEventListener('click', () => setMode('note'));
     $('mode-prob-btn').addEventListener('click', () => setMode('prob'));
+    $('mode-wars-btn').addEventListener('click', () => setMode('wars'));
+    $('wars-time').addEventListener('change', (e) => { state.wars.time = e.target.value; store.saveWars(state.wars); renderWars(); });
+    bindWarsHover();
     $('book-select').addEventListener('change', (e) => e.target.value && selectBook(e.target.value));
     $('prob-retry-btn').addEventListener('click', () => state.prob && openProblem(state.prob.no));
     $('prob-answer-btn').addEventListener('click', onShowAnswer);
@@ -1127,7 +1249,7 @@ function bind() {
     window.addEventListener('offline', updateNetwork);
     // 盤の横で左右キー（PC）
     document.addEventListener('keydown', (e) => {
-        if (!state.note || ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName)) return;
+        if (!state.note || state.mode === 'wars' || ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName)) return;
         if (e.key === 'ArrowLeft') goTo(state.path.length - 2);
         else if (e.key === 'ArrowRight') goNext();
     });
@@ -1149,7 +1271,8 @@ function boot() {
         const c = store.loadNote(state.index.list[0].id);
         openNote(c.note, c.sha);
     } else { clearBoardArea(); render(); }
-    if (store.loadPview().mode === 'prob') { state.mode = 'note'; setMode('prob'); }
+    const startMode = store.loadPview().mode;
+    if (startMode === 'prob' || startMode === 'wars') { state.mode = 'note'; setMode(startMode); }
     updateStatus();
     registerShellWorker(ENGINE_FILES);
     if (token && navigator.onLine) onLoad(true);

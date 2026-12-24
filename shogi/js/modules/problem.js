@@ -1,7 +1,7 @@
 // [SG-PROB] 機能の記号（資料はshogi/docs/problem.md）
 // (1) インポート
-import * as S from './shogi.js?v=4';
-import { parseKif } from './kif.js?v=4';
+import * as S from './shogi.js?v=5';
+import { parseKif } from './kif.js?v=5';
 // 詰将棋・次の一手の問題集（本1冊＝1ファイル）の読み・判定・記録のまとめ。DOMは触らない。2026-12-24、brain #-632
 //
 // 問題集の形（app_data/shogi/problems/<本のid>.enc を復号したJSON）：

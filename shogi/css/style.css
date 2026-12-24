@@ -150,3 +150,32 @@ textarea, select, input[type="text"] {
 .prob-result.ok { color: #2e7d32; font-weight: 600; }
 .prob-result.ng { color: #c0392b; }
 .prob-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---- [SG-WARS] 昇段の記録（brain #-633） ---- */
+.wars-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wars-head .panel-title { margin-bottom: 0; }
+.wars-head select { padding: 4px 6px; font-size: 14px; border: 1px solid var(--border); border-radius: 6px; }
+.wars-hero { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 10px 0 2px; color: var(--navy); }
+.wars-rank { font-size: 16px; font-weight: 600; }
+.wars-pct { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wars-sub { font-size: 12px; color: var(--muted); }
+.wars-tip { font-size: 12px; color: var(--muted); min-height: 18px; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.wars-chart { touch-action: pan-y; }
+.wars-chart svg { display: block; width: 100%; height: auto; }
+.wars-chart .grid { stroke: #eceff4; stroke-width: 1; }
+.wars-chart .axis { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.wars-chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wars-chart .dot-last { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.wars-chart .dot-hover { fill: #fff; stroke: var(--accent); stroke-width: 2; }
+.wars-chart .cross { stroke: #9aa3b2; stroke-width: 1; }
+.wars-chart .rank-mark { stroke: #9aa3b2; stroke-width: 1; stroke-dasharray: 3 3; }
+.wars-chart .rank-label { font-size: 11px; fill: var(--navy); }
+.wars-table-box { margin-top: 8px; }
+.wars-table-box summary { cursor: pointer; font-size: 13px; color: var(--navy); }
+.wars-table-wrap { max-height: 300px; overflow-y: auto; margin-top: 6px; }
+.wars-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wars-table th, .wars-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+.wars-table th { position: sticky; top: 0; background: #fff; color: var(--muted); font-weight: 600; }
+.wars-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.wars-note { font-size: 11px; color: var(--muted); margin-top: 8px; }
+[hidden] { display: none !important; }
