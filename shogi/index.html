@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>将棋検討</title>
 <!-- 「?v=N」はキャッシュバスティング用。JS・CSSを直したら、js/app.js冒頭の手順に従い、ここも含めて同じ新しい値にそろえる -->
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <div class="app-shell">
@@ -26,8 +26,27 @@
     </div>
   </div>
 
+  <!-- 研究ノートと問題集の切り替え（brain #-632） -->
+  <div class="mode-tabs" role="tablist">
+    <button id="mode-note-btn" class="mode-tab active" role="tab">研究ノート</button>
+    <button id="mode-prob-btn" class="mode-tab" role="tab">問題集</button>
+  </div>
+
+  <!-- 問題集の選択（[SG-PROB]） -->
+  <div id="prob-bar" class="panel prob-bar" hidden>
+    <div class="prob-select-row">
+      <label for="book-select" class="note-label">問題集</label>
+      <select id="book-select" aria-label="問題集"></select>
+    </div>
+    <div id="prob-summary" class="prob-summary"></div>
+    <details id="prob-list-box" class="prob-list-box">
+      <summary>問題の一覧（緑＝正解・赤＝不正解）</summary>
+      <div id="prob-grid" class="prob-grid"></div>
+    </details>
+  </div>
+
   <!-- ノートの選択 -->
-  <div class="panel note-bar">
+  <div id="note-bar" class="panel note-bar">
     <label for="note-select" class="note-label">ノート</label>
     <select id="note-select" aria-label="研究ノート"></select>
     <button id="new-note-btn" class="btn-sub btn-small">新規</button>
@@ -43,6 +62,15 @@
 
   <!-- 盤 -->
   <div class="panel board-panel">
+    <div id="prob-head" class="prob-head" hidden>
+      <div id="prob-title" class="prob-title"></div>
+      <div id="prob-result" class="prob-result"></div>
+      <div class="prob-buttons">
+        <button id="prob-retry-btn" class="btn-sub btn-small">やり直す</button>
+        <button id="prob-answer-btn" class="btn-sub btn-small">解答を見る</button>
+        <button id="prob-next-btn" class="btn-main btn-small">次の問題</button>
+      </div>
+    </div>
     <div id="hand-top" class="hand"></div>
     <div class="board-wrap">
       <div id="file-labels" class="file-labels"></div>
@@ -63,7 +91,7 @@
   </div>
 
   <!-- 解説（メモの【図】はまとまりの間出し続け、【注】と目印のない文はその手だけ出す。brain #-233） -->
-  <div class="panel">
+  <div id="explain-panel" class="panel">
     <div class="panel-title">解説</div>
     <div id="explain-notes" class="explain-notes"></div>
     <div id="explain-figure" class="explain-figure"></div>
@@ -74,7 +102,7 @@
   </div>
 
   <!-- 次の手の候補（分岐） -->
-  <div class="panel">
+  <div id="cand-panel" class="panel">
     <div class="panel-title">次の手</div>
     <div id="candidates" class="candidates"></div>
   </div>
@@ -90,7 +118,7 @@
   </div>
 
   <!-- KIF -->
-  <details class="panel kif-panel">
+  <details id="kif-panel" class="panel kif-panel">
     <summary class="panel-title">KIFの取り込み・書き出し</summary>
     <textarea id="kif-input" rows="8" placeholder="KIFを貼り付けてください（分岐・コメントつきも可）"></textarea>
     <div class="kif-buttons">
@@ -114,6 +142,6 @@
   </div>
 </div>
 
-<script type="module" src="js/app.js?v=3"></script>
+<script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

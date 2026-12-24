@@ -41,7 +41,7 @@
 - brain：AI（各部署）が`data.md`を直接書いてcommitし、PCの定期処理BrainSync（`brain/tools/brain_sync.py`、5分おき）がpull・push・タスク単位の3者マージを行う。**`brain/js/modules/dataModel.js`・`merge.js`の規則を変えたら`brain_sync.py`も合わせる**（`[BR-PCSYNC]`）
 - reading：bookの本文は編集部などが`~/.claude/scripts/book/book_data.py`で暗号化版へ書く。rules・log（報告書を除く。報告書は2026-12-22から報告書アプリが元のファイルを直接読む）・b19は5分おきの`reading_copy.py --auto`（タスクReadingCopy。app_dataはローカルcommitだけでpushはBrainSync）が写しを作る（手で直さない）
 - office：PCの定期処理OfficeStatusPush（`office/tools/office_status.py`、常駐）が案件の台帳から`status.json`を、天気・チャレンジ・やりたいこと（`schedule.py --yaritai`）・判断待ち（台帳とworkファイル）・お金の実績（readingのd02の判定の表、`stock/score_history.csv`の最新の行）・本棚（`research/調査`の確認済みでないもの）から`portal.json`をGitHub APIで書く（2026-12-02、brain #-254・#-265）。秘書への依頼はofficeアプリが`office/依頼.json`に書き、秘書が拾って済みにする（#-265）。同じ常駐がPCの定期処理6つの停止も見張り、今日の通知に出す（対象の表は`office/tools/task_watch.py`。定期処理を新しく作ったら1行足す。2026-12-11、brain #-461、`[OF-TASKWATCH]`）
-- shogi：編集部が本のKIFを`~/.claude/scripts/book/shogi_note_add.mjs`で暗号化したノートとして足す（`[SG-CRYPT]`）
+- shogi：編集部が本のKIFを`~/.claude/scripts/book/shogi_note_add.mjs`で暗号化したノートとして足す（`[SG-CRYPT]`）。詰将棋・手筋の本は問題集として`shogi_problem_add.mjs`で`app_data/shogi/problems/`へ足す（`[SG-PROB]`、2026-12-24）
 - opnote：編集部が`opnote/tools/opnote_add.py`で本文を書く
 - kakeibo：アプリがレシートの画像を`family_data/kakeibo/receipts/inbox/`に置き、PCの定期処理KakeiboReceipt（`kakeibo/tools/receipt_worker.py`、1分ごと）が`claude -p`で読んで`receipts/results/<id>.json`をgitでpushする。アプリが確認のあとに両方消す（2026-12-07、brain #219、`[KB-RECEIPT]`。2026-12-09、#-423で1枚の写真に複数のレシート＝結果は`レシート`の配列）。科目の一覧は`categories.json`から読む
 - soudan：アプリが質問を`talks/<id>.json`に書き、PCの常駐処理SoudanWorker（`soudan/tools/soudan_worker.py`、20秒ごと）が`claude -p`で答えてGitHub APIで書き戻す。人を選んだ相談は、アプリが書いた`people/<id>.md`を読んで合わせる（2026-12-10、brain #-443・#-445、`[SD-WORKER]`・`[SD-PEOPLE]`）

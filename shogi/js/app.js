@@ -1,14 +1,15 @@
 // shogi（将棋検討）の画面。2026-12-01、brain #-229。資料：shogi/CLAUDE.md の機能の索引
 // キャッシュバスティング：JS・CSSを直したら、下のimportの「?v=N」と index.html の <link>・<script> を同じ新しい値にそろえる
-// 現在のバージョン: 3
-import * as S from './modules/shogi.js?v=3';
-import * as T from './modules/tree.js?v=3';
-import { parseKif, toKif } from './modules/kif.js?v=3';
-import { createEngine } from './modules/engine.js?v=3';
-import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=3';
-import * as store from './modules/storage.js?v=3';
-import * as C from './modules/crypto.js?v=3';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=3';
+// 現在のバージョン: 4
+import * as S from './modules/shogi.js?v=4';
+import * as T from './modules/tree.js?v=4';
+import { parseKif, toKif } from './modules/kif.js?v=4';
+import { createEngine } from './modules/engine.js?v=4';
+import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=4';
+import * as store from './modules/storage.js?v=4';
+import * as C from './modules/crypto.js?v=4';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=4';
+import * as P from './modules/problem.js?v=4';
 
 const VERSION = new URL(import.meta.url).searchParams.get('v');
 const OWNER = 'palmelo2nd';
@@ -18,6 +19,10 @@ const INDEX_PATH = `${DIR}/index.json`;
 // ノートは暗号化して置く（本の原文を平文でGitHubに残さないため。2026-12-02、brain #-261）。一覧は名前と日時だけなので平文
 const notePath = (id) => `${DIR}/notes/${id}.enc`;
 const KEYCHECK_PATH = `${DIR}/keycheck.json`;
+// [SG-PROB] 問題集（本1冊＝1ファイル、暗号化）・一覧・記録（記録は本のidと番号だけなので平文）。brain #-632
+const PBOOKS_PATH = `${DIR}/problems/index.json`;
+const pbookPath = (id) => `${DIR}/problems/${id}.enc`;
+const RECORDS_PATH = `${DIR}/problems/records.json`;
 // エンジンのファイルには ?v= を付けない（付けると版を上げるたびに端末から消える）。エンジンを入れ替えるときはファイル名を変える
 const ENGINE_SRC = './engine/yaneuraou.k-p.js';
 const ENGINE_FILES = [ENGINE_SRC, './engine/yaneuraou.k-p.wasm', './engine/yaneuraou.k-p.worker.js'];
@@ -36,6 +41,11 @@ const state = {
     pendingMoves: null,         // 成り・不成を選ぶ途中の手
     busy: false,
     wantId: null,               // 最後に選んだノート（取り込み中に別のノートを選んだときの見分け）
+    mode: 'note',               // 'note'＝研究ノート／'prob'＝問題集（[SG-PROB]）
+    pbooks: store.loadPbooks(), // 問題集の一覧 { list, sha }
+    records: store.loadRecords(), // { data, sha, dirty }
+    book: null,                 // 開いている問題集
+    prob: null,                 // 解いている問題 { no, phase: 'solve'|'answer', recorded, message }
 };
 const engineState = { engine: null, loading: false, running: false };
 
@@ -88,12 +98,13 @@ function reopenAtSameMoves(note, sha) {
 }
 
 function saveViewState() {
-    if (!state.note) return;
+    if (!state.note || state.mode === 'prob') return;
     store.saveView({ noteId: state.note.id, nodeId: state.path[state.path.length - 1], flipped: state.flipped });
 }
 
 // ノートを変えたら端末に残し、一覧の更新日時も変える
 function touchNote() {
+    if (state.mode === 'prob') return;  // 問題は直さない
     state.note.updated = now();
     const ok = store.saveNote(state.note.id, { note: state.note, sha: state.noteSha, dirty: true });
     const entry = state.index.list.find((e) => e.id === state.note.id);
@@ -107,7 +118,7 @@ function touchNote() {
 }
 
 function unsentCount() {
-    let n = store.loadDeleted().length;
+    let n = store.loadDeleted().length + (state.records.dirty ? 1 : 0);
     for (const e of state.index.list) { const c = store.loadNote(e.id); if (c?.dirty) n++; }
     return n;
 }
@@ -120,18 +131,22 @@ const HAND_CHAR = { R: '飛', B: '角', G: '金', S: '銀', N: '桂', L: '香', 
 
 function render() {
     renderNoteSelect();
+    renderMode();
     if (!state.note) return;
     renderBoard();
     renderMoveInfo();
     renderCandidates();
     renderExplain();
+    renderProbHead();
     const memo = $('memo');
     if (document.activeElement !== memo) memo.value = currentNode().comment || '';
 }
 
 // [SG-NOTE] 解説：【図】はたどってきた手順で一番近いものを出し続け、【注】と目印のない文はその手だけ出す（brain #-233）
 function renderExplain() {
-    const { figure, back, notes } = T.explanationAt(state.note, state.path);
+    const solving = state.mode === 'prob' && state.prob?.phase === 'solve';
+    // 問題を解いている間は、問題図（根）のメモだけ出す（先の手の解説は答えになるため）
+    const { figure, back, notes } = T.explanationAt(state.note, solving ? state.path.slice(0, 1) : state.path);
     const notesEl = $('explain-notes');
     notesEl.innerHTML = '';
     for (const n of notes) {
@@ -143,7 +158,7 @@ function renderExplain() {
     const figEl = $('explain-figure');
     figEl.innerHTML = '';
     if (!figure) {
-        if (!notes.length) figEl.innerHTML = '<div class="explain-empty">この局面の解説はありません</div>';
+        if (!notes.length) figEl.innerHTML = `<div class="explain-empty">${solving ? '解いたあと（または「解答を見る」）で解説が出ます' : 'この局面の解説はありません'}</div>`;
         return;
     }
     const [head, ...rest] = figure.split('\n');
@@ -271,7 +286,13 @@ function renderCandidates() {
     const node = currentNode();
     const pos = currentPos();
     const prevMove = state.path.length > 1 ? node.move : null;
+    const inProb = state.mode === 'prob';
+    if (inProb && state.prob?.phase === 'solve') {
+        el.innerHTML = '<div class="empty">解いている間は隠しています</div>';
+        return;
+    }
     if (!node.children.length) {
+        if (inProb) { el.innerHTML = '<div class="empty">ここで終わりです</div>'; return; }
         el.innerHTML = '<div class="empty">この先の手はまだありません。盤で指すと足せます</div>';
         return;
     }
@@ -281,12 +302,13 @@ function renderCandidates() {
         row.className = 'candidate';
         const mark = document.createElement('span');
         mark.className = 'main-mark';
-        mark.textContent = i === 0 ? '本筋' : `変化${i}`;
+        mark.textContent = inProb && P.isWrong(state.note, cid) ? '誤り' : i === 0 ? '本筋' : `変化${i}`;
         const btn = document.createElement('button');
         btn.className = 'btn-sub btn-small move-btn';
         btn.textContent = S.moveLabel(pos, child.move, prevMove) + (child.comment ? '　＊' : '');
         btn.addEventListener('click', () => setPath([...state.path, cid]));
         row.append(mark, btn);
+        if (inProb) { el.appendChild(row); return; }  // 問題の手順は直さない
         if (i > 0) {
             const mainBtn = document.createElement('button');
             mainBtn.className = 'btn-link';
@@ -383,17 +405,21 @@ function resolvePromote(promote) {
 
 function playMove(move) {
     const usi = S.toUsi(move);
+    if (state.mode === 'prob') { onProbMove(usi); return; }
     const { id, added } = T.addMove(state.note, state.path[state.path.length - 1], usi);
     if (added) touchNote();
     setPath([...state.path, id]);
 }
 
-function goTo(index) { setPath(state.path.slice(0, Math.max(1, index + 1))); }
+function goTo(index) { if (navLocked()) return; setPath(state.path.slice(0, Math.max(1, index + 1))); }
+function navLocked() { return state.mode === 'prob' && state.prob?.phase === 'solve'; }
 function goNext() {
+    if (navLocked()) return;
     const node = currentNode();
     if (node.children.length) setPath([...state.path, node.children[0]]);
 }
 function goLast() {
+    if (navLocked()) return;
     setPath([...state.path, ...T.mainLineFrom(state.note, state.path[state.path.length - 1])]);
 }
 
@@ -469,7 +495,7 @@ async function selectNote(id, nodeId = null) {
     if (!cached) { showNoNote(`「${name}」を読み込み中…`); setStatus(`「${name}」を読み込み中…`); }
     try {
         const remote = await fetchNote(token, id);
-        if (state.wantId !== id) return;
+        if (state.wantId !== id || state.mode === 'prob') return;
         if (!remote) { if (!cached) setStatus('このノートはGitHubにありません', true); return; }
         const { note } = remote;
         store.saveNote(id, { note, sha: remote.sha, dirty: false });
@@ -582,8 +608,19 @@ async function onLoad(silent = false) {
         state.index.list = mergeIndex(remoteList);
         state.index.sha = remote ? remote.sha : null;
         store.saveIndex(state.index);
+        try { await loadProblemData(token); } catch (error) { console.warn('問題集の一覧を読めませんでした', error); }
+        if (state.mode === 'prob') {
+            // 解いている問題は開き直さない（一覧と記録だけ新しくする）。問題集が新しくなっていれば取り直す
+            const entry = state.book && state.pbooks.list.find((b) => b.id === state.book.id);
+            if (!state.book || !entry || entry.updated !== state.book.updated) {
+                const id = state.book?.id && entry ? state.book.id : state.pbooks.list[0]?.id;
+                if (id) await selectBook(id, state.prob?.no);
+            }
+            render();
+            return '';
+        }
         const view = store.loadView();
-        const id = state.note?.id || state.wantId || view.noteId;
+        const id = (state.note?.id) || state.wantId || view.noteId;
         const target = state.index.list.find((e) => e.id === id) || state.index.list[0];
         if (target) {
             await selectNote(target.id, state.note?.id === target.id ? state.path[state.path.length - 1] : view.nodeId);
@@ -650,6 +687,8 @@ async function onSave() {
             } else state.index.sha = remote.sha;
             state.index.dirty = false;
             store.saveIndex(state.index);
+            // 4. 問題の記録（[SG-PROB]）
+            await saveRecordsFile(token);
             return mergedNames.length ? `保存しました（${mergedNames.join('・')}は、他の端末の変更とまとめました）` : '保存しました';
         } catch (error) {
             return error.offline ? '圏外のため送れませんでした。端末には保存されています' : `保存できませんでした：${error.message}`;
@@ -800,6 +839,247 @@ async function onKifExport() {
     }
 }
 
+// ===== [SG-PROB] 問題集（brain #-632。資料：docs/problem.md） =====
+function renderMode() {
+    const prob = state.mode === 'prob';
+    $('mode-note-btn').classList.toggle('active', !prob);
+    $('mode-prob-btn').classList.toggle('active', prob);
+    $('note-bar').hidden = prob;
+    $('prob-bar').hidden = !prob;
+    $('prob-head').hidden = !prob || !state.prob;
+    $('kif-panel').hidden = prob;
+    $('memo-box').hidden = prob;
+    if (prob) renderBookSelect();
+}
+
+function renderBookSelect() {
+    const sel = $('book-select');
+    const list = state.pbooks.list;
+    sel.innerHTML = '';
+    if (!list.length) {
+        const o = document.createElement('option');
+        o.value = '';
+        o.textContent = '（問題集がありません。読込を押してください）';
+        sel.appendChild(o);
+    }
+    for (const b of list) {
+        const o = document.createElement('option');
+        o.value = b.id;
+        o.textContent = `${b.name}（${P.KIND_LABEL[b.kind] || ''}${b.count ? '・' + b.count + '問' : ''}）`;
+        sel.appendChild(o);
+    }
+    sel.value = state.book?.id || '';
+    renderProbList();
+}
+
+function bookRecords() { return (state.book && state.records.data[state.book.id]) || {}; }
+
+function renderProbList() {
+    const grid = $('prob-grid');
+    grid.innerHTML = '';
+    if (!state.book) { $('prob-summary').textContent = ''; return; }
+    const recs = bookRecords();
+    let ok = 0, ng = 0;
+    for (const p of state.book.problems) {
+        const r = recs[p.no];
+        if (r?.r === 'ok') ok++; else if (r?.r === 'ng') ng++;
+        const b = document.createElement('button');
+        b.className = 'prob-cell' + (r ? ' ' + r.r : '') + (state.prob?.no === p.no ? ' current' : '');
+        b.textContent = p.no;
+        b.title = (p.title || `第${p.no}問`) + (r ? `（${r.r === 'ok' ? '正解' : '不正解'}・${r.n}回）` : '');
+        b.addEventListener('click', () => openProblem(p.no));
+        grid.appendChild(b);
+    }
+    const all = state.book.problems.length;
+    $('prob-summary').textContent = `全${all}問　正解 ${ok}・不正解 ${ng}・まだ ${all - ok - ng}`;
+}
+
+function renderProbHead() {
+    if (state.mode !== 'prob' || !state.prob) return;
+    const p = problemByNo(state.prob.no);
+    const len = P.lengthOf(p);
+    const kind = state.book.kind === 'tsume' ? `${len}手詰` : '次の一手';
+    const side = P.attackerOf(p) === S.BLACK ? '先手番' : '後手番';
+    $('prob-title').textContent = `第${p.no}問${p.title ? '　' + p.title : ''}（${kind}・${side}）`;
+    const r = $('prob-result');
+    r.textContent = state.prob.message || (state.prob.phase === 'solve' ? '攻め方の手を盤で指してください' : '');
+    r.className = 'prob-result' + (state.prob.tone ? ' ' + state.prob.tone : '');
+    $('prob-answer-btn').hidden = state.prob.phase !== 'solve';
+}
+
+function problemByNo(no) { return state.book.problems.find((p) => p.no === no); }
+
+function setMode(mode) {
+    if (state.mode === mode) return;
+    state.mode = mode;
+    store.savePview({ ...store.loadPview(), mode });
+    if (mode === 'note') {
+        state.prob = null;
+        const view = store.loadView();
+        state.flipped = !!view.flipped;
+        const id = view.noteId && state.index.list.find((e) => e.id === view.noteId) ? view.noteId : state.index.list[0]?.id;
+        state.note = null;
+        if (id) selectNote(id, view.nodeId); else { clearBoardArea(); render(); }
+        return;
+    }
+    state.note = null;
+    clearBoardArea();
+    const pv = store.loadPview();
+    const id = pv.bookId && state.pbooks.list.some((b) => b.id === pv.bookId) ? pv.bookId : state.pbooks.list[0]?.id;
+    if (id) selectBook(id, pv.bookId === id ? pv.no : null);
+    else { render(); setStatus('問題集がありません。読込を押してください'); }
+}
+
+// 問題集を開く。端末の版が一覧の更新日時と同じならそれを、違えばGitHubから取る
+async function selectBook(id, no = null) {
+    const entry = state.pbooks.list.find((b) => b.id === id);
+    let cached = store.loadPbook(id);
+    if (!cached || (entry && cached.book.updated !== entry.updated)) {
+        const token = getToken();
+        if (token && navigator.onLine) {
+            setStatus(`「${entry?.name || id}」を読み込み中…`);
+            try {
+                const remote = await fetchFile(token, OWNER, REPO, pbookPath(id));
+                if (remote) {
+                    const book = JSON.parse(await C.decryptToText(await getKey(token), remote.content, pbookPath(id)));
+                    cached = { book, sha: remote.sha };
+                    if (!store.savePbook(id, cached)) setStatus('端末に残せませんでした（容量不足の可能性）。電波のある所で解いてください', true);
+                    else setStatus('');
+                }
+            } catch (error) {
+                setStatus(`問題集を読み込めませんでした：${error.message}`, true);
+            }
+        }
+    }
+    if (state.mode !== 'prob') return;
+    if (!cached) { state.book = null; render(); setStatus('この問題集は端末にありません。電波のある所で読込を押してください', true); return; }
+    state.book = cached.book;
+    const recs = bookRecords();
+    const first = state.book.problems.find((p) => !recs[p.no]) || state.book.problems[0];
+    openProblem(no && problemByNo(no) ? no : first?.no);
+}
+
+function openProblem(no) {
+    if (!state.book || no == null) { render(); return; }
+    const p = problemByNo(no);
+    state.prob = { no, phase: 'solve', recorded: false, message: '', tone: '' };
+    store.savePview({ mode: 'prob', bookId: state.book.id, no });
+    state.flipped = P.attackerOf(p) === S.WHITE;  // 攻め方を手前に
+    const note = { id: `p:${state.book.id}:${no}`, name: state.book.name, start: p.start, root: p.root, next: p.next, nodes: p.nodes };
+    openNote(note, null);
+    renderProbList();
+}
+
+function record(ok) {
+    if (state.prob.recorded) return;
+    state.prob.recorded = true;
+    P.addRecord(state.records.data, state.book.id, state.prob.no, ok, now());
+    state.records.dirty = true;
+    store.saveRecords(state.records);
+    renderProbList();
+    updateStatus();
+}
+
+function finish(message, tone) {
+    state.prob.phase = 'answer';
+    state.prob.message = message;
+    state.prob.tone = tone;
+    render();
+}
+
+// 攻め方が指した手を判定し、合っていれば玉方が応じる
+function onProbMove(usi) {
+    const pr = state.prob;
+    if (!pr) return;
+    const at = state.path[state.path.length - 1];
+    if (pr.phase !== 'solve') {
+        // 解答を見ている間は、木にある手だけ進める
+        const c = T.childByMove(state.note, at, usi);
+        if (c) setPath([...state.path, c]);
+        else { state.sel = null; renderBoard(); }
+        return;
+    }
+    if (currentPos().turn !== P.attackerOf(state.note)) return;
+    const label = S.moveLabel(currentPos(), usi, state.path.length > 1 ? currentNode().move : null);
+    const res = P.attempt(state.note, at, usi, state.book.kind);
+    if (res.result === 'miss' || res.result === 'wrong') {
+        record(false);
+        const why = res.result === 'wrong' ? state.note.nodes[res.id].comment.replace(/^【誤】/, '') : '本の手順にない手です';
+        pr.message = `${label}は不正解です。${why}`;
+        pr.tone = 'ng';
+        state.sel = null;
+        render();
+        return;
+    }
+    if (res.result === 'solved') {
+        const path = [...state.path, res.id, ...(res.reply ? [res.reply] : [])];
+        const ok = !pr.recorded;
+        record(true);
+        state.prob.phase = 'answer';
+        pr.message = ok ? '正解です。下の解説を確かめてください' : '正解です（一度間違えたので、記録は不正解のまま）';
+        pr.tone = 'ok';
+        setPath(path);
+        return;
+    }
+    // 合っている：攻め方の手を見せてから、玉方が応じる
+    pr.message = `${label}、正しい手です`;
+    pr.tone = '';
+    setPath([...state.path, res.id]);
+    setTimeout(() => {
+        if (state.prob !== pr || pr.phase !== 'solve') return;
+        pr.message = `${label}、正しい手です。続けてください`;
+        setPath([...state.path, res.reply]);
+    }, 450);
+}
+
+function onShowAnswer() {
+    if (!state.prob) return;
+    record(false);
+    state.prob.phase = 'answer';
+    state.prob.message = '解答です。「次の手」で本筋と変化をたどれます';
+    state.prob.tone = '';
+    setPath([state.note.root]);
+}
+
+function onNextProblem() {
+    if (!state.book || !state.prob) return;
+    const list = state.book.problems;
+    const i = list.findIndex((p) => p.no === state.prob.no);
+    if (i + 1 >= list.length) { setStatus('この問題集の最後の問題です'); return; }
+    openProblem(list[i + 1].no);
+}
+
+// 読込：問題集の一覧と記録を取る（一覧が変わっていれば、開いている問題集も取り直す）
+async function loadProblemData(token) {
+    const remote = await fetchFile(token, OWNER, REPO, PBOOKS_PATH);
+    state.pbooks = { list: remote ? JSON.parse(remote.content).books || [] : [], sha: remote?.sha || null };
+    store.savePbooks(state.pbooks);
+    const rec = await fetchFile(token, OWNER, REPO, RECORDS_PATH);
+    if (rec) {
+        const remoteData = JSON.parse(rec.content);
+        state.records.data = state.records.dirty ? P.mergeRecords(remoteData, state.records.data) : remoteData;
+        state.records.sha = rec.sha;
+        store.saveRecords(state.records);
+    }
+}
+
+// 保存：記録をGitHubの記録とまとめて送る
+async function saveRecordsFile(token) {
+    if (!state.records.dirty) return;
+    for (let k = 0; k < 2; k++) {
+        const remote = await fetchFile(token, OWNER, REPO, RECORDS_PATH);
+        const merged = P.mergeRecords(remote ? JSON.parse(remote.content) : {}, state.records.data);
+        try {
+            const { newSha } = await saveFile(token, OWNER, REPO, RECORDS_PATH, JSON.stringify(merged, null, 1), remote?.sha || null, 'shogi: 問題の記録を更新');
+            state.records = { data: merged, sha: newSha, dirty: false };
+            store.saveRecords(state.records);
+            return;
+        } catch (error) {
+            if (k || (error.status !== 409 && error.status !== 422)) throw error;
+        }
+    }
+}
+
 // ===== イベント =====
 function bind() {
     $('first-btn').addEventListener('click', () => state.note && goTo(0));
@@ -826,6 +1106,12 @@ function bind() {
     $('kif-new-btn').addEventListener('click', onKifNew);
     $('kif-graft-btn').addEventListener('click', onKifGraft);
     $('kif-export-btn').addEventListener('click', onKifExport);
+    $('mode-note-btn').addEventListener('click', () => setMode('note'));
+    $('mode-prob-btn').addEventListener('click', () => setMode('prob'));
+    $('book-select').addEventListener('change', (e) => e.target.value && selectBook(e.target.value));
+    $('prob-retry-btn').addEventListener('click', () => state.prob && openProblem(state.prob.no));
+    $('prob-answer-btn').addEventListener('click', onShowAnswer);
+    $('prob-next-btn').addEventListener('click', onNextProblem);
     $('cache-reset-btn').addEventListener('click', async () => {
         if (!confirm('キャッシュを更新して最新版を読み込み直します。よろしいですか？（ノートと未送信の変更は消えません）')) return;
         try {
@@ -863,6 +1149,7 @@ function boot() {
         const c = store.loadNote(state.index.list[0].id);
         openNote(c.note, c.sha);
     } else { clearBoardArea(); render(); }
+    if (store.loadPview().mode === 'prob') { state.mode = 'note'; setMode('prob'); }
     updateStatus();
     registerShellWorker(ENGINE_FILES);
     if (token && navigator.onLine) onLoad(true);

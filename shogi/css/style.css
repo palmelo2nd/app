@@ -128,3 +128,25 @@ textarea, select, input[type="text"] {
 .dialog { background: #fff; border-radius: 10px; padding: 16px 20px; min-width: 220px; }
 .dialog-title { font-size: 15px; font-weight: 600; color: var(--navy); margin-bottom: 12px; text-align: center; }
 .dialog-buttons { display: flex; gap: 8px; justify-content: center; }
+
+/* ---- [SG-PROB] 研究ノートと問題集の切り替え・問題集（brain #-632） ---- */
+.mode-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.mode-tab { flex: 1; padding: 8px 0; font-size: 14px; font-weight: 600; background: #fff; color: var(--navy); border: 1px solid var(--border); }
+.mode-tab.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+.prob-bar[hidden], .prob-head[hidden], #note-bar[hidden], #kif-panel[hidden], .memo-box[hidden], #prob-answer-btn[hidden] { display: none; }
+.prob-select-row { display: flex; align-items: center; gap: 8px; }
+.prob-select-row select { flex: 1 1 160px; width: auto; min-width: 0; }
+.prob-summary { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.prob-list-box { margin-top: 6px; }
+.prob-list-box summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+.prob-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; margin-top: 6px; max-height: 240px; overflow-y: auto; }
+.prob-cell { padding: 6px 0; font-size: 12px; background: #fff; border: 1px solid var(--border); color: #333; }
+.prob-cell.ok { background: #e2f0d9; border-color: #a9d08e; }
+.prob-cell.ng { background: #fde2e0; border-color: #f4a8a1; }
+.prob-cell.current { box-shadow: inset 0 0 0 2px var(--accent); }
+.prob-head { margin-bottom: 8px; }
+.prob-title { font-size: 15px; font-weight: 600; color: var(--navy); }
+.prob-result { font-size: 14px; margin: 4px 0 6px; min-height: 20px; white-space: pre-wrap; }
+.prob-result.ok { color: #2e7d32; font-weight: 600; }
+.prob-result.ng { color: #c0392b; }
+.prob-buttons { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -14,6 +14,7 @@
 | `[SG-SYNC]` | 端末への保存・GitHubとの保存と読込・ぶつかったときのまとめ | `docs/note.md` | `js/modules/storage.js`・`js/modules/github.js`・`js/app.js` |
 | `[SG-CRYPT]` | ノートの暗号化（readingの本と同じパスフレーズ） | `docs/note.md` | `js/modules/crypto.js`・`js/app.js` |
 | `[SG-KIF]` | KIFの読み書き | `docs/kif.md` | `js/modules/kif.js` |
+| `[SG-PROB]` | 詰将棋・次の一手の問題集（解く・解答・記録）と、編集部の書き起こしの形 | `docs/problem.md` | `js/modules/problem.js`・`js/app.js`・`~/.claude/scripts/book/shogi_problem_add.mjs` |
 | `[SG-ENGINE]` | 評価値（やねうら王のブラウザ版）・見出しの補い | `docs/engine.md` | `js/modules/engine.js`・`sw.js`・`js/modules/shell.js`・`engine/` |
 | `[SG-OFFLINE]` | 圏外対策 | `docs/engine.md` | `sw.js`・`js/modules/shell.js` |
 

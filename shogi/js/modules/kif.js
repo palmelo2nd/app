@@ -1,7 +1,7 @@
 // [SG-KIF] 機能の記号（資料はshogi/docs/kif.md）
 // (1) インポート
-import * as S from './shogi.js?v=3';
-import * as T from './tree.js?v=3';
+import * as S from './shogi.js?v=4';
+import * as T from './tree.js?v=4';
 // KIF（柿木形式）の読み書き。手順・変化（分岐）・コメント・開始局面（平手・駒落ち・局面図）を扱う。DOMは触らない。
 // 2026-12-01、brain #-229
 
@@ -61,8 +61,9 @@ export function parseKif(text) {
         if (m) {
             const key = m[1].trim();
             const value = m[2].trim();
-            if (key === '先手の持駒' || key === '下手の持駒') bodHands.b = value;
-            else if (key === '後手の持駒' || key === '上手の持駒') bodHands.w = value;
+            // 詰将棋の「攻め方」「玉方」も読む（詰将棋の問題集、brain #-632）
+            if (key === '先手の持駒' || key === '下手の持駒' || key === '攻め方の持駒') bodHands.b = value;
+            else if (key === '後手の持駒' || key === '上手の持駒' || key === '玉方の持駒') bodHands.w = value;
             else header[key] = value;
             continue;
         }
@@ -154,7 +155,25 @@ function parseBod(rows, hands, whiteToMove) {
         return cells;
     });
     const pos = { board, hands: { b: parseHand(hands.b), w: parseHand(hands.w) }, turn: whiteToMove ? S.WHITE : S.BLACK, ply: 1 };
+    // 詰将棋の「持駒：残り全部」（盤と相手の持駒に無い駒を全部。玉は持駒にしない。brain #-632）
+    for (const [side, other] of [['b', 'w'], ['w', 'b']]) {
+        if (!/残り/.test(hands[side] || '')) continue;
+        pos.hands[side] = restPieces(board, pos.hands[other]);
+    }
     return S.toSfen(pos);
+}
+
+const PIECE_TOTAL = { R: 2, B: 2, G: 4, S: 4, N: 4, L: 4, P: 18 };
+function restPieces(board, otherHand) {
+    const rest = { ...PIECE_TOTAL };
+    for (const k of Object.keys(rest)) rest[k] -= otherHand[k] || 0;
+    for (const row of board) for (const c of row) {
+        if (!c) continue;
+        const base = c.replace('+', '').toUpperCase();
+        if (base in rest) rest[base]--;
+    }
+    for (const k of Object.keys(rest)) if (rest[k] < 0) throw new Error(`駒の数が多すぎます（${PIECE_TO_KIF[k]}）`);
+    return rest;
 }
 
 function parseHand(text) {

@@ -6,6 +6,10 @@
 //   shogi_note_<id>        … { note, sha, dirty }（dirty＝GitHubへ未送信の変更がある）
 //   shogi_deleted          … 消したがGitHubからはまだ消せていないノート [{ id, sha }]
 //   shogi_view             … { noteId, nodeId, flipped }（前回見ていた所）
+//   shogi_pbooks           … 問題集の一覧 { list: [{ id, name, kind, count, updated }], sha }（brain #-632）
+//   shogi_pbook_<id>       … 問題集 { book, sha }
+//   shogi_records          … 問題の記録 { data: { <本>: { <番号>: { r, at, n } } }, sha, dirty }
+//   shogi_pview            … { mode: 'note'|'prob', bookId, no }（前回の問題集の画面）
 //   shogi_key              … ノートの暗号化の鍵（base64。readingの本と同じパスフレーズから作る。2026-12-02、brain #-261）
 // 2026-12-01、brain #-229
 
@@ -50,3 +54,13 @@ export function saveDeleted(list) { return setJson(DELETED_KEY, list); }
 
 export function loadView() { return getJson(VIEW_KEY, {}); }
 export function saveView(view) { return setJson(VIEW_KEY, view); }
+
+// 問題集（[SG-PROB]、brain #-632）
+export function loadPbooks() { return getJson('shogi_pbooks', { list: [], sha: null }); }
+export function savePbooks(v) { return setJson('shogi_pbooks', v); }
+export function loadPbook(id) { return getJson('shogi_pbook_' + id, null); }
+export function savePbook(id, v) { return setJson('shogi_pbook_' + id, v); }
+export function loadRecords() { return getJson('shogi_records', { data: {}, sha: null, dirty: false }); }
+export function saveRecords(v) { return setJson('shogi_records', v); }
+export function loadPview() { return getJson('shogi_pview', { mode: 'note' }); }
+export function savePview(v) { return setJson('shogi_pview', v); }
