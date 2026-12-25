@@ -52,7 +52,7 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-14、brain #-
   - `ordinary_profit`：経常利益。IFRSは税引前利益`ProfitLossBeforeTaxIFRS`、米国基準は`ProfitLossBeforeTaxUSGAAP`、日本基準は`OrdinaryIncomeLoss`（5年の表。`CAND`の順）。IFRSへ移った年の報告書は、IFRSの欄が当期・前期だけで、前の年は日本基準の経常利益（東京海上）
   - `bps`：1株当たり純資産。日本基準`NetAssetsPerShare`、IFRS`EquityToAssetRatioIFRS`（名前と違い1株当たり親会社所有者帰属持分）、米国基準`EquityAttributableToOwnersOfParentPerShareUSGAAP`。EPSと同じ決まり（提出日までの分割を反映）なので、その年の報告書の値だけを使い、EPSと同じ倍率で割る。EPSの基準が決められない年は書かない
   - `deposits`・`loans`：銀行の預金・貸出金。連結の貸借対照表の`jppfs_cor:DepositsLiabilitiesBNK`・`LoansAndBillsDiscountedAssetsBNK`（当期・前期）。5年の表の預金・貸出金は単体なので、持株会社（三菱UFJなど）では出ないため
-- `values.csv`の列`ordinary_profit`・`bps`・`deposits`・`loans`（期の2列の後ろ）。2026-12-25より前に取った報告書は、1回きりの台本`scripts/edinet_extra.py`で全部（約3万8千冊、金融の4業種を先に）取り直して埋めた。取った書類は`data/stock_archive/edinet636/docs/`、取った値は`fill.csv`・済んだ書類は`fill_done.csv`。台本は`values.csv`を直接書かず、StockLocalの印（`running.lock`）が無いときだけ印を置いて写す（1,000冊ごとと最後）。組み立ては次のStockLocalの回
+- `values.csv`の列`ordinary_profit`・`bps`・`deposits`・`loans`（期の2列の後ろ）。2026-12-25より前に取った報告書は、1回きりの台本`scripts/edinet_extra.py`で全部（約3万8千冊、金融の4業種を先に）取り直して埋めた。取った書類は`data/stock_archive/edinet636/docs/`、取った値は`fill.csv`・済んだ書類は`fill_done.csv`。台本は`values.csv`を直接書かず、StockLocalの印（`running.lock`）が無いときだけ印を置いて写す（1,000冊ごとと最後）。組み立ては次のStockLocalの回。金融の1,840冊は2026-12-25に済ませて公開した。残りの約3万6千冊（1冊約3秒、約1日半）は、タスクスケジューラ「EdinetExtra」（`tools/register_extra_task.ps1`。ログオンと毎日10:20に続きから。動いている回があれば何もしない）が取る。済んだら`register_extra_task.ps1 -Remove`で予約を消す。読み方を直したときは`--reread`で取ってある書類から読み直せる（検査役の指摘で、経常利益・1株純資産を日本基準の欄から先に見るように直したとき使った）
 - 業績スコアでの使い方は`docs/scores.md`の「金融の会社」。PER・PBRは、アプリが今の株価÷最新の実績のEPS・1株純資産で出す（点検の概要）
 - 銀行の規制上の自己資本比率（BIS比率）と不良債権比率は、報告書の数値の欄（XBRL）に無い（文章の中・別の開示資料）。自動では取れない。保険料（正味収入保険料・保険料等収入）と証券の純営業収益は、会社ごとに欄の名前が違うので取っていない
 

@@ -12,6 +12,9 @@ values.csv は毎日の取得（StockLocal）も書くので、この台本は�
 組み立て（financials.csv など）は、次のStockLocalの回が行う（急ぐときは fetch_edinet.py --build-only）。
 止めても、次に動かすと続きから取る（fill_done.csv に済んだ書類を書く）。
 
+ログオンのときと毎日10:20に、タスクスケジューラ「EdinetExtra」が続きから動かす（動いている回があれば何もしない。
+全部済んだら何もせずに終わる。済んだら予約は消してよい）。
+
 使い方（手元のPC）：
   python edinet_extra.py --env-file office/research/.env [--only-financial] [--max-docs N] [--dry-run] [--merge-only]
 """
@@ -91,7 +94,10 @@ def main():
     parser.add_argument("--merge-only", action="store_true", help="取らずに values.csv へ写すだけ")
     parser.add_argument("--reread", action="store_true",
                         help="取ってある書類（docs/）を読み直して fill.csv を作り直し、values.csv へ写す（読み方を直したとき）")
+    parser.add_argument("--log", type=Path, default=None, help="出力を足していくファイル（pythonw.exeで窓を出さずに動かすとき）")
     args = parser.parse_args()
+    if args.log:
+        sys.stdout = sys.stderr = open(args.log, "a", encoding="utf-8")
     log = lambda s: print(f"{datetime.now():%m/%d %H:%M} {s}", flush=True)
     work = args.work_dir
     (work / "docs").mkdir(parents=True, exist_ok=True)
@@ -134,10 +140,20 @@ def main():
     if args.dry_run:
         return
 
+    if not targets:
+        log("取り直す報告書はありません（済み）")
+        return
+    # 二重に動かさない：動いている回は1冊ごとに印を新しくする。10分より新しい印があれば何もしない
+    # （ログオンと毎日の予約「EdinetExtra」で続きから動かすため。2026-12-25）
+    running = work / "running.txt"
+    if running.exists() and time.time() - running.stat().st_mtime < 600:
+        log("ほかの回が動いているので、何もしません")
+        return
     client = fe.Client(fe.read_key(args.env_file), None, work / "docs")
     n, since_merge, stats = 0, 0, defaultdict(int)
     for doc_id in targets[:args.max_docs]:
         rows = values[doc_id]
+        running.write_text(f"{os.getpid()} {doc_id}", encoding="utf-8")
         cached = (work / "docs" / f"{doc_id}.zip").exists()
         status, message, fill = "ok", "", []
         try:
@@ -178,9 +194,11 @@ def main():
         if since_merge >= args.merge_every and merge(args.data_dir, work, log):
             since_merge = 0
     merge(args.data_dir, work, log)
+    running.unlink(missing_ok=True)
     log(f"終わり：{n}冊（{dict(stats)}）")
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
+    if sys.stdout:
+        sys.stdout.reconfigure(encoding="utf-8")
     main()
