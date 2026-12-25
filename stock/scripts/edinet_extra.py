@@ -13,7 +13,7 @@ values.csv は毎日の取得（StockLocal）も書くので、この台本は�
 止めても、次に動かすと続きから取る（fill_done.csv に済んだ書類を書く）。
 
 ログオンのときと毎日10:20に、タスクスケジューラ「EdinetExtra」が続きから動かす（動いている回があれば何もしない。
-全部済んだら何もせずに終わる。済んだら予約は消してよい）。
+全部済んだら予約を自分で消して終わる）。
 
 使い方（手元のPC）：
   python edinet_extra.py --env-file office/research/.env [--only-financial] [--max-docs N] [--dry-run] [--merge-only]
@@ -21,6 +21,7 @@ values.csv は毎日の取得（StockLocal）も書くので、この台本は�
 import argparse
 import csv
 import os
+import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -142,6 +143,10 @@ def main():
 
     if not targets:
         log("取り直す報告書はありません（済み）")
+        if not args.only_financial:
+            # 全部済んだら、続きから動かす予約「EdinetExtra」を自分で消す
+            r = subprocess.run(["schtasks", "/Delete", "/TN", "EdinetExtra", "/F"], capture_output=True, text=True)
+            log(f"予約EdinetExtraを消しました" if r.returncode == 0 else f"予約EdinetExtraは無いか消せません（{r.returncode}）")
         return
     # 二重に動かさない：動いている回は1冊ごとに印を新しくする。10分より新しい印があれば何もしない
     # （ログオンと毎日の予約「EdinetExtra」で続きから動かすため。2026-12-25）
