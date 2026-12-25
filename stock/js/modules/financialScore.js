@@ -33,10 +33,10 @@ export const DEFAULT_FIN_PARAMS = {
     // 1. 売上高／2. EPS：年率の成長率（回帰の傾き÷平均）→点数。安定性（R²）で×(0.7+0.3×R²)補正
     growthCurve:   { xs: [-0.05, 0, 0.05, 0.10], ys: [0, 40, 80, 100] },
     stabilityBase: 0.7,
-    // 3. 利益率：5年平均（%）。銀行・保険（営業利益率が無い銘柄）はROEで代用
+    // 3. 利益率：5年平均（%）。銀行・保険と、営業利益率が無い銘柄はROEで代用
     marginCurve:   { xs: [0, 5, 10, 20], ys: [0, 30, 70, 100] },
     roeCurve:      { xs: [0, 5, 8, 12],  ys: [0, 30, 70, 100] },
-    // 4. 自己資本比率：5年平均（%）。銀行・保険は別の基準
+    // 4. 自己資本比率：5年平均（%）。銀行・保険は点数に入れない。証券・その他金融は金融の基準（equityBankCurve）
     equityCurve:     { xs: [30, 40, 50, 80, 100], ys: [0, 50, 70, 90, 100] },
     equityBankCurve: { xs: [5, 10, 15, 20, 25, 30], ys: [0, 50, 70, 85, 95, 100] },
     equityNgBelow: 30, // 一般企業のみ。これ未満は減点（penaltyEquityLow）
@@ -71,8 +71,32 @@ export const DEFAULT_FIN_PARAMS = {
 //                    [{ year: number, value: number }]（年昇順でなくてもよい。予想年を含んでよい）
 //   dividends      — [{ year: number, amount: number }]（stock/dividends.csvの該当銘柄分。予想年を含んでよい）
 //   params         — DEFAULT_FIN_PARAMSの一部を上書きするオブジェクト（省略可）
+//   options        — { industry }（master.csvのindustry33_name。金融の型を決める。省略可）
 
 // (3) メイン機能
+
+/**
+ * 金融の会社の型（2026-12-25、brain #-636）。industryはmaster.csvのindustry33_name。
+ *   'bank'    — 銀行・保険（銀行業の全社と、保険業のうち営業利益率が無い保険会社）。会計上の自己資本比率・営業CF・現金等は
+ *               点数に入れず、売上の伸びの代わりに経常利益の伸びを見る。利益率・異常時耐性はROE
+ *   'finance' — 証券・その他金融（リース・カードなど）。顧客の預かり金や貸付の増加で自己資本比率が低く営業CFが赤字になるのが
+ *               普通なので、自己資本比率は金融の基準で採点して減点せず、営業CFは点数に入れない
+ *   'nonop'   — 金融の業種でないが、営業利益率が無くROEがある会社（IFRSの商社・日本郵政など11社）。それまでの判定
+ *               （営業利益率が無くROEがある銘柄を銀行・保険とみなす）で付けていた点数を変えないため、'finance'と同じ扱いにする
+ *               （利益率・異常時耐性はROE、自己資本比率は金融の基準で減点なし、営業CFは評価しない）
+ *   null      — 一般の会社
+ */
+export function finTypeOf(industry, seriesByMetric) {
+    const has = key => cleanSeries(seriesByMetric?.[key]).length > 0;
+    if (industry === '銀行業') return 'bank';
+    if (industry === '保険業') return has('op_margin') ? null : 'bank'; // 代理店（営業利益率がある）は一般の会社
+    if (industry === '証券、商品先物取引業' || industry === 'その他金融業') return 'finance';
+    if (!has('op_margin') && has('roe')) return 'nonop';
+    return null;
+}
+
+/** 型の表示名。 */
+export const FIN_TYPE_LABELS = { bank: '銀行・保険', finance: '証券・その他金融', nonop: '営業利益の欄なし' };
 
 /** xs→ysの折れ線で点数に変換する（xsは昇順。範囲外は端の値）。 */
 export function piecewise(x, { xs, ys }) {
@@ -201,41 +225,49 @@ function scoreCrisis(series, p) {
  * 項目の点数が算出できない（データが無い）場合はnullとし、合計は算出できた項目だけの重み付き平均にする
  * （データが無い項目を0点扱いにすると、上場年数が短いだけで不当に低くなるため）。
  */
-export function calcFinancialScore(seriesByMetric, dividends, params = {}) {
+export function calcFinancialScore(seriesByMetric, dividends, params = {}, options = {}) {
     const p = { ...DEFAULT_FIN_PARAMS, ...params };
     const get = key => cleanSeries(seriesByMetric?.[key]);
     const win = key => lastYears(get(key), p.windowYears);
     const recentAvg = key => mean(lastYears(get(key), p.avgYears).map(pt => pt.value));
 
-    // 営業利益率が無く、ROEがある銘柄は銀行・保険等とみなす（旧実装と同じ判定）
-    const isBank = get('op_margin').length === 0 && get('roe').length > 0;
+    // 金融の型（options.industryはmaster.csvのindustry33_name。無ければ営業利益率が無くROEがある銘柄を銀行・保険とみなす）
+    const finType = finTypeOf(options.industry, seriesByMetric);
+    const isBank = finType === 'bank';
+    const isFinance = finType === 'finance' || finType === 'nonop';
+    const useRoe = isBank || get('op_margin').length === 0; // 利益率・異常時耐性をROEで見る
     const ng = [];      // 減点理由（表示用）
     let penalty = 0;    // 減点の合計
     const items = {};
-    const details = { isBank };
+    const details = { isBank, finType, useRoe };
 
-    const revenue = scoreGrowth(win('revenue'), p);
+    // 銀行・保険の売上（経常収益）は金利や有価証券の売却で大きく動くので、経常利益の伸びで見る（取れていなければ売上）
+    const revenueKey = isBank && get('ordinary_profit').length > 0 ? 'ordinary_profit' : 'revenue';
+    const revenue = scoreGrowth(win(revenueKey), p);
     items.revenue = revenue.score;
     details.revenueRate = revenue.rate;
+    details.revenueKey = revenueKey;
 
     const eps = scoreGrowth(win('eps'), p);
     items.eps = eps.score;
     details.epsRate = eps.rate;
 
-    const marginAvg = recentAvg(isBank ? 'roe' : 'op_margin');
-    items.margin = marginAvg === null ? null : piecewise(marginAvg, isBank ? p.roeCurve : p.marginCurve);
+    const marginAvg = recentAvg(useRoe ? 'roe' : 'op_margin');
+    items.margin = marginAvg === null ? null : piecewise(marginAvg, useRoe ? p.roeCurve : p.marginCurve);
     details.marginAvg = marginAvg;
 
+    // 銀行・保険の自己資本比率は会計上の値（純資産÷総資産）で、預金・保険の負債が大きいほど低くなり、健全さを表さない
+    // （規制上の自己資本比率は報告書の数値の欄に無い）ので点数に入れない
     const equityAvg = recentAvg('equity_ratio');
-    items.equity = equityAvg === null ? null : piecewise(equityAvg, isBank ? p.equityBankCurve : p.equityCurve);
+    items.equity = isBank || equityAvg === null ? null : piecewise(equityAvg, isFinance ? p.equityBankCurve : p.equityCurve);
     details.equityAvg = equityAvg;
-    if (!isBank && equityAvg !== null && equityAvg < p.equityNgBelow) {
+    if (!finType && equityAvg !== null && equityAvg < p.equityNgBelow) {
         ng.push(`自己資本比率${p.equityNgBelow}%未満`);
         penalty += p.penaltyEquityLow;
     }
 
-    // 銀行・保険は預金・保険料の出入りで営業CFが大きくマイナスになるのが通常のため、営業CFは評価しない
-    if (!isBank) {
+    // 金融の会社は預金・保険料・預かり金・貸付の出入りで営業CFが大きくマイナスになるのが通常のため、営業CFは評価しない
+    if (!finType) {
         const opcf = win('op_cf');
         const { rate } = trendRate(opcf);
         items.opcf = rate === null ? null : piecewise(rate, p.opcfCurve);
@@ -250,7 +282,8 @@ export function calcFinancialScore(seriesByMetric, dividends, params = {}) {
         items.opcf = null;
     }
 
-    const { rate: cashRate } = trendRate(win('cash'));
+    // 銀行・保険の現金等（日銀への預け金など）は預金の出入りや運用の都合で動き、余力の意味にならないので評価しない
+    const { rate: cashRate } = isBank ? { rate: null } : trendRate(win('cash'));
     items.cash = cashRate === null ? null : piecewise(cashRate, p.cashCurve);
     details.cashRate = cashRate;
 
@@ -278,7 +311,7 @@ export function calcFinancialScore(seriesByMetric, dividends, params = {}) {
         penalty += p.penaltyPayoutOver;
     }
 
-    const crisis = scoreCrisis(get(isBank ? 'roe' : 'op_margin'), p);
+    const crisis = scoreCrisis(get(useRoe ? 'roe' : 'op_margin'), p);
     items.crisis = crisis.score;
     details.crisisDrop = crisis.drop;
     details.crisisRecoveryYears = crisis.recoveryYears;

@@ -29,6 +29,12 @@ CAND = {
     "op_cf": ["CashFlowsFromUsedInOperatingActivitiesIFRS", "CashFlowsFromUsedInOperatingActivitiesUSGAAP",
               "NetCashProvidedByUsedInOperatingActivities"],
     "cash": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsUSGAAP", "CashAndCashEquivalents"],
+    # 金融の会社向けに足した2つ（2026-12-25、brain #-636）。経常利益（IFRS・米国基準は税引前利益）と1株当たり純資産。
+    # この2つは日本基準を先に見る：IFRSへ移った年の報告書は、IFRSの欄が当期・前期だけで日本基準の欄が5年分あり、
+    # IFRSを先にすると前の年と基準が混ざる（東京海上8766：税引前利益5,963億円と経常利益1兆4,600億円。検査役が見つけた）
+    "ordinary_profit": ["OrdinaryIncomeLoss", "ProfitLossBeforeTaxIFRS", "ProfitLossBeforeTaxUSGAAP"],
+    # IFRSの EquityToAssetRatioIFRS は、名前と違い「1株当たり親会社所有者帰属持分」（上の equity_ratio で使わない理由）
+    "bps": ["NetAssetsPerShare", "EquityToAssetRatioIFRS", "EquityAttributableToOwnersOfParentPerShareUSGAAP"],
 }
 # 提出会社（単体）の表
 NONCONS = {
@@ -44,9 +50,14 @@ OPINC = ["jpigp_cor:OperatingProfitLossIFRS", "jppfs_cor:OperatingIncome"]
 # 保険料等収入・資産運用収益しか無いため（第一ライフ・かんぽ・T&D・ライフネット。2026-12-22、brain #-607）
 REVENUE_INS = "jppfs_cor:OperatingIncomeINS"
 REVENUE_WORDS = ["売上", "営業収益"]
+# 銀行の預金・貸出金（連結の貸借対照表。当期・前期の2年だけ）。5年の表の預金・貸出金は単体なので、
+# 持株会社（三菱UFJなど）では出ない（2026-12-25、brain #-636）
+BANK_BS = {"deposits": "jppfs_cor:DepositsLiabilitiesBNK", "loans": "jppfs_cor:LoansAndBillsDiscountedAssetsBNK"}
 
-RAW_FIELDS = ["revenue", "eps", "roe", "equity_ratio", "op_cf", "cash",
-              "dividend", "interim", "payout_nc", "eps_nc", "shares", "op_income"]
+BASE_FIELDS = ["revenue", "eps", "roe", "equity_ratio", "op_cf", "cash",
+               "dividend", "interim", "payout_nc", "eps_nc", "shares", "op_income"]
+EXTRA_FIELDS = ["ordinary_profit", "bps", "deposits", "loans"]  # 2026-12-25、brain #-636
+RAW_FIELDS = BASE_FIELDS + EXTRA_FIELDS
 
 SPLIT_DIV_DAYS = 7   # 基準日の何日前より後の権利落ちを、その配当より後の分割とみなすか（権利落ちは基準日の1〜3営業日前）
 SPLIT_SUB_DAYS = 4   # 提出日の何日前より後の権利落ちを、報告書に入っていない分割とみなすか（効力発生は権利落ちの数日後）
@@ -200,6 +211,7 @@ def extract(rows) -> dict:
     dei = {}
     cons, non = {}, {}
     opinc = {}
+    bank_bs = {}
     company_rev = {}
     ins_rev = {}
     for el, label, ctx, val in rows:
@@ -212,6 +224,9 @@ def extract(rows) -> dict:
             continue
         if el in OPINC and base in ("CurrentYearDuration", "Prior1YearDuration") and mem in ("", NON):
             opinc.setdefault((el, mem), {})[rel] = val
+            continue
+        if el in BANK_BS.values() and base in ("CurrentYearInstant", "Prior1YearInstant") and mem in ("", NON):
+            bank_bs.setdefault((el, mem), {})[rel] = val
             continue
         if el == REVENUE_INS and base in ("CurrentYearDuration", "Prior1YearDuration") and mem in ("", NON):
             ins_rev.setdefault(mem, {})[rel] = val
@@ -291,6 +306,12 @@ def extract(rows) -> dict:
                 break
         if has_opinc:
             break
+    for field, el in BANK_BS.items():
+        for mem in (main_mem, ""):
+            if (el, mem) in bank_bs:
+                for rel, v in bank_bs[(el, mem)].items():
+                    years[rel][field] = v
+                break
     if not any(num(years[0].get(f)) is not None for f in ("revenue", "eps", "dividend")):
         raise ReadError("主要な経営指標等の推移の値がありません")
     # 当期と前期の期間（表紙の情報）。5年の表には期間の日付が無いので、決算期を変えた会社の年を当てるのに使う（2026-12-25、brain #-635）
@@ -375,7 +396,15 @@ def adjust(rep: dict, splits: list[tuple[date, float]], ends: dict | None = None
                     else:
                         kt = "配当性向が無く確かめられない" if k is None else f"倍率{k:.3f}"
                         notes.append(f"{year}年のEPSの分割の基準が決められません（{kt}、期末〜提出日の分割{f_ye / f_sub:g}倍）")
-        for field in ("revenue", "op_cf", "cash"):
+            # 1株当たり純資産：EPSと同じ決まり（提出日までの分割を反映）なので、EPSと同じ倍率で割る。
+            # EPSの基準が決められない年は書かない（2026-12-25、brain #-636）
+            bps = v.get("bps")
+            if bps is not None:
+                if eps is None or abs(f_ye / f_sub - 1) < 1e-9:
+                    o["bps"] = bps / f_sub
+                elif o.get("eps") is not None:
+                    o["bps"] = bps * o["eps"] / eps
+        for field in ("revenue", "op_cf", "cash", "ordinary_profit", "deposits", "loans"):
             if v.get(field) is not None:
                 o[field] = v[field]
         for field in ("roe", "equity_ratio"):

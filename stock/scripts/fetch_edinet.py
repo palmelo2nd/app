@@ -50,15 +50,19 @@ def notice_kind(message: str) -> str:
     return next((k for k, w in NOTICE_KINDS if w in message), "other")
 SAVE_EVERY = 50  # 書類をこの件数ごとに保存する（手元のPCで止まっても失うのは1分ほど。2026-12-16、brain #-579。前は200）
 DOC_HEADERS = ["doc_id", "code", "doc_type", "parent_doc_id", "period_end", "submitted", "status", "message", "updated_at"]
-VALUE_HEADERS = ["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.RAW_FIELDS + ["period_start", "period_end"]
+VALUE_HEADERS = (["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.BASE_FIELDS
+                 + ["period_start", "period_end"] + ed.EXTRA_FIELDS)
 # period_start・period_end：その欄の期間（表紙の当期・前期の期間。当期と前期の欄だけ、ほかは空。2026-12-25、brain #-635）
+# ordinary_profit・bps・deposits・loans：金融の会社向けに足した4項目（2026-12-25、brain #-636。それより前に取った報告書は
+# edinet_extra.py が取り直して埋める。埋まるまでは空）
 INFERRED_HEADERS = ["code", "ex_date", "ratio", "period_from", "period_to", "shares_ratio", "eps_ratio", "status", "updated_at"]
 FIN_HEADERS = ["code", "metric", "year", "value", "is_forecast", "updated_at"]
 DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at", "source"]
 # dividends.csv の source（書いた元。2026-12-17、brain #-594）：edinet＝この台本の実績／tanshin＝配当予想の台本
 # （fetch_div_forecast.py）／manual＝アプリの「1株配当の手動登録」／irbank＝2026-12-14より前（IRBANKの時代）
-FIN_METRICS = ["revenue", "op_margin", "eps", "roe", "equity_ratio", "op_cf", "cash", "payout"]
-YEN_METRICS = {"revenue", "op_cf", "cash"}
+FIN_METRICS = ["revenue", "op_margin", "eps", "roe", "equity_ratio", "op_cf", "cash", "payout",
+               "ordinary_profit", "bps", "deposits", "loans"]  # 後ろの4つは2026-12-25、brain #-636
+YEN_METRICS = {"revenue", "op_cf", "cash", "ordinary_profit", "deposits", "loans"}
 RECENT_FROM_YEAR = 2014
 KEEP_PAST_YEARS = 10  # 「過去10年＋今年」だけ書く。それより前は毎年1月に trim_old_years.py が保管庫へ移す（2026-12-18、brain #-608）
 
@@ -348,7 +352,7 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
                "basis_date": date.fromisoformat(rows[0].get("basis_date") or rows[0]["submitted"]), "has_opinc": rows[0]["has_opinc"] == "1", "years": {}}
         rep["periods"] = {}
         for r in rows:
-            rep["years"][int(r["rel"])] = {f: ed.num(r[f]) for f in ed.RAW_FIELDS}
+            rep["years"][int(r["rel"])] = {f: ed.num(r.get(f)) for f in ed.RAW_FIELDS}
             if r.get("period_end"):
                 rep["periods"][int(r["rel"])] = (ed.iso_date(r.get("period_start")), ed.iso_date(r["period_end"]))
         by_code[rep["code"]].append(rep)

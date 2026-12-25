@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=59';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=60';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=59';
-import { registerShellWorker } from './modules/shell.js?v=59';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=59';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=59';
+} from './modules/github.js?v=60';
+import { registerShellWorker } from './modules/shell.js?v=60';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=60';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=60';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=59';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=59';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=59';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=59';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=59';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=59';
+} from './modules/brokerCsv.js?v=60';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=60';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=60';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=60';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=60';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=60';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=59';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=59';
+} from './modules/portfolioScore.js?v=60';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=60';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=59';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=59';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=59';
+} from './modules/scoreConditions.js?v=60';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=60';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=60';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -4105,12 +4105,13 @@ const formatReviewPct = v => (Number.isFinite(v) ? `${v.toFixed(1)}%` : '－');
 /** 9項目それぞれの点数の根拠（元になった数値）の説明。dはcalcFinancialScoreのdetails。 */
 function labelReviewItemBasis(key, d) {
     switch (key) {
-        case 'revenue':  return `成長率 ${formatReviewRate(d.revenueRate)}`;
+        case 'revenue':  return `${d.revenueKey === 'ordinary_profit' ? '経常利益の' : ''}成長率 ${formatReviewRate(d.revenueRate)}`;
         case 'eps':      return `成長率 ${formatReviewRate(d.epsRate)}`;
-        case 'margin':   return `${d.isBank ? 'ROE' : '営業利益率'} 5年平均 ${formatReviewPct(d.marginAvg)}`;
-        case 'equity':   return `5年平均 ${formatReviewPct(d.equityAvg)}${d.isBank ? '（銀行・保険の基準）' : ''}`;
-        case 'opcf':     return d.isBank ? '銀行・保険のため評価しない' : `傾向 ${formatReviewRate(d.opcfRate)}・赤字${d.opcfDeficitYears ?? 0}年`;
-        case 'cash':     return `傾向 ${formatReviewRate(d.cashRate)}`;
+        case 'margin':   return `${d.useRoe ? 'ROE' : '営業利益率'} 5年平均 ${formatReviewPct(d.marginAvg)}`;
+        case 'equity':   return d.isBank ? `5年平均 ${formatReviewPct(d.equityAvg)}（会計上の値で健全さを表さないため、銀行・保険は評価しない）`
+            : `5年平均 ${formatReviewPct(d.equityAvg)}${d.finType ? '（金融の基準・減点なし）' : ''}`;
+        case 'opcf':     return d.finType ? `${FIN_TYPE_LABELS[d.finType]}のため評価しない` : `傾向 ${formatReviewRate(d.opcfRate)}・赤字${d.opcfDeficitYears ?? 0}年`;
+        case 'cash':     return d.isBank ? '銀行・保険のため評価しない' : `傾向 ${formatReviewRate(d.cashRate)}`;
         case 'dividend': return d.dividendStreak == null ? '配当データなし（0点）'
             : `減配なし${d.dividendStreak}年連続・減配${d.dividendCutCount}回・傾向 ${formatReviewRate(d.dividendRate)}`;
         case 'payout':   return `5年平均 ${formatReviewPct(d.payoutAvg)}`;
@@ -4169,9 +4170,11 @@ async function openLabelReview(code) {
         const seriesMap = token ? await getLabelFinSeriesMap(token) : new Map();
         if (labelReviewCode !== code) return; // 読み込み中に別の銘柄を開いた
         const series = seriesMap.get(code);
-        labelReviewCalc = series ? calcFinancialScore(series, labelDividendMap.get(code) || []) : null;
+        labelReviewCalc = series ? calcFinancialScore(series, labelDividendMap.get(code) || [], {}, { industry }) : null;
         renderLabelReviewItems(code);
-        renderLabelReviewSeries(series, labelDividendMap.get(code) || []);
+        renderLabelReviewSeries(series, labelDividendMap.get(code) || [], labelReviewCalc?.details?.finType);
+        const valuation = formatLabelValuation(code, series);
+        if (valuation) document.getElementById('label-review-overview').textContent += `\n${valuation}`;
     } catch (error) {
         console.error(error);
         document.getElementById('label-review-penalty').textContent = `業績データの読み込みに失敗しました: ${error.message}`;
@@ -4241,18 +4244,45 @@ function renderLabelReviewItems(code) {
     table.replaceChildren(thead, tbody);
 }
 
-/** 採点に使った年別の推移（業績8指標＋1株配当）。金額は億円で表示する。 */
-function renderLabelReviewSeries(series, dividends) {
+/**
+ * 今の株価で見たPER・PBR（2026-12-25、brain #-636）。EPS・1株純資産は株価の年までの最新の実績（予想は使わない）。
+ * 株価はlatest_prices.csv（labelYieldMapのclose）。どちらも出せなければ空文字。
+ */
+function formatLabelValuation(code, series) {
+    const y = labelYieldMap.get(code);
+    if (!y || !series) return '';
+    const priceYear = Number(String(y.priceDate).slice(0, 4));
+    const latest = key => (series[key] || []).filter(p => p.year <= priceYear && Number.isFinite(p.value))
+        .sort((a, b) => b.year - a.year)[0];
+    const eps = latest('eps');
+    const bps = latest('bps');
+    const parts = [];
+    if (eps) parts.push(eps.value > 0 ? `PER ${(y.close / eps.value).toFixed(1)}倍（${eps.year}年度EPS ${eps.value.toLocaleString('ja-JP')}円）` : `PER：なし（${eps.year}年度は赤字）`);
+    if (bps && bps.value > 0) parts.push(`PBR ${(y.close / bps.value).toFixed(2)}倍（${bps.year}年度1株純資産 ${bps.value.toLocaleString('ja-JP')}円）`);
+    return parts.length ? `${parts.join('・')}　${y.priceDate}終値 ${y.close.toLocaleString('ja-JP')}円で計算` : '';
+}
+
+/**
+ * 採点に使った年別の推移（業績8指標・金融向けの4項目＋1株配当）。金額は億円で表示する
+ * （financials_recent.csvの金額は百万円。2026-12-25までは1e8で割っていて、1万分の1で出ていた）。
+ * finTypeは金融の型（financialScore.jsのfinTypeOf）。銀行・保険は売上を「経常収益」と書く。
+ */
+function renderLabelReviewSeries(series, dividends, finType) {
     const table = document.getElementById('label-review-series');
     if (!series) { table.replaceChildren(); return; }
+    const oku = v => (v / 100).toLocaleString('ja-JP', { maximumFractionDigits: 0 });
     const rows = [
-        { key: 'revenue', label: '売上高（億円）', fmt: v => (v / 1e8).toLocaleString('ja-JP', { maximumFractionDigits: 0 }) },
+        { key: 'revenue', label: finType === 'bank' ? '経常収益（億円）' : '売上高（億円）', fmt: oku },
+        { key: 'ordinary_profit', label: '経常利益（億円。IFRS・米国基準は税引前利益）', fmt: oku },
         { key: 'eps', label: 'EPS（円）', fmt: v => v.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) },
+        { key: 'bps', label: '1株純資産（円）', fmt: v => v.toLocaleString('ja-JP', { maximumFractionDigits: 0 }) },
         { key: 'op_margin', label: '営業利益率（%）', fmt: v => v.toFixed(1) },
         { key: 'roe', label: 'ROE（%）', fmt: v => v.toFixed(1) },
-        { key: 'equity_ratio', label: '自己資本比率（%）', fmt: v => v.toFixed(1) },
-        { key: 'op_cf', label: '営業CF（億円）', fmt: v => (v / 1e8).toLocaleString('ja-JP', { maximumFractionDigits: 0 }) },
-        { key: 'cash', label: '現金等（億円）', fmt: v => (v / 1e8).toLocaleString('ja-JP', { maximumFractionDigits: 0 }) },
+        { key: 'equity_ratio', label: finType === 'bank' || finType === 'finance' ? '自己資本比率（%。会計上の値で、規制上の自己資本比率ではない）' : '自己資本比率（%）', fmt: v => v.toFixed(1) },
+        { key: 'op_cf', label: '営業CF（億円）', fmt: oku },
+        { key: 'cash', label: '現金等（億円）', fmt: oku },
+        { key: 'deposits', label: '預金（億円）', fmt: oku },
+        { key: 'loans', label: '貸出金（億円）', fmt: oku },
         { key: 'payout', label: '配当性向（%）', fmt: v => v.toFixed(1) },
     ].map(r => ({ ...r, points: series[r.key] || [] }))
         .concat([{ key: 'dps', label: '1株配当（円）', fmt: v => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 }), points: dividends.map(d => ({ year: d.year, value: d.amount })) }])
@@ -5607,11 +5637,12 @@ async function runFinCalculation() {
     runBtn.disabled = true;
     statusEl.textContent = '業績データを読み込み中...（2〜3MBあるため少し時間がかかります）';
     try {
-        const [recentText, dividendsText, labelsText, nameMap] = await Promise.all([
+        const [recentText, dividendsText, labelsText, nameMap, industryMap] = await Promise.all([
             fetchFileIfExists(token, OWNER, MARKET_REPO, FINANCIALS_RECENT_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
             fetchFileIfExists(token, OWNER, DATA_REPO, LABELS_PATH),
             getMasterNameMap(token).catch(() => new Map()),
+            getMasterIndustryMap(token).catch(() => new Map()),
         ]);
         if (!recentText) {
             statusEl.textContent = '業績データ（stock/financials_recent.csv）がまだありません。EDINETからの取得（Fetch EDINET Financialsのワークフロー）が動くのを待ってください。';
@@ -5634,7 +5665,7 @@ async function runFinCalculation() {
             code,
             name: nameMap.get(code) || '',
             labeled: highDivCodes.has(code),
-            ...calcFinancialScore(seriesMap.get(code), dividendMap.get(code) || []),
+            ...calcFinancialScore(seriesMap.get(code), dividendMap.get(code) || [], {}, { industry: industryMap.get(code) || '' }),
         }));
 
         const noNg = finResults.filter(r => r.ng.length === 0).length;
@@ -5702,6 +5733,8 @@ const FIN_TABLE_COLUMNS = [
     { key: 'code',    label: 'コード',   sortValue: r => r.code },
     { key: 'name',    label: '銘柄名',   sortValue: r => r.name },
     { key: 'labeled', label: '高配当',   sortValue: r => (r.labeled ? 1 : 0), format: r => (r.labeled ? '★' : '') },
+    // 金融の型（2026-12-25、brain #-636）。点数に入れない項目は「－」
+    { key: 'finType', label: '金融',     sortValue: r => FIN_TYPE_LABELS[r.details.finType] || '', format: r => FIN_TYPE_LABELS[r.details.finType] || '' },
     ...FIN_METRICS.map(m => ({ key: m.key, label: m.label, sortValue: m.value, format: r => formatFinScore(m.value(r)) })),
     { key: 'penalty', label: '減点',     sortValue: r => r.penalty, format: r => (r.penalty > 0 ? `−${r.penalty}` : '') },
     { key: 'ng',      label: '減点理由', sortValue: r => r.ng.length, format: r => r.ng.join('／') },

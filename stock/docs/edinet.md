@@ -2,7 +2,7 @@
 
 stockのCLAUDE.mdから切り出した機能別の資料（2026-12-14、brain #-492）。関係するコードの冒頭コメントにも同じ記号`[ST-EDINET]`がある。
 
-### 業績8項目と配当実績は、EDINETの有価証券報告書から毎日取る
+### 業績8項目（と金融向けの4項目）と配当実績は、EDINETの有価証券報告書から毎日取る
 
 - **Why:** それまでのIRBANKは、利用規約で自動取得が禁止されていた（`docs/irbank.md`）。取得元はご本人がEDINET（金融庁のAPI、無料）に決めた。経緯と、情報部が10社で試した結果：`office/works/261211_株価データの取得元.md`の「システム部への要件（配当実績・業績・配当予想、EDINET）」、`research/調査/2026-12-11_株価データの取得元.md`の「EDINETを10社で試した結果」
 - **2026-12-16から手元のPCで取る（brain #-579）:** GitHubの6時間の制限でさかのぼりが遅いため、タスクスケジューラ「StockLocal」（`tools/stock_local.py`）が毎日9:30とログオン時に動かす。さかのぼりの間は時間の上限なしで30分ずつ区切って続ける。仕組みは`docs/local.md`（`[ST-LOCAL]`）。`fetch-edinet.yml`の予約は外し、手動の起動だけ残した。下の「1回300分まで」「毎日JST 6:23」はGitHubの頃の記録
@@ -45,6 +45,16 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-14、brain #-
   4. 株数だけ変わったもの（増資・合併のこともある）は当てずに知らせる（`candidate`、種類`split_candidate`）。その期の報告書にEPS・配当が無い（上場前など）ものは、値に響かないので出さない
   - ご本人決定（2026-12-25）：両方で確かめられたものだけ自動で当て、片方だけは知らせ。2026-12-25の時点で当てた7件・候補55件
 - 期末〜提出日に分割がある年のEPSで、単体の配当性向で基準が決められないとき（種類`eps_split`）は、後の報告書の同じ期のEPS（今の基準）に5％以内で近いほうを採る（159件→35件）
+
+### 金融の会社向けの4項目（2026-12-25、brain #-636）
+
+- 銀行・保険・証券・その他金融は、一般の会社と財務の作りが違うので、4項目を足した（`financials.csv`の`metric`）。どれも全社の報告書で読む
+  - `ordinary_profit`：経常利益。IFRSは税引前利益`ProfitLossBeforeTaxIFRS`、米国基準は`ProfitLossBeforeTaxUSGAAP`、日本基準は`OrdinaryIncomeLoss`（5年の表。`CAND`の順）。IFRSへ移った年の報告書は、IFRSの欄が当期・前期だけで、前の年は日本基準の経常利益（東京海上）
+  - `bps`：1株当たり純資産。日本基準`NetAssetsPerShare`、IFRS`EquityToAssetRatioIFRS`（名前と違い1株当たり親会社所有者帰属持分）、米国基準`EquityAttributableToOwnersOfParentPerShareUSGAAP`。EPSと同じ決まり（提出日までの分割を反映）なので、その年の報告書の値だけを使い、EPSと同じ倍率で割る。EPSの基準が決められない年は書かない
+  - `deposits`・`loans`：銀行の預金・貸出金。連結の貸借対照表の`jppfs_cor:DepositsLiabilitiesBNK`・`LoansAndBillsDiscountedAssetsBNK`（当期・前期）。5年の表の預金・貸出金は単体なので、持株会社（三菱UFJなど）では出ないため
+- `values.csv`の列`ordinary_profit`・`bps`・`deposits`・`loans`（期の2列の後ろ）。2026-12-25より前に取った報告書は、1回きりの台本`scripts/edinet_extra.py`で全部（約3万8千冊、金融の4業種を先に）取り直して埋めた。取った書類は`data/stock_archive/edinet636/docs/`、取った値は`fill.csv`・済んだ書類は`fill_done.csv`。台本は`values.csv`を直接書かず、StockLocalの印（`running.lock`）が無いときだけ印を置いて写す（1,000冊ごとと最後）。組み立ては次のStockLocalの回
+- 業績スコアでの使い方は`docs/scores.md`の「金融の会社」。PER・PBRは、アプリが今の株価÷最新の実績のEPS・1株純資産で出す（点検の概要）
+- 銀行の規制上の自己資本比率（BIS比率）と不良債権比率は、報告書の数値の欄（XBRL）に無い（文章の中・別の開示資料）。自動では取れない。保険料（正味収入保険料・保険料等収入）と証券の純営業収益は、会社ごとに欄の名前が違うので取っていない
 
 ### 株式分割（全部の値を今の株数の基準にそろえて保存する）
 
