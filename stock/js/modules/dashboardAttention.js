@@ -64,7 +64,8 @@ export function buildAttentionItems(data, limits) {
     const pendingHeld = heldCodes.filter(c => pending.has(c));
     // EDINETの業績・配当の取得の失敗と、保有銘柄の知らせ（取れない・読めない書類は前の値のまま）
     if (edinetStatus?.last_error) add('edinet-error', 'EDINETから業績・配当を取得できませんでした', 'dividend', [], edinetStatus.last_error);
-    const edinetHeld = (edinetStatus?.notices || []).filter(n => heldCodes.includes(n.code));
+    // 決算期の変更による短い期（irregular）は処理済みの知らせなので出さない（2026-12-25、brain #-635）
+    const edinetHeld = (edinetStatus?.notices || []).filter(n => heldCodes.includes(n.code) && n.kind !== 'irregular');
     if (edinetHeld.length) {
         add('edinet-note', 'EDINETの業績・配当に確認が必要な銘柄があります', 'dividend', [...new Set(edinetHeld.map(n => n.code))],
             edinetHeld.map(n => `${n.code}：${n.message}`).join('、'));

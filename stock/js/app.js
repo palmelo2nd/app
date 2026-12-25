@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=58';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=59';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=58';
-import { registerShellWorker } from './modules/shell.js?v=58';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=58';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=58';
+} from './modules/github.js?v=59';
+import { registerShellWorker } from './modules/shell.js?v=59';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=59';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=59';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=58';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=58';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=58';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=58';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=58';
-import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=58';
+} from './modules/brokerCsv.js?v=59';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=59';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=59';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=59';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=59';
+import { calcFinancialScore, FIN_ITEMS } from './modules/financialScore.js?v=59';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=58';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=58';
+} from './modules/portfolioScore.js?v=59';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=59';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=58';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=58';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=58';
+} from './modules/scoreConditions.js?v=59';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=59';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=59';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -3650,8 +3650,11 @@ async function loadDividendStatus() {
                 ['eps_split', 'EPSの分割の基準が決められない（EPSは前の値のまま）'],
                 ['no_revenue', '売上の欄が無い（売上は前の値のまま）'],
                 ['other', 'そのほか（読めない書類など。前の値のまま）'],
-                ['year_shift', '決算期の変更などで年がずれた（その年の報告書の値を使った。処理済み）'],
+                ['split_candidate', '記録に無い分割・併合の候補（株数だけが変わった。EPSで確かめられないので当てていない）'],
+                ['year_shift', '後の報告書が売上を書き直した（会計基準の変更など。その年の報告書の値を使った。処理済み）'],
+                ['irregular', '決算期の変更による12か月でない期（12か月の期を優先した。処理済み）'],
             ];
+            const processed = ['year_shift', 'irregular']; // 処理済みの種類は件数だけ（2026-12-25、brain #-635）
             const title = document.createElement('p');
             title.textContent = `知らせ（${notices.length}件）：`
                 + kinds.map(([k, label]) => `${label.split('（')[0]} ${notices.filter(n => (n.kind || 'other') === k).length}件`).join('・');
@@ -3661,7 +3664,7 @@ async function loadDividendStatus() {
             heldTitle.textContent = heldNotices.length ? `保有銘柄の知らせ（${heldNotices.length}件）` : '保有銘柄の知らせはありません。';
             parts.push(heldTitle);
             if (heldNotices.length) parts.push(list(heldNotices));
-            kinds.filter(([k]) => k !== 'year_shift').forEach(([k, label]) => {
+            kinds.filter(([k]) => !processed.includes(k)).forEach(([k, label]) => {
                 const items = notices.filter(n => (n.kind || 'other') === k);
                 if (!items.length) return;
                 const details = document.createElement('details');

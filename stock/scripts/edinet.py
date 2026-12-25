@@ -129,6 +129,71 @@ def interim_date(ye: date) -> date:
     return month_end(y, m)
 
 
+# ---- 決算期の並び（2026-12-25、brain #-635） ----
+# 5年の表には各年の期間の日付が無い。決算期を変えた会社は「前の年の欄＝ちょうど1年前の期」が成り立たないので、
+# その会社の報告書たちの期末（表紙の当期・前期の期間）を並べて、前の年の欄を1つ前・2つ前の期に当てる。
+FULL_DAYS = 340         # これより短い期を、決算期の変更の短い期（変則決算）とみなす
+MAX_PERIOD_DAYS = 560   # 1つの期の最長（決算期の変更の期は18か月まで）。これより離れた期末は1つ前の期とみなさない
+SAME_PERIOD_DAYS = 60   # 期末がこれ以内の違いなら同じ期（52週決算の会社は期末の日が年ごとに数日動く）
+
+
+def company_periods(reps: list[dict]) -> dict:
+    """会社の報告書たちから、分かっている期末と期の始まり {期末: 始まり or None}。
+    rep の periods（{rel: (始まり, 期末)}。表紙から読めた当期・前期）と fy_end を使う。"""
+    known = {}
+    for rep in reps:
+        known.setdefault(rep["fy_end"], None)
+        for rel, (start, end) in (rep.get("periods") or {}).items():
+            if end:
+                if start or end not in known:
+                    known[end] = start or known.get(end)
+    return known
+
+
+def prev_end(end: date, known: dict, ends: list[date]) -> date:
+    """endの期の1つ前の期の期末。期の始まりが分かればその前日、分からなければ並びの中の直前の期末
+    （18か月以内）、それも無ければちょうど1年前。"""
+    start = known.get(end)
+    if start:
+        return start - timedelta(days=1)
+    cands = [e for e in ends if end - timedelta(days=MAX_PERIOD_DAYS) <= e < end - timedelta(days=SAME_PERIOD_DAYS)]
+    return max(cands) if cands else year_end_for(end, 1)
+
+
+def column_ends(rep: dict, known: dict, ends: list[date]) -> dict[int, date]:
+    """報告書の5年の表の各欄（rel）の期末。"""
+    out = {0: rep["fy_end"]}
+    periods = rep.get("periods") or {}
+    cur = rep["fy_end"]
+    for rel in range(1, 5):
+        p = periods.get(rel)
+        cur = p[1] if p and p[1] else prev_end(cur, known, ends)
+        out[rel] = cur
+    return out
+
+
+def period_days(end: date, known: dict, ends: list[date]) -> int:
+    return (end - prev_end(end, known, ends)).days
+
+
+def short_periods(all_ends: set[date], known: dict, ends: list[date]) -> dict[date, int]:
+    """書かない短い期 {期末: 日数}。同じ年に12か月の期もある短い期（変則決算）は書かない（2026-12-25、ご本人決定）。
+    短い期しか無い年は書く。"""
+    by_year = {}
+    for e in all_ends:
+        by_year.setdefault(e.year, []).append(e)
+    out = {}
+    for y, es in by_year.items():
+        full = [e for e in es if period_days(e, known, ends) >= FULL_DAYS]
+        if not full:
+            continue
+        for e in es:
+            d = period_days(e, known, ends)
+            if d < FULL_DAYS:  # 12か月の期のすぐ後の短い期も外す（9444は2026-04-30の後に2026-05-08までの8日の期）
+                out[e] = d
+    return out
+
+
 def extract(rows) -> dict:
     """1冊の報告書から {code, fy_end, standard, has_cons, has_opinc, years: {rel: {field: 値の文字列}}, notes} を作る。
     値は報告書のまま（分割の調整なし、ROEなどは小数）。"""
@@ -228,8 +293,18 @@ def extract(rows) -> dict:
             break
     if not any(num(years[0].get(f)) is not None for f in ("revenue", "eps", "dividend")):
         raise ReadError("主要な経営指標等の推移の値がありません")
+    # 当期と前期の期間（表紙の情報）。5年の表には期間の日付が無いので、決算期を変えた会社の年を当てるのに使う（2026-12-25、brain #-635）
+    periods = {0: (iso_date(dei.get("CurrentFiscalYearStartDateDEI")), fy_end),
+               1: (iso_date(dei.get("PreviousFiscalYearStartDateDEI")), iso_date(dei.get("PreviousFiscalYearEndDateDEI")))}
     return {"code": code, "fy_end": fy_end, "standard": standard, "has_cons": has_cons,
-            "has_opinc": has_opinc, "years": years, "notes": notes}
+            "has_opinc": has_opinc, "years": years, "notes": notes, "periods": periods}
+
+
+def iso_date(text):
+    try:
+        return date.fromisoformat((text or "").strip()[:10])
+    except ValueError:
+        return None
 
 
 # ---- 分割 ----
@@ -243,7 +318,8 @@ def split_factor(splits: list[tuple[date, float]], after: date) -> float:
     return f
 
 
-def adjust(rep: dict, splits: list[tuple[date, float]]) -> tuple[dict, list[str]]:
+def adjust(rep: dict, splits: list[tuple[date, float]], ends: dict | None = None, skip=frozenset(),
+           ref_eps: dict | None = None) -> tuple[dict, list[str]]:
     """1冊の報告書（values.csvの行をまとめたもの）の各年を、今の株数の基準にそろえる。
     rep: {code, fy_end(date), submitted(date), basis_date(date), has_opinc, years: {rel: {field: float or None}}}
     返り値: ({year: {metric: 値}}, 知らせ)。metric は financials.csv の名前と dividend（1株配当）。
@@ -252,11 +328,15 @@ def adjust(rep: dict, splits: list[tuple[date, float]]) -> tuple[dict, list[str]
     当時の額のまま・前期だけ直す・全部直すが混ざり、基準が決められないため（三井住友FGで確かめた）。
     - 配当：当期の報告書の額は当時に払った額。中間は中間の基準日、期末は期末より後の分割で割る
     - EPS：会計の決まりで、報告書の提出日までの分割を反映した額（basis_dateは訂正なら元の提出日）。
-      提出日より後の分割で割る。期末〜提出日に分割がある年は、単体の配当性向で確かめる"""
+      提出日より後の分割で割る。期末〜提出日に分割がある年は、単体の配当性向で確かめ、決められなければ
+      後の報告書の同じ期のEPS（ref_eps、今の基準）に近いほうを採る（2026-12-25、brain #-635）
+    ends: {rel: その欄の期末}（column_ends。無ければ1年ずつ）。skip: 書かない短い期の期末"""
     out, notes = {}, []
     basis = rep.get("basis_date") or rep["submitted"]
     for rel, v in rep["years"].items():
-        ye = year_end_for(rep["fy_end"], rel)
+        ye = (ends or {}).get(rel) or year_end_for(rep["fy_end"], rel)
+        if ye in skip:
+            continue
         year = ye.year
         o = {}
         if rel == 0:
@@ -288,6 +368,10 @@ def adjust(rep: dict, splits: list[tuple[date, float]]) -> tuple[dict, list[str]
                         o["eps"] = eps / f_sub      # 提出日の基準（会計の決まりどおり）
                     elif k is not None and abs(k - 1) <= BASIS_TOLERANCE:
                         o["eps"] = eps / f_ye       # 当時のまま
+                    elif (ref := (ref_eps or {}).get(ye)) and ref * eps > 0 and min(
+                            abs(math.log((eps / f_sub) / ref)), abs(math.log((eps / f_ye) / ref))) <= BASIS_TOLERANCE:
+                        # 後の報告書の同じ期のEPS（会計の決まりで分割を反映して書き直す）に近いほうを採る
+                        o["eps"] = eps / f_sub if abs(math.log((eps / f_sub) / ref)) <= abs(math.log((eps / f_ye) / ref)) else eps / f_ye
                     else:
                         kt = "配当性向が無く確かめられない" if k is None else f"倍率{k:.3f}"
                         notes.append(f"{year}年のEPSの分割の基準が決められません（{kt}、期末〜提出日の分割{f_ye / f_sub:g}倍）")
@@ -308,17 +392,20 @@ def adjust(rep: dict, splits: list[tuple[date, float]]) -> tuple[dict, list[str]
     return out, notes
 
 
-MISMATCH = 0.3  # その年の報告書と、後の報告書の同じ年の売上がこれ以上違えば、決算期の変更などで年がずれたとみなす
+MISMATCH = 0.3  # その年の報告書と、後の報告書の同じ年の売上がこれ以上違えば、その年の報告書の値を採る
 
 
-def combine(reports: list[dict], adjusted: list[dict]) -> tuple[dict, list[str]]:
+def combine(reports: list[dict], adjusted: list[dict], skip=frozenset()) -> tuple[dict, list[str]]:
     """同じ会社の報告書たちから、年・項目ごとに、決算期末が新しい報告書（同じ期末なら後に出た訂正）の値を採る。
-    ただし、その年の報告書（当期の欄）と売上が3割以上違う年は、決算期の変更で5年の表の年がずれたとみて、
-    その年の報告書の値を採り、知らせる。
+    ただし、その年の報告書（当期の欄）と売上が3割以上違う年は、その年の報告書の値を採り、知らせる。
+    決算期の変更による年のずれは column_ends で直したので（2026-12-25、brain #-635）、残るのは会計基準の変更
+    （IFRS・収益認識の基準）などで後の報告書が過去の売上を書き直した年。
     返り値 ({year: {metric: 値}}, 知らせ)。payout（連結の配当性向）は採った配当÷EPS。EPSが0以下なら出さない（None）。"""
     order = sorted(range(len(reports)), key=lambda i: (reports[i]["fy_end"], reports[i]["submitted"], reports[i]["doc_id"]), reverse=True)
     own = {}  # year -> その年の報告書（新しい訂正を先に）の値
     for i in order:
+        if reports[i]["fy_end"] in skip:  # 書かない短い期の報告書は、その年の報告書にしない
+            continue
         if reports[i]["fy_end"].year not in own:
             own[reports[i]["fy_end"].year] = adjusted[i].get(reports[i]["fy_end"].year, {})
     result, notes = {}, []
@@ -331,7 +418,7 @@ def combine(reports: list[dict], adjusted: list[dict]) -> tuple[dict, list[str]]
     for year, cur in result.items():
         o = own.get(year)
         if o and o.get("revenue") and cur.get("revenue") and abs(cur["revenue"] / o["revenue"] - 1) > MISMATCH:
-            notes.append(f"{year}年の売上が、その年の報告書と後の報告書で3割以上違います（決算期の変更など。その年の報告書の値を使いました）")
+            notes.append(f"{year}年の売上が、その年の報告書と後の報告書で3割以上違います（会計基準の変更などで書き直したとみられます。その年の報告書の値を使いました）")
             for m in list(cur):
                 if m in o:
                     cur[m] = o[m]
@@ -340,3 +427,102 @@ def combine(reports: list[dict], adjusted: list[dict]) -> tuple[dict, list[str]]
         if d is not None and e is not None:
             cur["payout"] = d / e * 100 if e > 0 else None
     return result, notes
+
+
+# ---- 記録に無い分割・併合（2026-12-25、brain #-635） ----
+# 分割の記録（SoftHompo）に無い分割・併合があると、EPS・配当の基準がずれる。発行済株式数がきれいな倍率で変わり、
+# かつ後の報告書の同じ期のEPS（会計の決まりで分割を反映して書き直す）も同じ倍率で変わっていれば、分割とみて当てる
+# （ご本人決定：両方で確かめられたものだけ自動、片方だけは知らせ）。
+SPLIT_RATIOS = [1.5, 2, 2.5, 3, 4, 5, 10, 20, 50, 100, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10]
+SHARES_TOLERANCE = 0.02  # 株数の倍率をきれいな倍率とみなす幅
+EFFECT_DAYS = 4          # 分割の効力は権利落ちの数日後（3/28権利落ち→4/1効力）。当てる日を決めるときに使う
+EFFECT_RANGE = range(0, 9)  # 期末の株数に入るかは会社と年で数日違う（6383は3/30権利落ちで3/31の株数に入る、
+                            # 7733は3/27権利落ちで入らない）。この幅のどれかで倍率が1に近ければ、記録どおりとみなす
+NO_CHANGE = 1.12         # 株数の倍率がこの幅（1/1.12〜1.12）なら、分割・併合は無いとみなす
+MIN_EPS = 1.0            # 比べるEPSの絶対値の下限（小さいと丸めで倍率が決まらない）
+
+
+def recorded_between(splits: list[tuple[date, float]], a: date, b: date, effect_days: int = EFFECT_DAYS) -> float:
+    """期末aの後、期末bまでに効力が出た分割の倍率の積。"""
+    f = 1.0
+    for ex, ratio in splits:
+        if a < ex + timedelta(days=effect_days) <= b:
+            f *= ratio
+    return f
+
+
+def infer_splits(reps: list[dict], ends: list[dict[int, date]], splits: list[tuple[date, float]], from_year: int) -> list[dict]:
+    """記録に無い分割・併合を探す。reps と ends は同じ並び（ends[i] は reps[i] の column_ends）。
+    返り値 [{ex_date, ratio, period_from, period_to, shares_ratio, eps_ratio, status}]。
+    status は applied（株数とEPSの両方で同じ倍率）か candidate（株数だけ）。ex_date は当てるための仮の日。"""
+    order = sorted(range(len(reps)), key=lambda i: (reps[i]["fy_end"], reps[i]["submitted"]), reverse=True)
+    own = {}      # 期末 -> その期の報告書の番号（新しい訂正を先に）
+    for i in order:
+        own.setdefault(reps[i]["fy_end"], i)
+    # 期末 -> 発行済株式数。その期の報告書の当期の欄だけを使う（後の報告書の5年の表には、併合の後の株数で
+    # 過去の株数を書き直す会社がある。4043トクヤマ）。その期の報告書が無い期（上場前など）は、EPS・配当を
+    # その年の報告書からしか取らないので、分割がずれても値に響かない
+    shares = {}
+    for e, i in own.items():
+        sh = reps[i]["years"].get(0, {}).get("shares")
+        if sh:
+            shares[e] = sh
+
+    def eps_today(i, rel):
+        """報告書iの欄relのEPSを、記録にある分割で今の基準にしたもの（報告書の提出日までの分割は反映済みとみる）。"""
+        e = reps[i]["years"].get(rel, {}).get("eps")
+        if e is None or abs(e) < MIN_EPS:
+            return None
+        basis = reps[i].get("basis_date") or reps[i]["submitted"]
+        return e / split_factor(splits, basis - timedelta(days=SPLIT_SUB_DAYS))
+
+    def eps_jump(p_end, q_end):
+        """期末p_endの期の報告書のEPSと、期末q_endの報告書の同じ期のEPSの倍率（今の基準どうし）。"""
+        i, j = own.get(p_end), own.get(q_end)
+        if i is None or j is None:
+            return None
+        rel = next((r for r, e in ends[j].items() if abs((e - p_end).days) <= SAME_PERIOD_DAYS and r > 0), None)
+        a, b = eps_today(i, 0), eps_today(j, rel) if rel is not None else None
+        if a is None or b is None or a * b <= 0:
+            return None
+        return a / b
+
+    out = []
+    es = sorted(shares)
+    for k in range(1, len(es)):
+        a, b = es[k - 1], es[k]
+        if b.year < from_year:
+            continue
+        v0 = reps[own[a]]["years"].get(0, {})
+        if v0.get("eps") is None and v0.get("dividend") is None:
+            continue  # 期aの報告書にEPS・配当が無い（上場前など）なら、分割がずれても値に響かない
+        rs = [shares[b] / (shares[a] * recorded_between(splits, a, b, d)) for d in EFFECT_RANGE]
+        if any(abs(math.log(x)) <= math.log(NO_CHANGE) for x in rs):
+            continue
+        r = shares[b] / (shares[a] * recorded_between(splits, a, b))
+        near = min(SPLIT_RATIOS, key=lambda x: abs(math.log(r / x)))
+        if abs(r / near - 1) > SHARES_TOLERANCE:
+            continue
+        found = None
+        # 分割が報告書aの提出の後なら、報告書aのEPSと報告書bの前の年のEPSの間に倍率が出る。
+        # 期末aと提出の間なら、報告書aはもう反映して書いているので、1つ前の期の報告書と報告書aの間に出る
+        prev = es[k - 2] if k >= 2 else None
+        for p, q, when in ((a, b, "after_submit"), (prev, a, "before_submit")):
+            if p is None:
+                continue
+            j = eps_jump(p, q)
+            if j is not None and abs(math.log(j / near)) <= BASIS_TOLERANCE:
+                found = (j, when)
+                break
+        item = {"period_from": a, "period_to": b, "ratio": near, "shares_ratio": r,
+                "eps_ratio": found[0] if found else None, "status": "applied" if found else "candidate"}
+        if found:
+            i = own.get(a)
+            basis = (reps[i].get("basis_date") or reps[i]["submitted"]) if i is not None else a
+            # 当てる日：提出の後なら報告書aの提出日の翌日、提出の前なら期末aの翌日（どちらも期末bより前）
+            ex = basis + timedelta(days=1) if found[1] == "after_submit" else a + timedelta(days=1)
+            item["ex_date"] = min(ex, b - timedelta(days=EFFECT_DAYS))
+        else:
+            item["ex_date"] = None
+        out.append(item)
+    return out

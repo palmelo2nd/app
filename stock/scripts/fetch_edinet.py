@@ -41,6 +41,8 @@ NOTICE_KINDS = [  # (種類, 文に含まれる言葉)。上から順に当て�
     ("year_shift", "3割以上違います"),       # 処理済み：決算期の変更などで年がずれた年は、その年の報告書の値を使った
     ("eps_split", "分割の基準が決められません"),  # EPSは前の値のまま
     ("no_revenue", "売上の欄が見つかりません"),
+    ("irregular", "決算期の変更による"),       # 処理済み：12か月でない期（2026-12-25、brain #-635）
+    ("split_candidate", "記録に無い分割"),     # 株数だけがきれいな倍率で変わった。EPSで確かめられないので当てていない
 ]
 
 
@@ -48,7 +50,9 @@ def notice_kind(message: str) -> str:
     return next((k for k, w in NOTICE_KINDS if w in message), "other")
 SAVE_EVERY = 50  # 書類をこの件数ごとに保存する（手元のPCで止まっても失うのは1分ほど。2026-12-16、brain #-579。前は200）
 DOC_HEADERS = ["doc_id", "code", "doc_type", "parent_doc_id", "period_end", "submitted", "status", "message", "updated_at"]
-VALUE_HEADERS = ["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.RAW_FIELDS
+VALUE_HEADERS = ["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.RAW_FIELDS + ["period_start", "period_end"]
+# period_start・period_end：その欄の期間（表紙の当期・前期の期間。当期と前期の欄だけ、ほかは空。2026-12-25、brain #-635）
+INFERRED_HEADERS = ["code", "ex_date", "ratio", "period_from", "period_to", "shares_ratio", "eps_ratio", "status", "updated_at"]
 FIN_HEADERS = ["code", "metric", "year", "value", "is_forecast", "updated_at"]
 DIV_HEADERS = ["code", "year", "amount", "is_forecast", "updated_at", "source"]
 # dividends.csv の source（書いた元。2026-12-17、brain #-594）：edinet＝この台本の実績／tanshin＝配当予想の台本
@@ -262,6 +266,7 @@ def fetch_docs(client: Client, docs: dict, values: dict, deadline: float, max_do
                 for f in ed.RAW_FIELDS:
                     x = ed.num(v.get(f))
                     row[f] = "" if x is None else f"{x:.10g}"
+                set_period(row, rep["periods"].get(rel))
                 rows.append(row)
             values[doc["doc_id"]] = rows
             if doc["doc_type"] == "130" or not doc.get("period_end"):
@@ -289,6 +294,16 @@ def fetch_docs(client: Client, docs: dict, values: dict, deadline: float, max_do
                 save()  # 途中で止まっても取った分が残るように
     log(f"書類: {done}件を処理（残りの取得待ち {sum(1 for d in docs.values() if d['status'] == 'queued')}件）")
     return errors, notices
+
+
+def span(days: int) -> str:
+    return f"{days}日" if days < 45 else f"{round(days / 30.4)}か月"
+
+
+def set_period(row: dict, period):
+    start, end = period or (None, None)
+    row["period_start"] = start.isoformat() if start else ""
+    row["period_end"] = end.isoformat() if end else ""
 
 
 # ---- 4 組み立て ----
@@ -331,8 +346,11 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
         rep = {"doc_id": doc_id, "code": rows[0]["code"], "fy_end": date.fromisoformat(rows[0]["fy_end"]),
                "submitted": date.fromisoformat(rows[0]["submitted"]),
                "basis_date": date.fromisoformat(rows[0].get("basis_date") or rows[0]["submitted"]), "has_opinc": rows[0]["has_opinc"] == "1", "years": {}}
+        rep["periods"] = {}
         for r in rows:
             rep["years"][int(r["rel"])] = {f: ed.num(r[f]) for f in ed.RAW_FIELDS}
+            if r.get("period_end"):
+                rep["periods"][int(r["rel"])] = (ed.iso_date(r.get("period_start")), ed.iso_date(r["period_end"]))
         by_code[rep["code"]].append(rep)
 
     notices = []
@@ -340,13 +358,47 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
     listed_on = load_listed_on(data_dir)
     # 12月は翌年の扱い（2026-12-18、ご本人「1月の更新まで1か月ほどなので、2016年を今移してよい」）
     first_year = (datetime.now(JST) + timedelta(days=31)).year - KEEP_PAST_YEARS
+    inferred_rows = []
+    irregular_years = defaultdict(set)  # 短い期を外した年。12か月の期に無い項目は、前に書いた短い期の値を消す（検査役が見つけた）
     for code, reps in by_code.items():
+        # 決算期の並びから各欄の期末を当てる（決算期を変えた会社の年のずれ。2026-12-25、brain #-635）
+        known = ed.company_periods(reps)
+        known_ends = sorted(known)
+        ends = [ed.column_ends(rep, known, known_ends) for rep in reps]
+        all_ends = {e for rep, es in zip(reps, ends) for rel, e in es.items() if rel in rep["years"]}
+        skip = ed.short_periods(all_ends, known, known_ends)
+        irregular_years[code] = {e.year for e in skip}
+        for e, days in sorted(skip.items()):
+            if e.year >= first_year:
+                notices.append({"code": code, "doc_id": "", "date": now[:10], "message":
+                                f"{e.year}年は決算期の変更による{span(days)}の期（{e}まで）があり、12か月の期の値を使いました"})
+        for e in sorted(all_ends):
+            d = ed.period_days(e, known, known_ends)
+            if e.year >= first_year and d < ed.FULL_DAYS and e not in skip and e in known:
+                notices.append({"code": code, "doc_id": "", "date": now[:10], "message":
+                                f"{e.year}年は決算期の変更による{span(d)}の期（{e}まで）の値です"})
+        # 記録に無い分割・併合（株数とEPSの両方で確かめられたものだけ当てる）
+        code_splits = splits.get(code, [])
+        found = ed.infer_splits(reps, ends, code_splits, first_year)
+        for f in found:
+            inferred_rows.append({"code": code, "ex_date": f["ex_date"].isoformat() if f["ex_date"] else "",
+                                  "ratio": f"{f['ratio']:.6g}", "period_from": f["period_from"].isoformat(),
+                                  "period_to": f["period_to"].isoformat(), "shares_ratio": f"{f['shares_ratio']:.4f}",
+                                  "eps_ratio": f"{f['eps_ratio']:.4f}" if f["eps_ratio"] else "", "status": f["status"], "updated_at": now})
+            if f["status"] == "candidate":
+                notices.append({"code": code, "doc_id": "", "date": now[:10], "message":
+                                f"{f['period_from']}〜{f['period_to']}に発行済株式数が{f['shares_ratio']:.2f}倍になり、記録に無い分割・併合の"
+                                f"疑いがあります（EPSで確かめられないので当てていません）"})
+        applied = [(f["ex_date"], f["ratio"]) for f in found if f["status"] == "applied"]
+        if applied:
+            code_splits = sorted(code_splits + applied)
+        ref_eps = later_eps(reps, ends, code_splits)
         adjusted = []
-        for rep in reps:
-            a, notes = ed.adjust(rep, splits.get(code, []))
+        for rep, es in zip(reps, ends):
+            a, notes = ed.adjust(rep, code_splits, es, skip, ref_eps)
             adjusted.append(a)
             notices += [{"code": code, "doc_id": rep["doc_id"], "message": m, "date": now[:10]} for m in notes]
-        final[code], notes = ed.combine(reps, adjusted)
+        final[code], notes = ed.combine(reps, adjusted, skip)
         final[code] = {y: v for y, v in final[code].items() if y >= first_year}  # 古い年は書かない（保管庫へ移した年を戻さない）
         if code in listed_on:
             # 上場前の決算期は書かない（2026-12-18、ご本人「上場の時期より前は業績も株価もローカルへ」、brain #-608）
@@ -361,6 +413,9 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
         for year, vals in years.items():
             for m in FIN_METRICS:
                 if m not in vals:
+                    if year in irregular_years[code] and (code, m, str(year)) in fin                             and fin[(code, m, str(year))]["is_forecast"] == "False":
+                        del fin[(code, m, str(year))]
+                        changed += 1
                     continue
                 key = (code, m, str(year))
                 v = vals[m]
@@ -383,6 +438,10 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
     for code, years in final.items():
         for year, vals in years.items():
             if vals.get("dividend") is None:
+                old = div.get((code, str(year)))
+                if year in irregular_years[code] and old and old["is_forecast"] == "False" and old.get("source") != "manual":
+                    del div[(code, str(year))]  # 12か月の期は無配（短い期の配当を残さない）
+                    div_changed += 1
                 continue
             key = (code, str(year))
             text = fmt("dividend", vals["dividend"])
@@ -398,8 +457,29 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
     write_csv(data_dir / "dividends.csv", sorted(div.values(), key=lambda r: (r["code"], int(r["year"]))), DIV_HEADERS)
 
     write_recent(data_dir, fin_rows)
+    write_csv(data_dir / "edinet/inferred_splits.csv", sorted(inferred_rows, key=lambda r: (r["code"], r["period_to"])), INFERRED_HEADERS)
+    log(f"記録に無い分割: 当てた{sum(1 for r in inferred_rows if r['status'] == 'applied')}件・候補{sum(1 for r in inferred_rows if r['status'] == 'candidate')}件")
     log(f"組み立て: {len(final)}社、financials.csv {changed}か所・dividends.csv {div_changed}か所を書き換え")
     return notices
+
+
+def later_eps(reps: list[dict], ends: list[dict], splits: list[tuple[date, float]]) -> dict:
+    """{期末: 後の報告書（その期より後に期末がある報告書のうち最も古いもの）の同じ期のEPSを、今の基準にしたもの}。
+    期末〜提出日の分割でEPSの基準が決められない年の確かめに使う（2026-12-25、brain #-635）。"""
+    out, best = {}, {}
+    for rep, es in zip(reps, ends):
+        basis = rep.get("basis_date") or rep["submitted"]
+        f = ed.split_factor(splits, basis - timedelta(days=ed.SPLIT_SUB_DAYS))
+        for rel, e in es.items():
+            if rel == 0:
+                continue
+            v = rep["years"].get(rel, {}).get("eps")
+            if v is None:
+                continue
+            key = (rep["fy_end"], rep["submitted"])
+            if e not in best or key < best[e]:
+                best[e], out[e] = key, v / f
+    return out
 
 
 def write_recent(data_dir: Path, fin_rows: list[dict]):
