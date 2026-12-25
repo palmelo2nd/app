@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=60';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=61';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=60';
-import { registerShellWorker } from './modules/shell.js?v=60';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=60';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=60';
+} from './modules/github.js?v=61';
+import { registerShellWorker } from './modules/shell.js?v=61';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=61';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=61';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=60';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=60';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=60';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=60';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=60';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=60';
+} from './modules/brokerCsv.js?v=61';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=61';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=61';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=61';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=61';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=61';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=60';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=60';
+} from './modules/portfolioScore.js?v=61';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=61';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=60';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=60';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=60';
+} from './modules/scoreConditions.js?v=61';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=61';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=61';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -4170,7 +4170,7 @@ async function openLabelReview(code) {
         const seriesMap = token ? await getLabelFinSeriesMap(token) : new Map();
         if (labelReviewCode !== code) return; // 読み込み中に別の銘柄を開いた
         const series = seriesMap.get(code);
-        labelReviewCalc = series ? calcFinancialScore(series, labelDividendMap.get(code) || [], {}, { industry }) : null;
+        labelReviewCalc = series ? calcFinancialScore(series, labelDividendMap.get(code) || [], {}, { industry, code }) : null;
         renderLabelReviewItems(code);
         renderLabelReviewSeries(series, labelDividendMap.get(code) || [], labelReviewCalc?.details?.finType);
         const valuation = formatLabelValuation(code, series);
@@ -5648,6 +5648,11 @@ async function runFinCalculation() {
             statusEl.textContent = '業績データ（stock/financials_recent.csv）がまだありません。EDINETからの取得（Fetch EDINET Financialsのワークフロー）が動くのを待ってください。';
             return;
         }
+        // 業種で金融の会社の付け方を決めるので、銘柄の一覧が読めないときは計算しない（銀行が一般の会社として減点されるため）
+        if (industryMap.size === 0) {
+            statusEl.textContent = '銘柄の一覧（stock/master.csv）の業種が読めませんでした。金融の会社の点数が正しく出ないため、計算を止めました。しばらくしてからもう一度「計算」を押してください。';
+            return;
+        }
 
         const seriesMap = buildFinancialSeriesMap(parseCsv(recentText));
         const dividendMap = new Map();
@@ -5665,7 +5670,7 @@ async function runFinCalculation() {
             code,
             name: nameMap.get(code) || '',
             labeled: highDivCodes.has(code),
-            ...calcFinancialScore(seriesMap.get(code), dividendMap.get(code) || [], {}, { industry: industryMap.get(code) || '' }),
+            ...calcFinancialScore(seriesMap.get(code), dividendMap.get(code) || [], {}, { industry: industryMap.get(code) || '', code }),
         }));
 
         const noNg = finResults.filter(r => r.ng.length === 0).length;

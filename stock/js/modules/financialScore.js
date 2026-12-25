@@ -71,7 +71,7 @@ export const DEFAULT_FIN_PARAMS = {
 //                    [{ year: number, value: number }]（年昇順でなくてもよい。予想年を含んでよい）
 //   dividends      — [{ year: number, amount: number }]（stock/dividends.csvの該当銘柄分。予想年を含んでよい）
 //   params         — DEFAULT_FIN_PARAMSの一部を上書きするオブジェクト（省略可）
-//   options        — { industry }（master.csvのindustry33_name。金融の型を決める。省略可）
+//   options        — { industry, code }（master.csvのindustry33_nameと銘柄コード。金融の型を決める。省略可）
 
 // (3) メイン機能
 
@@ -81,22 +81,27 @@ export const DEFAULT_FIN_PARAMS = {
  *               点数に入れず、売上の伸びの代わりに経常利益の伸びを見る。利益率・異常時耐性はROE
  *   'finance' — 証券・その他金融（リース・カードなど）。顧客の預かり金や貸付の増加で自己資本比率が低く営業CFが赤字になるのが
  *               普通なので、自己資本比率は金融の基準で採点して減点せず、営業CFは点数に入れない
- *   'nonop'   — 金融の業種でないが、営業利益率が無くROEがある会社（IFRSの商社・日本郵政など11社）。それまでの判定
- *               （営業利益率が無くROEがある銘柄を銀行・保険とみなす）で付けていた点数を変えないため、'finance'と同じ扱いにする
- *               （利益率・異常時耐性はROE、自己資本比率は金融の基準で減点なし、営業CFは評価しない）
+ *   金融の業種でない会社は一般の会社。ただし事業の中身が金融の会社（FIN_PRIMARY_CODES。日本郵政）は'bank'
+ *   （2026-12-26、ご本人決定、brain #-636。それまでは営業利益率が無くROEがある金融でない11社を'nonop'として'finance'と同じに
+ *   扱っていた。商社・製造業などの事業会社は一般の会社の付け方にし、利益率・異常時耐性は営業利益率の代わりにROEで見る）
  *   null      — 一般の会社
  */
-export function finTypeOf(industry, seriesByMetric) {
+export function finTypeOf(industry, seriesByMetric, code = '') {
     const has = key => cleanSeries(seriesByMetric?.[key]).length > 0;
-    if (industry === '銀行業') return 'bank';
+    if (industry === '銀行業' || FIN_PRIMARY_CODES.includes(String(code))) return 'bank';
     if (industry === '保険業') return has('op_margin') ? null : 'bank'; // 代理店（営業利益率がある）は一般の会社
     if (industry === '証券、商品先物取引業' || industry === 'その他金融業') return 'finance';
-    if (!has('op_margin') && has('roe')) return 'nonop';
     return null;
 }
 
+/**
+ * 業種は金融でないが、事業の中身が銀行・保険の会社（銘柄コード）。日本郵政（6178）は東証の業種がサービス業だが、
+ * 連結の資産・負債の大半がゆうちょ銀行の預金とかんぽ生命の保険で、会計上の自己資本比率は3〜5%（銀行と同じ作り）。
+ */
+export const FIN_PRIMARY_CODES = ['6178'];
+
 /** 型の表示名。 */
-export const FIN_TYPE_LABELS = { bank: '銀行・保険', finance: '証券・その他金融', nonop: '営業利益の欄なし' };
+export const FIN_TYPE_LABELS = { bank: '銀行・保険', finance: '証券・その他金融' };
 
 /** xs→ysの折れ線で点数に変換する（xsは昇順。範囲外は端の値）。 */
 export function piecewise(x, { xs, ys }) {
@@ -231,11 +236,13 @@ export function calcFinancialScore(seriesByMetric, dividends, params = {}, optio
     const win = key => lastYears(get(key), p.windowYears);
     const recentAvg = key => mean(lastYears(get(key), p.avgYears).map(pt => pt.value));
 
-    // 金融の型（options.industryはmaster.csvのindustry33_name。無ければ営業利益率が無くROEがある銘柄を銀行・保険とみなす）
-    const finType = finTypeOf(options.industry, seriesByMetric);
+    // 金融の型（options.industryはmaster.csvのindustry33_name、options.codeは銘柄コード）
+    const finType = finTypeOf(options.industry, seriesByMetric, options.code);
     const isBank = finType === 'bank';
-    const isFinance = finType === 'finance' || finType === 'nonop';
-    const useRoe = isBank || get('op_margin').length === 0; // 利益率・異常時耐性をROEで見る
+    const isFinance = finType === 'finance';
+    // 利益率・異常時耐性をROEで見る：銀行・保険と、営業利益の欄が無い会社（IFRSの商社など。売上の計上が総額か純額かで
+    // 利益÷売上が会社・年で比べられないため、税引前利益率ではなくROEにした。2026-12-26、brain #-636）
+    const useRoe = isBank || get('op_margin').length === 0;
     const ng = [];      // 減点理由（表示用）
     let penalty = 0;    // 減点の合計
     const items = {};
