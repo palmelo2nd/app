@@ -1,6 +1,6 @@
 // [RP-DATA] 機能の記号（資料はreport/docs/inbox.md。2026-12-22、brain #-618）
 // (1) インポート
-import { idbGet, idbSet } from './idb.js?v=3';
+import { idbGet, idbSet } from './idb.js?v=4';
 // 端末への保存。報告書の写しはIndexedDB（データベース report）、ほか（トークン・絞り込み・未送信）はlocalStorage。
 // localStorageのキーはすべて report_ で始める（キャッシュ更新で他のアプリに触れないため）。
 
@@ -63,6 +63,10 @@ export function saveFiles(files) {
 export function loadFilter() { return getJSON('report_filter', null); }
 export function saveFilter(f) { safeSet('report_filter', JSON.stringify(f)); }
 
-// 未送信の操作 [{ kind: 'status'|'reply'|'mark', name, ... , at }]
+// 未送信の操作 [{ kind: 'status'|'reply'|'mark'（報告書）|'fav'|'memo-add'|'memo-edit'|'memo-del'（keep.md）, name, ... , at }]
 export function loadPending() { return getJSON('report_pending', []); }
 export function savePending(list) { safeSet('report_pending', JSON.stringify(list)); }
+
+// [RP-KEEP] お気に入りとメモのファイル（app_data/report/keep.md）の写し { sha, text }。小さいのでlocalStorage（2026-12-26、brain #-653）
+export function loadKeep() { return getJSON('report_keep', { sha: null, text: '' }); }
+export function saveKeep(k) { safeSet('report_keep', JSON.stringify(k)); }

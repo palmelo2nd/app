@@ -85,36 +85,191 @@ export function openCount(report) {
 export const APP_TOP = 'アプリ';
 const DEPT_ORDER = ['秘書', 'システム部', '編集部', '情報部', '研究室', '設計部', '企画部', '管理部', '秘書補佐'];
 
-// (4) アウトプット: [1段目, 2段目] か null（受信トレイ）
+// (4) アウトプット: [1段目, 2段目] か [1段目, 2段目, 3段目] か null（受信トレイ）
+// 部署のジャンルに2段目があれば3段目にする（例：情報部 ＞ 調べ物 ＞ 投資・業界。2026-12-26、brain #-653）
 export function folderOf(report) {
     const [g0, g1] = report.genre;
     if (!g0 || g0 === 'その他') return null;
     if (g0 === APP_TOP) return [APP_TOP, g1 || 'その他'];
-    return [report.dept || 'その他', g0];
+    return g1 ? [report.dept || 'その他', g0, g1] : [report.dept || 'その他', g0];
 }
 
-// フォルダの木 [{ name, children: [{ name }] }]。アプリ→部署（呼び名の表の順）→そのほか、2段目は名前順
+// フォルダの木 [{ name, children: [{ name, children: [{ name }] }] }]。アプリ→部署（呼び名の表の順）→そのほか、2段目・3段目は名前順
+// 3段目のある2段目に、3段目の無い報告書（分類の付け忘れ）があれば、3段目に「未分類」を出す
+export const UNSORTED = '未分類';
+// 3段目の並び（調べ物の分類。2026-12-26、ご本人了承の順。ここに無いものは後ろに名前順）
+const SUB_ORDER = ['投資・業界', '食べ物・お店', '旅行・おでかけ', '科学・技術', 'ネット・アプリ', '健康・からだ', '暮らし・制度', '社会・人物'];
 export function folderTree(reports) {
     const m = new Map();
     reports.forEach(r => {
         const f = folderOf(r);
         if (!f) return;
-        if (!m.has(f[0])) m.set(f[0], new Set());
-        m.get(f[0]).add(f[1]);
+        if (!m.has(f[0])) m.set(f[0], new Map());
+        const l2 = m.get(f[0]);
+        if (!l2.has(f[1])) l2.set(f[1], new Set());
+        l2.get(f[1]).add(f[2] || '');
     });
     const rank = (n) => n === APP_TOP ? -1 : (DEPT_ORDER.indexOf(n) + 1 || 99);
-    return [...m.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ja'))
-        .map(name => ({ name, children: [...m.get(name)].sort((a, b) => a.localeCompare(b, 'ja')).map(c => ({ name: c })) }));
+    const byName = (a, b) => a.localeCompare(b, 'ja');
+    return [...m.keys()].sort((a, b) => rank(a) - rank(b) || byName(a, b)).map(name => ({
+        name,
+        children: [...m.get(name).keys()].sort(byName).map(c => {
+            const l3 = m.get(name).get(c);
+            const sub = (n) => SUB_ORDER.indexOf(n) + 1 || 99;
+            const named = [...l3].filter(Boolean).sort((a, b) => sub(a) - sub(b) || byName(a, b));
+            const kids = named.length ? [...named, ...(l3.has('') ? [UNSORTED] : [])] : [];
+            return { name: c, children: kids.map(k => ({ name: k })) };
+        }),
+    }));
 }
 
-// フォルダの鍵（'all'＝すべて、'inbox'＝受信トレイ、'アプリ'、'アプリ/stock' など）に入るか
+// フォルダの鍵（'all'＝すべて、'inbox'＝受信トレイ、'アプリ'、'アプリ/stock'、'情報部/調べ物/投資・業界' など）に入るか
+// 'fav'（お気に入り）・'memo'（メモ）は報告書の中身では決まらないので、ここでは扱わない（app.js）
 export function inFolder(report, key) {
     if (!key || key === 'all') return true;
     const f = folderOf(report);
     if (key === 'inbox') return !f;
     if (!f) return false;
-    const i = key.indexOf('/');
-    return i < 0 ? f[0] === key : (f[0] === key.slice(0, i) && f[1] === key.slice(i + 1));
+    const k = key.split('/');
+    if (k.length === 3 && k[2] === UNSORTED) return f[0] === k[0] && f[1] === k[1] && !f[2];
+    return k.every((x, i) => f[i] === x);
+}
+
+// ===== [RP-SEARCH] 検索（2026-12-26、brain #-653） =====
+// 全角・半角と大文字・小文字を区別しない。空白で区切ると「全部を含む」
+
+export function normalize(s) { return String(s || '').normalize('NFKC').toLowerCase(); }
+export function searchTerms(q) { return normalize(q).split(/\s+/).filter(Boolean); }
+
+// 探す文（題名・部署・ジャンル・本文・やりとり）。報告書ごとに1回だけ作る
+function haystack(r) {
+    if (r._hay === undefined) {
+        r._hay = normalize([r.title, r.dept, r.genre.join('／'), r.body, ...r.entries.map(e => `${e.who} ${e.text}`)].join('\n'));
+    }
+    return r._hay;
+}
+export function matches(r, terms) { const h = haystack(r); return terms.every(t => h.includes(t)); }
+
+// 元の文の中で、言葉に当たった所 [[始め, 終わり（含まない）], …]（全角・半角と大文字・小文字の違いは見ない。表示は元の文字のまま）
+export function hitRanges(text, terms) {
+    let norm = '';
+    const map = [];
+    for (let i = 0; i < text.length; i++) { for (const ch of normalize(text[i])) { norm += ch; map.push(i); } }
+    const out = [];
+    terms.filter(Boolean).forEach(t => {
+        for (let j = norm.indexOf(t); j >= 0; j = norm.indexOf(t, j + 1)) out.push([map[j], map[j + t.length - 1] + 1]);
+    });
+    return out.sort((x, y) => x[0] - y[0]);
+}
+
+// 当たった所の前後（一覧の1行の下に出す）。題名だけに当たったときは本文の頭
+export function snippet(r, terms, before = 24, after = 60) {
+    // 上に出している日付・確認・ジャンル・関連の行は外す
+    const body = r.body.replace(/^# .+$/m, '').split('\n')
+        .filter(l => !/^(?:- )?(?:日付：|\d{4}-\d{2}-\d{2}｜).*確認：/.test(l) && !/^(?:- )?(?:ジャンル|関連|work)：/.test(l)).join('\n');
+    const text = [body, ...r.entries.map(e => e.text)].join('\n')
+        .replace(/[#>*`|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const h = hitRanges(text, terms);
+    if (!h.length) return text.slice(0, before + after);
+    const i = h[0][0];
+    const s = Math.max(0, i - before);
+    return (s > 0 ? '…' : '') + text.slice(s, i + after) + (i + after < text.length ? '…' : '');
+}
+
+// ===== [RP-KEEP] お気に入りとメモ（app_data/report/keep.md。2026-12-26、brain #-653） =====
+// 1つのファイルに両方を置く（スマホとPCで同じものを見るため。報告書の本文は変えない）：
+//   # 報告書のお気に入りとメモ
+//   ## お気に入り
+//   - <報告書のファイル名>｜<付けた日時>
+//   ## メモ
+//   ### <残した日時（秒まで。メモの鍵）>｜<報告書のファイル名>
+//   > 報告書から選んだ文（1行ずつ「> 」）
+//   ひと言（空でもよい）
+
+export const KEEP_PATH = 'report/keep.md';
+const KEEP_HEAD = '# 報告書のお気に入りとメモ';
+const FAV_HEAD = '## お気に入り';
+const MEMO_HEAD = '## メモ';
+const MEMO_RE = /^### (\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?)｜(.+?)\s*$/;
+
+export function emptyKeep() { return [KEEP_HEAD, '', '報告書アプリ（app/code/report）が書く。手で直すときは形を崩さない（2026-12-26、brain #-653）', '', FAV_HEAD, '', MEMO_HEAD, ''].join('\n'); }
+
+// (4) { favs: [{ name, at }], memos: [{ key, at, name, quote, note }] }（メモは新しい順）
+export function parseKeep(text) {
+    const favs = [], memos = [];
+    let sec = '', cur = null;
+    for (const line of String(text || '').replace(/\r\n/g, '\n').split('\n')) {
+        if (line.startsWith('## ')) { sec = line.trim(); cur = null; continue; }
+        if (sec === FAV_HEAD) {
+            const m = line.match(/^- (.+?)(?:｜(.+?))?\s*$/);
+            if (m) favs.push({ name: m[1].trim(), at: (m[2] || '').trim() });
+        } else if (sec === MEMO_HEAD) {
+            const m = line.match(MEMO_RE);
+            if (m) { cur = { key: m[1], at: m[1], name: m[2], quoteLines: [], noteLines: [] }; memos.push(cur); continue; }
+            if (!cur) continue;
+            if (/^>/.test(line)) cur.quoteLines.push(line.replace(/^> ?/, ''));
+            else cur.noteLines.push(line.replace(/^\\#/, '#'));
+        }
+    }
+    const trim = (ls) => ls.join('\n').replace(/^\n+|\n+$/g, '');
+    return {
+        favs,
+        memos: memos.map(m => ({ key: m.key, at: m.at, name: m.name, quote: trim(m.quoteLines), note: trim(m.noteLines) }))
+            .sort((a, b) => b.at.localeCompare(a.at)),
+    };
+}
+
+function writeKeep({ favs, memos }) {
+    const out = [KEEP_HEAD, '', '報告書アプリ（app/code/report）が書く。手で直すときは形を崩さない（2026-12-26、brain #-653）', '', FAV_HEAD, ''];
+    favs.forEach(f => out.push(`- ${f.name}${f.at ? '｜' + f.at : ''}`));
+    if (favs.length) out.push('');
+    out.push(MEMO_HEAD, '');
+    [...memos].sort((a, b) => a.at.localeCompare(b.at)).forEach(m => {
+        out.push(`### ${m.at}｜${m.name}`);
+        String(m.quote || '').replace(/\r\n/g, '\n').trim().split('\n').forEach(l => out.push('> ' + l));
+        const note = keepSanitize(m.note);
+        if (note) out.push(...note.split('\n'));
+        out.push('');
+    });
+    return out.join('\n');
+}
+
+// ひと言の中の「#」で始まる行は、頭に「\」を付ける（見出しに見えないため）。「>」で始まる行は引用に見えるので全角にする
+function keepSanitize(s) {
+    return String(s || '').replace(/\r\n/g, '\n').trim().split('\n')
+        .map(l => (/^#/.test(l) ? '\\' + l : /^>/.test(l) ? '＞' + l.slice(1) : l)).join('\n');
+}
+
+// お気に入りを付ける・外す（on＝true で付ける）。同じなら同じ text を返す
+export function applyFav(text, name, on, at) {
+    const k = parseKeep(text || emptyKeep());
+    const has = k.favs.some(f => f.name === name);
+    if (on === has) return text;
+    k.favs = on ? [...k.favs, { name, at }] : k.favs.filter(f => f.name !== name);
+    return writeKeep(k);
+}
+
+// メモを足す（同じ日時・同じ報告書のメモが既にあれば足さない。送れたのに応答が届かず、もう一度送ったとき）
+export function applyMemoAdd(text, { at, name, quote, note }) {
+    const k = parseKeep(text || emptyKeep());
+    if (k.memos.some(m => m.key === at && m.name === name)) return text;
+    k.memos.push({ key: at, at, name, quote, note: keepSanitize(note) });
+    return writeKeep(k);
+}
+
+export function applyMemoEdit(text, key, note) {
+    const k = parseKeep(text || emptyKeep());
+    const m = k.memos.find(x => x.key === key);
+    if (!m || m.note === keepSanitize(note)) return text;
+    m.note = keepSanitize(note);
+    return writeKeep(k);
+}
+
+export function applyMemoDelete(text, key) {
+    const k = parseKeep(text || emptyKeep());
+    if (!k.memos.some(x => x.key === key)) return text;
+    k.memos = k.memos.filter(x => x.key !== key);
+    return writeKeep(k);
 }
 
 // ===== 書き換える（どれも text → 新しい text。変わらなければ同じ text を返す） =====
@@ -170,7 +325,7 @@ export function applyMark(text, id, mark) {
     return lines.join('\n');
 }
 
-export function nowStr(d = new Date()) {
+export function nowStr(d = new Date(), withSec = false) {
     const p = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}${withSec ? ':' + p(d.getSeconds()) : ''}`;
 }

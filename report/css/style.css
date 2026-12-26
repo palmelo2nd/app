@@ -192,3 +192,31 @@ body {
 .form-btns { display:flex; gap:8px; margin-top:6px; }
 .btn-send { padding:8px 20px; font-size:14px; font-weight:600; border:none; background:#28a745; color:#fff; border-radius:8px; cursor:pointer; font-family:inherit; }
 .new-topic { border-top:1px solid var(--border); padding-top:10px; margin-top:6px; }
+
+/* [RP-SEARCH] 検索（2026-12-26、brain #-653） */
+.search-input { width:100%; font-size:15px; font-family:inherit; padding:9px 12px; border:1px solid var(--border); border-radius:8px; margin-bottom:10px; background:#fff; }
+.search-input:focus { outline:none; border-color:var(--accent); }
+.row-snip { display:block; font-size:12px; color:#555; margin-top:3px; padding-left:52px; line-height:1.5; }
+mark { background:#fff3a3; color:inherit; padding:0 1px; border-radius:2px; }
+
+/* [RP-FOLDER] 3段目（情報部 ＞ 調べ物 ＞ 投資・業界 など） */
+.fd-sub-row { padding-left:10px; }
+.fd-sub-parent { font-size:13px; }
+.fd-sub2 { padding-left:52px; font-size:13px; }
+
+/* [RP-KEEP] お気に入りとメモ */
+.fav-btn { flex:none; width:48px; font-size:20px; line-height:1; border:1px solid var(--border); background:#fff; color:var(--muted); border-radius:8px; cursor:pointer; }
+.fav-btn.on { color:#e0a100; border-color:#e0a100; background:#fff8e1; }
+.row-fav { color:#e0a100; margin-right:4px; }
+.memo-card { padding:10px 16px; border-bottom:1px solid var(--border); }
+.memo-head { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:4px; }
+.memo-link { border:none; background:none; padding:0; color:var(--accent); font-size:14px; font-weight:600; cursor:pointer; text-align:left; font-family:inherit; }
+.memo-quote { border-left:3px solid #e0a100; background:#fffbea; padding:6px 10px; margin:4px 0; font-size:14px; line-height:1.6; word-break:break-word; }
+.memo-note { font-size:14px; line-height:1.6; margin:4px 0; }
+.memo-form h3 { font-size:15px; color:var(--navy); margin-bottom:6px; }
+.memo-form textarea { width:100%; font-size:15px; font-family:inherit; padding:8px; border:1px solid var(--border); border-radius:8px; margin-top:6px; }
+.memo-count { margin:-4px 0 10px 4px; }
+mark.memo-mark { background:#ffd98a; }
+#memo-bar { display:none; position:fixed; left:0; right:0; bottom:16px; text-align:center; z-index:30; pointer-events:none; }
+#memo-bar.show { display:block; }
+#memo-bar button { pointer-events:auto; box-shadow:0 2px 8px rgba(0,0,0,.25); padding:12px 28px; font-size:15px; }
