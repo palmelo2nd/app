@@ -1,16 +1,16 @@
 // shogi（将棋検討）の画面。2026-12-01、brain #-229。資料：shogi/CLAUDE.md の機能の索引
 // キャッシュバスティング：JS・CSSを直したら、下のimportの「?v=N」と index.html の <link>・<script> を同じ新しい値にそろえる
 // 現在のバージョン: 5
-import * as S from './modules/shogi.js?v=5';
-import * as T from './modules/tree.js?v=5';
-import { parseKif, toKif } from './modules/kif.js?v=5';
-import { createEngine } from './modules/engine.js?v=5';
-import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=5';
-import * as store from './modules/storage.js?v=5';
-import * as C from './modules/crypto.js?v=5';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=5';
-import * as P from './modules/problem.js?v=5';
-import * as W from './modules/wars.js?v=5';
+import * as S from './modules/shogi.js?v=6';
+import * as T from './modules/tree.js?v=6';
+import { parseKif, toKif } from './modules/kif.js?v=6';
+import { createEngine } from './modules/engine.js?v=6';
+import { fetchFile, saveFile, deleteFile } from './modules/github.js?v=6';
+import * as store from './modules/storage.js?v=6';
+import * as C from './modules/crypto.js?v=6';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=6';
+import * as P from './modules/problem.js?v=6';
+import * as W from './modules/wars.js?v=6';
 
 const VERSION = new URL(import.meta.url).searchParams.get('v');
 const OWNER = 'palmelo2nd';
@@ -306,7 +306,7 @@ function renderCandidates() {
         row.className = 'candidate';
         const mark = document.createElement('span');
         mark.className = 'main-mark';
-        mark.textContent = inProb && P.isWrong(state.note, cid) ? '誤り' : i === 0 ? '本筋' : `変化${i}`;
+        mark.textContent = inProb && P.isWrong(state.note, cid) ? '誤り' : inProb && child.alt ? '別解' : i === 0 ? '本筋' : `変化${i}`;
         const btn = document.createElement('button');
         btn.className = 'btn-sub btn-small move-btn';
         btn.textContent = S.moveLabel(pos, child.move, prevMove) + (child.comment ? '　＊' : '');
@@ -987,7 +987,8 @@ function openProblem(no) {
     state.prob = { no, phase: 'solve', recorded: false, message: '', tone: '' };
     store.savePview({ mode: 'prob', bookId: state.book.id, no });
     state.flipped = P.attackerOf(p) === S.WHITE;  // 攻め方を手前に
-    const note = { id: `p:${state.book.id}:${no}`, name: state.book.name, start: p.start, root: p.root, next: p.next, nodes: p.nodes };
+    // 木は写しを使う（別解の手を足しても本の中身を変えないため）
+    const note = { id: `p:${state.book.id}:${no}`, name: state.book.name, start: p.start, root: p.root, next: p.next, nodes: structuredClone(p.nodes) };
     openNote(note, null);
     renderProbList();
 }
@@ -1021,9 +1022,10 @@ function onProbMove(usi) {
         else { state.sel = null; renderBoard(); }
         return;
     }
-    if (currentPos().turn !== P.attackerOf(state.note)) return;
+    if (pr.busy || currentPos().turn !== P.attackerOf(state.note)) return;
     const label = S.moveLabel(currentPos(), usi, state.path.length > 1 ? currentNode().move : null);
     const res = P.attempt(state.note, at, usi, state.book.kind);
+    if (res.result === 'miss' && state.book.kind === 'tsume') { onAltMove(at, usi, label); return; }
     if (res.result === 'miss' || res.result === 'wrong') {
         record(false);
         const why = res.result === 'wrong' ? state.note.nodes[res.id].comment.replace(/^【誤】/, '') : '本の手順にない手です';
@@ -1033,16 +1035,7 @@ function onProbMove(usi) {
         render();
         return;
     }
-    if (res.result === 'solved') {
-        const path = [...state.path, res.id, ...(res.reply ? [res.reply] : [])];
-        const ok = !pr.recorded;
-        record(true);
-        state.prob.phase = 'answer';
-        pr.message = ok ? '正解です。下の解説を確かめてください' : '正解です（一度間違えたので、記録は不正解のまま）';
-        pr.tone = 'ok';
-        setPath(path);
-        return;
-    }
+    if (res.result === 'solved') { solved([...state.path, res.id, ...(res.reply ? [res.reply] : [])], ''); return; }
     // 合っている：攻め方の手を見せてから、玉方が応じる
     pr.message = `${label}、正しい手です`;
     pr.tone = '';
@@ -1052,6 +1045,87 @@ function onProbMove(usi) {
         pr.message = `${label}、正しい手です。続けてください`;
         setPath([...state.path, res.reply]);
     }, 450);
+}
+
+function solved(path, note) {
+    const pr = state.prob;
+    const ok = !pr.recorded;
+    record(true);
+    pr.phase = 'answer';
+    pr.message = (ok ? '正解です。' : '正解です（一度間違えたので、記録は不正解のまま）。') + note + '下の解説を確かめてください';
+    pr.tone = 'ok';
+    setPath(path);
+}
+
+// 詰将棋で本の手順に無い攻め方の手：詰みを探して別解か確かめる（2026-12-27、報告書の返信#1）。
+// 別解なら、その手と玉方のいちばん長く逃れる応手を木に足して続ける（足した手は本には残らない）
+async function onAltMove(at, usi, label) {
+    const pr = state.prob;
+    const pos = currentPos();
+    const budget = P.lengthOf(state.note) - (state.path.length - 1);
+    pr.busy = true;
+    pr.message = `${label}は本の手順にない手です。詰むか確かめています…`;
+    pr.tone = '';
+    state.sel = null;
+    render();
+    const r = await mateCall('check', pos, usi, budget);
+    pr.busy = false;
+    if (state.prob !== pr || pr.phase !== 'solve') return;
+    if (!r.ok) {
+        record(false);
+        pr.message = `${label}は不正解です。${r.reason}`;
+        pr.tone = 'ng';
+        render();
+        return;
+    }
+    const { id } = T.addMove(state.note, at, usi);
+    state.note.nodes[id].alt = true;
+    if (r.mate) { solved([...state.path, id], '本とは違う詰め方（別解）です。'); return; }
+    pr.message = `${label}、別解です（本の手順とは違いますが詰みます）`;
+    setPath([...state.path, id]);
+    pr.busy = true;
+    const reply = await mateCall('defend', S.playUsi(pos, usi), null, budget - 1);
+    pr.busy = false;
+    if (state.prob !== pr || pr.phase !== 'solve' || !reply) return;
+    const { id: rid } = T.addMove(state.note, id, reply);
+    state.note.nodes[rid].alt = true;
+    pr.message = `${label}、別解です。続けてください`;
+    setPath([...state.path, rid]);
+}
+
+// 詰みの探索は重いので、別の働き手（js/mate_worker.js）で行う。作れないときはこの画面で行う（時間の上限は短い）
+let mateWorker = null;
+let mateSeq = 0;
+const mateWaiters = new Map();  // id → { resolve, args }
+function mateLocal({ type, pos, usi, budget }) {
+    return type === 'check' ? P.checkAltMove(pos, usi, budget) : P.longestDefense(pos, budget);
+}
+function mateFallback() {
+    mateWorker = false;
+    for (const [id, w] of mateWaiters) { mateWaiters.delete(id); w.resolve(mateLocal(w.args)); }
+}
+function mateCall(type, pos, usi, budget) {
+    const args = { type, pos, usi, budget };
+    if (mateWorker === null) {
+        try {
+            mateWorker = new Worker(new URL('./mate_worker.js?v=6', import.meta.url), { type: 'module' });
+            mateWorker.onmessage = (event) => {
+                const w = mateWaiters.get(event.data.id);
+                mateWaiters.delete(event.data.id);
+                w?.resolve(event.data.result);
+            };
+            mateWorker.onerror = (event) => { console.warn('詰みの探索の働き手を使えません', event.message); event.preventDefault?.(); mateFallback(); };
+        } catch (error) {
+            console.warn('詰みの探索の働き手を作れません', error);
+            mateWorker = false;
+        }
+    }
+    if (!mateWorker) return new Promise((resolve) => setTimeout(() => resolve(mateLocal(args)), 30));
+    return new Promise((resolve) => {
+        const id = ++mateSeq;
+        mateWaiters.set(id, { resolve, args });
+        mateWorker.postMessage({ id, type, sfen: S.toSfen(pos), usi, budget });
+    });
 }
 
 function onShowAnswer() {

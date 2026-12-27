@@ -111,7 +111,14 @@ const STEP = {
     N: [[1, -2], [-1, -2]],
     P: [[0, -1]],
 };
+// 駒ごとの動きは同じなので覚えておく（詰みの探索で何度も呼ぶため。2026-12-27）
+const VECTOR_CACHE = new Map();
 function moveVectors(piece) {
+    let v = VECTOR_CACHE.get(piece);
+    if (!v) { v = makeVectors(piece); VECTOR_CACHE.set(piece, v); }
+    return v;
+}
+function makeVectors(piece) {
     const base = baseOf(piece);
     const promoted = isPromoted(piece);
     const v = [];  // [df, dr, slide]
@@ -193,22 +200,26 @@ function findKing(pos, side) {
 }
 
 // side の玉に相手の駒が利いているか
+// 玉から8方向へ見て最初に当たった相手の駒と、桂の跳ぶ位置だけを調べる（盤全体を見ないので速い。2026-12-27）
+const DIRS8 = [[1, 1], [0, 1], [-1, 1], [1, 0], [-1, 0], [1, -1], [0, -1], [-1, -1]];
 export function inCheck(pos, side) {
     const k = findKing(pos, side);
     if (!k) return false;
-    for (let rank = 1; rank <= 9; rank++) {
-        for (let file = 1; file <= 9; file++) {
-            const p = pieceAt(pos, file, rank);
-            if (!p || ownerOf(p) === side) continue;
-            for (const [df, dr, slide] of moveVectors(p)) {
-                let f = file + df, r = rank + dr;
-                while (inBoard(f, r)) {
-                    if (f === k.file && r === k.rank) return true;
-                    if (pieceAt(pos, f, r) || !slide) break;
-                    f += df; r += dr;
-                }
+    for (const [df, dr] of DIRS8) {
+        let f = k.file + df, r = k.rank + dr, dist = 1;
+        while (inBoard(f, r)) {
+            const p = pieceAt(pos, f, r);
+            if (p) {
+                if (ownerOf(p) !== side && moveVectors(p).some(([vf, vr, slide]) => vf === -df && vr === -dr && (slide || dist === 1))) return true;
+                break;
             }
+            f += df; r += dr; dist++;
         }
+    }
+    const knight = side === BLACK ? 'n' : 'N';
+    for (const [vf, vr] of moveVectors(knight)) {
+        const f = k.file - vf, r = k.rank - vr;
+        if (inBoard(f, r) && pieceAt(pos, f, r) === knight) return true;
     }
     return false;
 }
