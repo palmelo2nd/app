@@ -349,7 +349,8 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
             continue
         rep = {"doc_id": doc_id, "code": rows[0]["code"], "fy_end": date.fromisoformat(rows[0]["fy_end"]),
                "submitted": date.fromisoformat(rows[0]["submitted"]),
-               "basis_date": date.fromisoformat(rows[0].get("basis_date") or rows[0]["submitted"]), "has_opinc": rows[0]["has_opinc"] == "1", "years": {}}
+               "basis_date": date.fromisoformat(rows[0].get("basis_date") or rows[0]["submitted"]), "has_opinc": rows[0]["has_opinc"] == "1", "years": {},
+               "correction": d.get("doc_type") == "130"}
         rep["periods"] = {}
         for r in rows:
             rep["years"][int(r["rel"])] = {f: ed.num(r.get(f)) for f in ed.RAW_FIELDS}
@@ -397,9 +398,18 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
         if applied:
             code_splits = sorted(code_splits + applied)
         ref_eps = later_eps(reps, ends, code_splits)
+        # 1回目で各年の配当・EPSを出し、2回目で期末〜提出日に分割がある年の基準を、前の年の欄の書き直しで見分ける
+        # （2026-12-28、brain #-678。378Aヒット2026年6月期のEPSが二重に割られていた。配当は今の値では見分けられず未対応）
+        # 分割の年が続く会社（3038）は前の年の値が1回目では誤るので、値が落ち着くまで繰り返す（検査役が見つけた）
+        first = ed.combine(reps, [ed.adjust(rep, code_splits, es, skip, ref_eps)[0] for rep, es in zip(reps, ends)], skip)[0]
+        for _ in range(MAX_CONTEXT_PASSES):
+            out = [ed.adjust(rep, code_splits, es, skip, ref_eps, year_context(first, es)) for rep, es in zip(reps, ends)]
+            again = ed.combine(reps, [a for a, _ in out], skip)[0]
+            if again == first:
+                break
+            first = again
         adjusted = []
-        for rep, es in zip(reps, ends):
-            a, notes = ed.adjust(rep, code_splits, es, skip, ref_eps)
+        for rep, (a, notes) in zip(reps, out):
             adjusted.append(a)
             notices += [{"code": code, "doc_id": rep["doc_id"], "message": m, "date": now[:10]} for m in notes]
         final[code], notes = ed.combine(reps, adjusted, skip)
@@ -465,6 +475,16 @@ def build(data_dir: Path, values: dict, docs: dict, now: str, log) -> list[dict]
     log(f"記録に無い分割: 当てた{sum(1 for r in inferred_rows if r['status'] == 'applied')}件・候補{sum(1 for r in inferred_rows if r['status'] == 'candidate')}件")
     log(f"組み立て: {len(final)}社、financials.csv {changed}か所・dividends.csv {div_changed}か所を書き換え")
     return notices
+
+
+MAX_CONTEXT_PASSES = 5  # year_context の繰り返しの上限
+
+
+def year_context(first: dict, es: dict) -> dict:
+    """報告書の前の年（欄1の期末の年）のEPS・配当（組み立ての値、今の基準）。adjust の ctx（2026-12-28、brain #-678）。"""
+    y, py = es[0].year, es.get(1, ed.year_end_for(es[0], 1)).year
+    prev = first.get(py, {}) if py != y else {}
+    return {"prev_eps": prev.get("eps"), "prev_div": prev.get("dividend")}
 
 
 def later_eps(reps: list[dict], ends: list[dict], splits: list[tuple[date, float]]) -> dict:

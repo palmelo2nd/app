@@ -339,8 +339,22 @@ def split_factor(splits: list[tuple[date, float]], after: date) -> float:
     return f
 
 
+def restated_basis(prev_today, col, f_ye: float, f_sub: float):
+    """前の年の欄（col、報告書のそのまま）が、どの基準で書かれているか。prev_today は前の年の値を今の基準にしたもの。
+    提出日の基準（期末〜提出日の分割まで反映）なら "sub"、期末の基準なら "ye"、決められなければ None（2026-12-28、brain #-678）。"""
+    if not prev_today or not col or prev_today * col <= 0:
+        return None
+    d_sub = abs(math.log(col / (prev_today * f_sub)))
+    d_ye = abs(math.log(col / (prev_today * f_ye)))
+    if d_sub <= BASIS_TOLERANCE and d_sub < d_ye:
+        return "sub"
+    if d_ye <= BASIS_TOLERANCE and d_ye < d_sub:
+        return "ye"
+    return None
+
+
 def adjust(rep: dict, splits: list[tuple[date, float]], ends: dict | None = None, skip=frozenset(),
-           ref_eps: dict | None = None) -> tuple[dict, list[str]]:
+           ref_eps: dict | None = None, ctx: dict | None = None) -> tuple[dict, list[str]]:
     """1冊の報告書（values.csvの行をまとめたもの）の各年を、今の株数の基準にそろえる。
     rep: {code, fy_end(date), submitted(date), basis_date(date), has_opinc, years: {rel: {field: float or None}}}
     返り値: ({year: {metric: 値}}, 知らせ)。metric は financials.csv の名前と dividend（1株配当）。
@@ -351,7 +365,11 @@ def adjust(rep: dict, splits: list[tuple[date, float]], ends: dict | None = None
     - EPS：会計の決まりで、報告書の提出日までの分割を反映した額（basis_dateは訂正なら元の提出日）。
       提出日より後の分割で割る。期末〜提出日に分割がある年は、単体の配当性向で確かめ、決められなければ
       後の報告書の同じ期のEPS（ref_eps、今の基準）に近いほうを採る（2026-12-25、brain #-635）
-    ends: {rel: その欄の期末}（column_ends。無ければ1年ずつ）。skip: 書かない短い期の期末"""
+    ends: {rel: その欄の期末}（column_ends。無ければ1年ずつ）。skip: 書かない短い期の期末
+    ctx: 期末〜提出日に分割がある年の基準の見分けに使う、前の年のEPS・配当（今の基準）{prev_eps, prev_div}
+      （2026-12-28、brain #-678）。倍率kが1のとき、報告書が分割後の額で書いた（378Aヒット2026年6月期：EPS 70.42円）
+      のか当時の額のままなのかが決まらないため、前の年の欄が分割の分だけ書き直されていれば提出日の基準とみる
+"""
     out, notes = {}, []
     basis = rep.get("basis_date") or rep["submitted"]
     for rel, v in rep["years"].items():
@@ -376,23 +394,43 @@ def adjust(rep: dict, splits: list[tuple[date, float]], ends: dict | None = None
                         o["dividend"] = dv / f_ye
                     else:
                         o["dividend"] = mixed / f_ye
+                elif abs(f_ye / f_sub - 1) > 1e-9 and restated_basis(
+                        (ctx or {}).get("prev_div"), rep["years"].get(1, {}).get("dividend"), f_ye, f_sub) == "sub":
+                    # 期末〜提出日に分割：前の年の配当の欄まで分割後の額へ書き直した会社は、当期も分割後の額
+                    # （2497・3191・7717・9780）。書き直していない会社は当時の額とみる（多くの会社。ただし378Aは例外）
+                    o["dividend"] = dv / f_sub
                 else:
                     o["dividend"] = dv / f_ye
             eps = v.get("eps")
+            eps_by_col = None
+            if abs(f_ye / f_sub - 1) > 1e-9:
+                eps_by_col = restated_basis((ctx or {}).get("prev_eps"), rep["years"].get(1, {}).get("eps"), f_ye, f_sub)
             if eps is not None:
                 if abs(f_ye / f_sub - 1) < 1e-9:
+                    o["eps"] = eps / f_sub
+                elif eps_by_col == "sub":
+                    # 前の年の欄を分割の分だけ書き直していれば、会計の決まりどおり提出日の基準（378A・カプコン2021年など）。
+                    # 書き直していないように見えるときは前の年の値の誤りもありうるので、下の確かめに回す
                     o["eps"] = eps / f_sub
                 else:
                     # 期末〜提出日に分割：報告書のEPSと当時の額の倍率 k＝配当÷（単体の配当性向×単体EPS）
                     k = dv / (pr * en) if dv and pr and en and pr > 0 and en > 0 else None
+                    # 順は、k が分割の比率 → 後の報告書の同じ期のEPS → k が1。k が1は、配当も分割後の額で書いた会社
+                    # （378A）と見分けられないので最後にする（2026-12-28、brain #-678。6586の2017年。検査役が見つけた）
+                    # 訂正の報告書は、元の提出日が分からず提出日を基準の日にしているものがあり（8739の2022年）、
+                    # 後の報告書と比べると誤るので、今までどおり k が1を先に見る
+                    ref = (ref_eps or {}).get(ye)
+                    k1 = k is not None and abs(k - 1) <= BASIS_TOLERANCE
                     if k is not None and abs(k / (f_ye / f_sub) - 1) <= BASIS_TOLERANCE:
                         o["eps"] = eps / f_sub      # 提出日の基準（会計の決まりどおり）
-                    elif k is not None and abs(k - 1) <= BASIS_TOLERANCE:
+                    elif k1 and rep.get("correction"):
                         o["eps"] = eps / f_ye       # 当時のまま
-                    elif (ref := (ref_eps or {}).get(ye)) and ref * eps > 0 and min(
+                    elif ref and ref * eps > 0 and min(
                             abs(math.log((eps / f_sub) / ref)), abs(math.log((eps / f_ye) / ref))) <= BASIS_TOLERANCE:
                         # 後の報告書の同じ期のEPS（会計の決まりで分割を反映して書き直す）に近いほうを採る
                         o["eps"] = eps / f_sub if abs(math.log((eps / f_sub) / ref)) <= abs(math.log((eps / f_ye) / ref)) else eps / f_ye
+                    elif k1:
+                        o["eps"] = eps / f_ye       # 当時のまま
                     else:
                         kt = "配当性向が無く確かめられない" if k is None else f"倍率{k:.3f}"
                         notes.append(f"{year}年のEPSの分割の基準が決められません（{kt}、期末〜提出日の分割{f_ye / f_sub:g}倍）")
