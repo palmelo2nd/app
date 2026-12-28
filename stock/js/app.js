@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=62';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=63';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=62';
-import { registerShellWorker } from './modules/shell.js?v=62';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=62';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=62';
+} from './modules/github.js?v=63';
+import { registerShellWorker } from './modules/shell.js?v=63';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=63';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=63';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=62';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=62';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=62';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=62';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=62';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=62';
+} from './modules/brokerCsv.js?v=63';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=63';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=63';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=63';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=63';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=63';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=62';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=62';
+} from './modules/portfolioScore.js?v=63';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=63';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=62';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=62';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=62';
+} from './modules/scoreConditions.js?v=63';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=63';
+import { mergeYutai, filterYutai } from './modules/yutai.js?v=63';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -6098,6 +6098,16 @@ function renderScoreIndustryBars(container, items, axisMax) {
     });
 }
 
+/**
+ * [ST-SCORE] 利回り(補)の表示。投資金額(補)が0円（実現益で購入代金を回収済み）なら数値の代わりに「回収済み」と出す
+ * （2026-12-28、brain #-679）。
+ */
+function formatYieldAdj(pct, investAmount, investAmountAdj) {
+    if (pct != null && Number.isFinite(pct)) return `${pct.toFixed(2)}%`;
+    if (investAmount > 0 && Number.isFinite(investAmountAdj) && investAmountAdj <= 0) return '回収済み';
+    return '－';
+}
+
 /** 銘柄一覧テーブルを描画する（スコア対象行、投資金額降順）。 */
 function renderScoreStockTable(container, rows) {
     const table = document.createElement('table');
@@ -6123,7 +6133,7 @@ function renderScoreStockTable(container, rows) {
             Number.isFinite(r.investAmountAdj) ? Math.round(r.investAmountAdj).toLocaleString('ja-JP') : '－',
             r.dividendPerShare ?? '－',
             r.dividendYear ? `${r.dividendYear}（${r.dividendLabel}）` : '－',
-            r.yieldAdjPct != null ? `${r.yieldAdjPct.toFixed(2)}%` : '－',
+            formatYieldAdj(r.yieldAdjPct ?? r.yieldPctAdj, r.investAmount, r.investAmountAdj),
             r.defensiveScore != null ? r.defensiveScore.toFixed(1) : '－',
         ];
         values.forEach(v => {
@@ -6148,7 +6158,7 @@ function buildScoreSummaryHtml(score) {
         `投資金額(補): ${Math.round(score.totalInvestAdj).toLocaleString('ja-JP')}円 / ` +
         `年間配当: ${Math.round(score.totalDividend).toLocaleString('ja-JP')}円` +
         `（月間配当: ${Math.round(score.totalDividend / 12).toLocaleString('ja-JP')}円）<br>` +
-        `配当利回り: ${score.yieldPct.toFixed(2)}% / 配当利回り(補): ${score.yieldAdjPct.toFixed(2)}%<br>` +
+        `配当利回り: ${score.yieldPct.toFixed(2)}% / 配当利回り(補): ${formatYieldAdj(score.yieldAdjPct, score.totalInvest, score.totalInvestAdj)}<br>` +
         `目標配当達成率: ${score.achievementPct.toFixed(1)}%（推進系予算${score.budgetGrowth.toFixed(1)}点／防衛系予算${score.budgetRisk.toFixed(1)}点）<br>` +
         `<strong>スコア合計: ${score.scoreTotal.toFixed(1)} / ${score.scoreMax}</strong><br>` +
         `推進系 ${score.scoreGrowthTotal.toFixed(1)}/${score.budgetGrowth.toFixed(1)}` +
@@ -7060,7 +7070,7 @@ function renderSuggestTable(container, ranked, topN) {
     const table = document.createElement('table');
     table.className = 'data-table';
 
-    const cols = ['コード', '銘柄名', '業種', '株価', '購入株数', '投資金額', '配当(合計)', '利回り', '利回り(補)', 'Δ総スコア', 'Δ配当', 'Δ業種', 'Δ銘柄', 'Δdefensive', '追加後スコア'];
+    const cols = ['コード', '銘柄名', '業種', '株価', '購入株数', '投資金額', '配当(合計)', '利回り', '利回り(補)', '回収済み', 'Δ総スコア', 'Δ配当', 'Δ業種', 'Δ銘柄', 'Δdefensive', '追加後スコア'];
     const thead = document.createElement('thead');
     const hRow = document.createElement('tr');
     cols.forEach(label => {
@@ -7089,7 +7099,9 @@ function renderSuggestTable(container, ranked, topN) {
                 Math.round(r.investAmount).toLocaleString('ja-JP'),
                 Math.round(r.dividendAmount).toLocaleString('ja-JP'),
                 r.yieldPct != null ? `${r.yieldPct.toFixed(2)}%` : '－',
-                r.yieldPctAdj != null ? `${r.yieldPctAdj.toFixed(2)}%` : '－',
+                formatYieldAdj(r.yieldPctAdj, r.combinedInvestAmount, r.investAmountAdj),
+                // 回収済みの印と余りの額（買う前の状態。2026-12-28、brain #-679）
+                r.recoveredBefore ? `回収済み（余り${Math.round(r.surplusBefore).toLocaleString('ja-JP')}円）` : '',
                 `${r.deltaTotal >= 0 ? '+' : ''}${r.deltaTotal.toFixed(2)}`,
                 `${r.deltaYield >= 0 ? '+' : ''}${r.deltaYield.toFixed(2)}`,
                 `${r.deltaIndustry >= 0 ? '+' : ''}${r.deltaIndustry.toFixed(2)}`,

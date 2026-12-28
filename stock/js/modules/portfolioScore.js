@@ -130,7 +130,7 @@ export function buildScoreTargetRows(holdingsRows, context, params) {
     const targetSelection = params.targetSelection || { owners: null, brokers: null, accounts: null };
     const dividendYears = new Set(params.dividendYearWindow || []);
 
-    return (holdingsRows || [])
+    const rows = (holdingsRows || [])
         .filter(row => matchesAccountSelection(row, targetSelection))
         .map(row => {
             const industry = industryMap.get(row.code) || null;
@@ -145,10 +145,8 @@ export function buildScoreTargetRows(holdingsRows, context, params) {
             const dividendAmount = Number.isFinite(shares) && Number.isFinite(dividendPerShare) ? shares * dividendPerShare : 0;
 
             const realizedPnl = realizedPnlMap.get(`${row.owner}|${row.code}`) || 0;
-            const investAmountAdj = Number.isFinite(investAmount) ? investAmount - Math.max(0, realizedPnl) : NaN;
 
             const yieldPct = Number.isFinite(investAmount) && investAmount > 0 ? (dividendAmount / investAmount) * 100 : null;
-            const yieldAdjPct = Number.isFinite(investAmountAdj) && investAmountAdj > 0 ? (dividendAmount / investAmountAdj) * 100 : null;
 
             const defensiveScoreRaw = defensiveScoreMap.get(row.code);
             const defensiveScore = Number.isFinite(Number(defensiveScoreRaw)) ? Number(defensiveScoreRaw) : null;
@@ -159,14 +157,57 @@ export function buildScoreTargetRows(holdingsRows, context, params) {
                 dividendPerShare: Number.isFinite(dividendPerShare) ? dividendPerShare : null,
                 dividendYear: picked ? picked.year : null,
                 dividendLabel: picked ? picked.label : null,
-                investAmount, investAmountAdj, dividendAmount,
-                yieldPct, yieldAdjPct,
+                investAmount, dividendAmount,
+                yieldPct,
                 realizedPnl,
                 defensiveScore,
             };
-        })
+        });
+
+    applyRealizedGains(rows);
+
+    return rows
         .filter(row => row.industry && !['', '-', '0'].includes(row.industry))
         .filter(row => row.dividendYear !== null && dividendYears.has(row.dividendYear));
+}
+
+/**
+ * [ST-SCORE] 回収済みの扱い（2026-12-28、brain #-679。仕様は office/works/261228_stockの回収済み銘柄の優先.md）。
+ * 正の実現益を「所有者×コード」ごとに1回だけ、その組の保有行の投資金額へ順に当て、投資金額(補)を0円で止める
+ * （それまでは行ごとに実現益を丸ごと引いていたため、マイナスの投資金額(補)が点の計算をゆがめ、同じ所有者×
+ * コードが複数の口座にあると二重に引いていた）。当てきれなかった分（余り＝max(0, 実現益−今の保有の買付額)）は
+ * その組の最初の行のrealizedSurplusに持たせる（ほかの行は0。合算すれば組ごとに1回分になる）。
+ * 実現益が今の保有の買付額以上の組は、すべての行をrecovered:trueにする。
+ *
+ * (2) インプット: rows — buildScoreTargetRowsの途中の行（investAmount・realizedPnl・dividendAmountを持つ）
+ * (3) メイン: 所有者×コードでまとめ、実現益を順に当てて投資金額(補)・利回り(補)・余り・回収済みを書き込む
+ * (4) アウトプット: なし（rowsの各要素にinvestAmountAdj・yieldAdjPct・realizedSurplus・recoveredを足す）
+ */
+function applyRealizedGains(rows) {
+    const groups = new Map();
+    rows.forEach(r => {
+        const key = `${r.owner}|${r.code}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(r);
+    });
+    groups.forEach(groupRows => {
+        let remaining = Math.max(0, groupRows[0].realizedPnl || 0);
+        const groupInvest = groupRows.reduce((s, r) => s + (Number.isFinite(r.investAmount) ? r.investAmount : 0), 0);
+        const recovered = remaining > 0 && remaining >= groupInvest;
+        groupRows.forEach(r => {
+            if (Number.isFinite(r.investAmount)) {
+                const used = Math.min(remaining, Math.max(0, r.investAmount));
+                r.investAmountAdj = r.investAmount - used;
+                remaining -= used;
+            } else {
+                r.investAmountAdj = NaN;
+            }
+            r.yieldAdjPct = Number.isFinite(r.investAmountAdj) && r.investAmountAdj > 0 ? (r.dividendAmount / r.investAmountAdj) * 100 : null;
+            r.recovered = recovered;
+            r.realizedSurplus = 0;
+        });
+        groupRows[0].realizedSurplus = remaining;
+    });
 }
 
 // ===== 2026-08-29、スコア体系を「推進系（実質利回り＋目標配当達成率）／防衛系（業種分散＋銘柄集中＋DEF）」の
@@ -201,8 +242,9 @@ export function calcAxisBudgets(achievementRate, { growthMax = 140, growthMin = 
 }
 
 /** 配当利回りの達成比率（0〜1）。yieldBad%以下=0、yieldGood%以上=1、間は線形補間（閾値ロジックは旧実装のまま）。 */
-export function scoreDividendYieldRatio(totalInvest, totalDividend, { yieldGood, yieldBad }) {
-    if (!(totalInvest > 0)) return { yieldPct: 0, ratio: 0 };
+export function scoreDividendYieldRatio(totalInvest, totalDividend, { yieldGood, yieldBad }, allRecovered = false) {
+    // 2026-12-28（brain #-679）：投資金額(補)の合計が0円（持っている銘柄が全部回収済み）なら満点。yieldPctはnull（表示は「回収済み」）
+    if (!(totalInvest > 0)) return allRecovered ? { yieldPct: null, ratio: 1 } : { yieldPct: 0, ratio: 0 };
     const yieldPct = (totalDividend / totalInvest) * 100;
     return { yieldPct, ratio: clamp01((yieldPct - yieldBad) / (yieldGood - yieldBad)) };
 }
@@ -323,7 +365,7 @@ export function calcPortfolioScore(rows, allCategories, params) {
     const totalDividend = rows.reduce((s, r) => s + (r.dividendAmount || 0), 0);
 
     const yieldRaw = totalInvest > 0 ? (totalDividend / totalInvest) * 100 : 0;
-    const yieldResult = scoreDividendYieldRatio(totalInvestAdj, totalDividend, params);
+    const yieldResult = scoreDividendYieldRatio(totalInvestAdj, totalDividend, params, totalInvest > 0 && totalInvestAdj <= 0);
     const industryRatio = scoreIndustryConcentrationRatio(rows, allCategories, params);
     // 2026-09-18：REIT（REIT指数連動ETF等、industry33_name==='REIT'）は銘柄集中の減点対象から除外する。
     // REIT自体が複数銘柄に分散されたインデックスであり、個別株と同列の「1銘柄への集中リスク」とは
@@ -457,10 +499,16 @@ export function buildCandidateRow(code, info, minInvestAmount, existing) {
 
     const existingShares = existing && Number.isFinite(existing.shares) ? existing.shares : 0;
     const existingInvestAmount = existing && Number.isFinite(existing.investAmount) ? existing.investAmount : 0;
-    const existingInvestAmountAdj = existing && Number.isFinite(existing.investAmountAdj) ? existing.investAmountAdj : 0;
+    const existingInvestAmountAdj = existing && Number.isFinite(existing.investAmountAdj) ? Math.max(0, existing.investAmountAdj) : 0;
+    // 2026-12-28（brain #-679）：余りの実現益（existing.realizedSurplus）を新規分に当てる。新規分の投資金額(補)＝
+    // max(0, 新規の投資金額−余り)、使い残した余りはrealizedSurplusとして返す（SIMが次のラウンドへ持ち越す）
+    const surplusBefore = existing && existing.realizedSurplus > 0 ? existing.realizedSurplus : 0;
+    const surplusUsed = Math.min(surplusBefore, investAmount);
+    const newInvestAmountAdj = investAmount - surplusUsed;
+    const recoveredBefore = !!(existing && (existing.recovered || surplusBefore > 0));
     const combinedShares = shares + existingShares;
     const combinedInvestAmount = investAmount + existingInvestAmount;
-    const combinedInvestAmountAdj = investAmount + existingInvestAmountAdj;
+    const combinedInvestAmountAdj = newInvestAmountAdj + existingInvestAmountAdj;
     const combinedDividendAmount = dividendPerShare * combinedShares;
     const yieldPctAdj = combinedShares > 0 && combinedInvestAmountAdj > 0
         ? (combinedDividendAmount / combinedInvestAmountAdj) * 100
@@ -474,6 +522,11 @@ export function buildCandidateRow(code, info, minInvestAmount, existing) {
         dividendAmount: combinedDividendAmount, dividendPerShare,
         yieldPct, yieldPctAdj,
         defensiveScore: info.defensiveScore,
+        // 回収済み（2026-12-28、brain #-679）：recoveredBefore・surplusBeforeは買う前の状態（推奨の表の印と余りの額）、
+        // newInvestAmountAdjは新規分の投資金額(補)、realizedSurplus・recoveredは買ったあとの状態（SIMの持ち越し用）
+        recoveredBefore, surplusBefore, newInvestAmountAdj,
+        realizedSurplus: surplusBefore - surplusUsed,
+        recovered: (surplusBefore - surplusUsed) > 0 || (combinedInvestAmount > 0 && combinedInvestAmountAdj <= 0),
         // sharesとinvestAmountは「今回の新規購入分のみ」（推奨Top N表の「購入株数」「投資金額」列が
         // 期待する意味）。既存保有分＋新規購入分の合計はcombinedShares／combinedInvestAmount（実現損益
         // 補正前の素の金額）として別に持たせる（simulateToTargetDividendが複数ラウンドにわたって株数・
@@ -509,7 +562,7 @@ export function buildCandidateRow(code, info, minInvestAmount, existing) {
  *                     ように変更した）。
  * (3) メイン: allHoldingsRowsをコード単位で集計し（既存保有分の株数・実現損益補正後投資金額）、
  *            realizedPnlMapの各「オーナー×コード」について、そのオーナー自身の保有行が無ければ
- *            （他オーナーの保有有無に関わらず）正の実現益をそのコードの投資元本からマイナス調整として
+ *            （他オーナーの保有有無に関わらず）正の実現益をそのコードの余り（realizedSurplus。新規分に当てる。2026-12-28〜）として
  *            追加する。baselineのスコアを計算し、候補ごとに1銘柄追加した仮想ポートフォリオのスコアと
  *            比較する
  * (4) アウトプット: { baseline, ranked: [{ ...candidateRow, scoreAfter, deltaTotal, deltaGrowthTotal,
@@ -524,16 +577,18 @@ export function rankCandidates(baselineRows, candidates, allCategories, params, 
     // investAmount（実現損益補正前の素の投資金額）もinvestAmountAdjと並行して集計する（2026-10-10追加。
     // SIMが複数ラウンドにわたって同じコードを買い増す際、buildCandidateRowのcombinedInvestAmount
     // 〈累積の素の投資金額〉を正しく計算するために必要。下記参照）。
-    const existingByCode = new Map(); // code -> { shares, investAmount, investAmountAdj }（allHoldingsRowsの範囲内で合算）
+    const existingByCode = new Map(); // code -> { shares, investAmount, investAmountAdj, realizedSurplus, recovered }（allHoldingsRowsの範囲内で合算）
     const heldOwnerCodeKeys = new Set(); // "owner|code"（この組み合わせは既にrow側でinvestAmountAdjに実現益反映済み）
     (allHoldingsRows || baselineRows).forEach(r => {
         // buildScoreTargetRowsの出力はholdings.csv由来のsharesを数値変換せずそのまま保持している
         // （投資金額等は別途計算済みのフィールドとして持つ）ため、ここでNumber()変換する。
         const shares = Number(r.shares);
-        const cur = existingByCode.get(r.code) || { shares: 0, investAmount: 0, investAmountAdj: 0 };
+        const cur = existingByCode.get(r.code) || { shares: 0, investAmount: 0, investAmountAdj: 0, realizedSurplus: 0, recovered: false };
         cur.shares += Number.isFinite(shares) ? shares : 0;
         cur.investAmount += Number.isFinite(r.investAmount) ? r.investAmount : 0;
-        cur.investAmountAdj += Number.isFinite(r.investAmountAdj) ? r.investAmountAdj : 0;
+        cur.investAmountAdj += Number.isFinite(r.investAmountAdj) ? Math.max(0, r.investAmountAdj) : 0;
+        cur.realizedSurplus += r.realizedSurplus > 0 ? r.realizedSurplus : 0;
+        cur.recovered = cur.recovered || !!r.recovered;
         existingByCode.set(r.code, cur);
         heldOwnerCodeKeys.add(`${r.owner}|${r.code}`);
     });
@@ -555,8 +610,10 @@ export function rankCandidates(baselineRows, candidates, allCategories, params, 
             if (!(pnl > 0)) return;
             if (heldOwnerCodeKeys.has(key)) return; // このオーナー自身の保有行で既に反映済みのためスキップ
             const code = key.slice(key.indexOf('|') + 1);
-            const cur = existingByCode.get(code) || { shares: 0, investAmountAdj: 0 };
-            cur.investAmountAdj -= pnl;
+            // 2026-12-28（brain #-679）：保有していない（売り切った）組の実現益は、全部を余りとして持つ
+            // （それまでは投資金額(補)から引いてマイナスにしていた）
+            const cur = existingByCode.get(code) || { shares: 0, investAmount: 0, investAmountAdj: 0, realizedSurplus: 0, recovered: false };
+            cur.realizedSurplus += pnl;
             existingByCode.set(code, cur);
         });
     }
