@@ -1,11 +1,11 @@
 // 家計簿（kakeibo）本体。2026-12-07、brain #219。計画書：app_data/docs/kakeibo/261207_家計簿アプリ第1段.md
-// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 6
+// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 7
 // 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期 ／ [KB-RECEIPT] レシートの読み取り ／ [KB-SEARCH] 検索
-import * as gh from './modules/github.js?v=6';
-import * as st from './modules/storage.js?v=6';
-import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=6';
-import * as rc from './modules/receipt.js?v=6';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=6';
+import * as gh from './modules/github.js?v=7';
+import * as st from './modules/storage.js?v=7';
+import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=7';
+import * as rc from './modules/receipt.js?v=7';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=7';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 家計簿は family_data に固定（app_data_repo には従わない）
@@ -707,7 +707,7 @@ function renderReceipt() {
       ${r.rows.map((x, i) => `<div class="form rc-row" data-i="${i}">
         <div class="row"><label>科目</label><select data-f="科目">${catOptions(x['区分'], x['科目'])}</select>
           <button type="button" class="rc-del" data-del="${i}" title="この行を外す">×</button></div>
-        <div class="row amount"><label>金額</label><input data-f="金額" type="text" inputmode="numeric" value="${esc(Number(x['金額']).toLocaleString('ja-JP'))}"></div>
+        <div class="row amount"><label>金額</label><input data-f="金額" type="text" inputmode="numeric" value="${esc(amountText(x['金額']))}"></div>
         <div class="row"><label>メモ</label><input data-f="メモ" type="text" value="${esc(x['メモ'])}"></div>
         <div class="row"><label>日付</label><input data-f="日付" type="date" value="${esc(x['日付'])}"></div>
         <div class="row"><label>区分・種別</label><div class="seg small">${['支出', '収入'].map(k =>
@@ -755,6 +755,12 @@ function renderReceipt() {
         if (!confirm(msg)) return;
         finishReceipt('捨てました');
     };
+}
+
+/** 金額の欄に出す文字（入力欄の値「1,515」のようなカンマ付きの文字も数字だけ拾う。NaNにしない。#-668） */
+function amountText(v) {
+    const digits = String(v ?? '').replace(/[^\d]/g, '');
+    return digits ? Number(digits).toLocaleString('ja-JP') : '';
 }
 
 async function openReceipt(entry) {
