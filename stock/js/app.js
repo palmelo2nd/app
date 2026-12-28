@@ -7,34 +7,35 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=64';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=65';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=64';
-import { registerShellWorker } from './modules/shell.js?v=64';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=64';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=64';
+} from './modules/github.js?v=65';
+import { registerShellWorker } from './modules/shell.js?v=65';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=65';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=65';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=64';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=64';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=64';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=64';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=64';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=64';
+} from './modules/brokerCsv.js?v=65';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=65';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=65';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=65';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=65';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=65';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=64';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=64';
+} from './modules/portfolioScore.js?v=65';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=65';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=64';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=64';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=64';
+} from './modules/scoreConditions.js?v=65';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=65';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=65';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=65';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -142,6 +143,7 @@ const LABEL_REVIEW_HEADERS = [
     ...FIN_ITEMS.flatMap(({ key }) => [`item_${key}`, `check_${key}`, `memo_${key}`]),
     'fundamental_memo', 'summary',
 ];
+const NIKKEI_CLOSES_PATH = 'stock/nikkei225.csv'; // [ST-BREAKEVEN] 日経平均の終値（列: date, close。2026-12-29、brain #-690。取り元を確かめ中で、無い間は水準と図を出さない）
 const LATEST_PRICES_PATH = 'stock/latest_prices.csv'; // 各銘柄の最新終値（scripts/build_latest_prices.pyが毎晩の株価更新後に作る。2026-11-01追加）
 // master.csvに載らない資産（投資信託・海外ETF等、JPX非上場の保有銘柄）の名称・業種を手動登録する
 // （積み上げるデータ。past/(chk済)_C06_1_(R4)銘柄情報の手動追記.ipynbのupdate_idmapを移植）
@@ -381,6 +383,8 @@ let dashboardSummary = null;   // summarizeHoldingsの結果
 let dashboardGoal = null;      // { rate, conditionName }（目標達成率。計算条件が無ければnull）
 const RECENT_LOAD_FAILED = Symbol('読み込めなかった'); // 直近の成績のファイルが読めなかった印（「無い」と分けるため）
 let dashboardRecent = null;    // { score: { total, recordedAt, conditionName } | null, gains: { year, lastMonth, thisMonth, yearFrom, today } | null }（直近の成績、brain #-614）
+let dashboardBreakeven = null; // [ST-BREAKEVEN] { rows（buildBreakevenRowsの結果）, nikkeiRows, nikkeiFailed, hasNikkeiFile }
+const BREAKEVEN_OWNER = 'T';   // 損益の境界を出す所有者（ご本人だけ。brain #-690）
 let dashboardLoadSeq = 0;      // 読み込みが重なったとき、古い方の結果を捨てるための番号
 
 /** 保有銘柄と市場データを読み込み、TOPの「要対応」「今の資産」を描く。 */
@@ -398,7 +402,7 @@ async function loadDashboardSummary() {
     try {
         const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText, priceStatusText,
             freshnessText, validationText, scheduleText, candidatesText, edinetStatusText, forecastText,
-            scoreHistoryText, realizedGainsText, yutaiNewsText] = await Promise.all([
+            scoreHistoryText, realizedGainsText, yutaiNewsText, nikkeiText] = await Promise.all([
             fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
             fetchFileIfExists(token, OWNER, MARKET_REPO, LATEST_PRICES_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
@@ -418,6 +422,8 @@ async function loadDashboardSummary() {
             fetchFileIfExists(token, OWNER, DATA_REPO, realizedGainsPath()).catch(() => RECENT_LOAD_FAILED),
             // [ST-YUTAI] 優待の新設・変更・記念・廃止（brain #-688）。読めなくてもほかは出す
             fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_NEWS_PATH).catch(() => null),
+            // [ST-BREAKEVEN] 日経平均の終値（brain #-690）。読めなくてもほかは出す
+            fetchFileIfExists(token, OWNER, MARKET_REPO, NIKKEI_CLOSES_PATH).catch(() => RECENT_LOAD_FAILED),
         ]);
         if (seq !== dashboardLoadSeq) return;
 
@@ -477,6 +483,15 @@ async function loadDashboardSummary() {
             },
         };
 
+        // [ST-BREAKEVEN] ブル・ベアの損益の境界（所有者Tだけ。brain #-690）
+        const quoteMap = new Map(latestPriceRows.filter(r => Number(r.close) > 0).map(r => [r.code, { close: Number(r.close), date: r.date }]));
+        const nikkeiFailed = nikkeiText === RECENT_LOAD_FAILED;
+        const nikkeiRows = nikkeiFailed ? [] : rowsOf(nikkeiText);
+        dashboardBreakeven = {
+            rows: buildBreakevenRows(rows, { owner: BREAKEVEN_OWNER, priceMap: quoteMap, nikkeiMap: new Map(nikkeiRows.map(r => [r.date, Number(r.close)])) }),
+            nikkeiRows, nikkeiFailed, hasNikkeiFile: !nikkeiFailed && nikkeiText !== null,
+        };
+
         renderDashboardSummaryTable();
         const newestPrice = latestPriceRows.reduce((max, r) => (r.date > max ? r.date : max), '');
         const noPrice = dashboardSummary ? dashboardSummary.noPriceCodes : [];
@@ -498,6 +513,8 @@ async function loadDashboardSummary() {
     } catch (error) {
         if (seq !== dashboardLoadSeq) return;
         console.error(error);
+        dashboardBreakeven = null; // 前回の境界を残さない
+        renderBreakeven(true);
         statusEl.textContent = `集計に失敗しました: ${error.message}`;
         attentionEl.textContent = `確認に失敗しました: ${error.message}`;
     }
@@ -559,6 +576,7 @@ function renderDashboardSummaryTable() {
         return `${sign && pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
     };
 
+    renderBreakeven(hidden);
     goalEl.textContent = dashboardGoal
         ? `目標配当の達成率：${(dashboardGoal.rate * 100).toFixed(1)}%（計算条件「${dashboardGoal.conditionName}」）` : '';
     renderDashboardRecent(formatPnl);
@@ -627,6 +645,113 @@ function renderDashboardRecent(formatPnl) {
         : recent.gainsFailed ? '実現損益：売買履歴を読み込めませんでした（「読込」でやり直せます）'
         : gains ? `実現損益：今年 ${formatPnl(gains.year.net)}（${gains.year.count}件）／先月（${gains.lastMonth.label}） ${formatPnl(gains.lastMonth.net)}（${gains.lastMonth.count}件）／今月（${gains.thisMonth.label}1日〜今日） ${formatPnl(gains.thisMonth.net)}（${gains.thisMonth.count}件）`
         : '実現損益：売買履歴がありません';
+}
+
+// ===== [ST-BREAKEVEN] TOP：ブル・ベアの損益の境界（2026-12-29、brain #-690） =====
+// 方針：office/works/261229_stockの日経平均ブル・インバースの目標レンジ.md。計算はmodules/leverageEtf.js。
+// 所有者Tの保有に日経平均のブル・ベアのETFがあるときだけ出す。「金額を隠す」の間は株数・金額だけ伏せ、率と水準は出す。
+const BREAKEVEN_COLORS = { bull: '#d9480f', bear: '#1c7ed6', line: '#57606a' };
+
+function renderBreakeven(hidden) {
+    const block = document.getElementById('breakeven-block');
+    if (!block) return;
+    const data = dashboardBreakeven;
+    if (!data || !data.rows.length) { block.style.display = 'none'; return; }
+    block.style.display = '';
+
+    const pct = (v, sign = true) => (v === null ? '-' : `${sign && v > 0 ? '+' : ''}${(v * 100).toFixed(2)}%`);
+    const num = (v, digits = 1) => (v === null ? '-' : v.toLocaleString('ja-JP', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+    const table = document.getElementById('breakeven-table');
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    const cols = ['銘柄', '倍率', '取得単価', '現在値', '損益率', '境界までの日経', '境界の日経平均'];
+    cols.forEach(col => { const th = document.createElement('th'); th.textContent = col; hRow.appendChild(th); });
+    thead.appendChild(hRow);
+    const tbody = document.createElement('tbody');
+    data.rows.forEach(r => {
+        const tr = document.createElement('tr');
+        [
+            [`${r.code} ${r.name}`, hidden ? '●●●株' : `${r.shares.toLocaleString('ja-JP')}株`],
+            [`${r.leverage > 0 ? '+' : ''}${r.leverage}倍`],
+            [num(r.avgCost, 2)],
+            [num(r.price), r.priceDate ? `${r.priceDate}の終値` : '株価なし'],
+            [pct(r.pnlRate), r.pnlAmount === null ? '' : hidden ? '●●●' : `${r.pnlAmount > 0 ? '+' : ''}${Math.round(r.pnlAmount).toLocaleString('ja-JP')}円`],
+            [pct(r.nikkeiChange)],
+            [r.breakevenLevel === null ? '-' : num(r.breakevenLevel, 0), r.nikkeiClose ? `今 ${num(r.nikkeiClose, 0)}` : ''],
+        ].forEach(([main, sub], i) => {
+            const td = document.createElement('td');
+            td.textContent = main;
+            if (i === 1) td.style.color = r.leverage > 0 ? BREAKEVEN_COLORS.bull : BREAKEVEN_COLORS.bear;
+            if (i === 4 && r.pnlRate) td.className = r.pnlRate > 0 ? 'dashboard-pnl--plus' : 'dashboard-pnl--minus';
+            if (sub) {
+                const small = document.createElement('span');
+                small.className = 'dashboard-sub';
+                small.textContent = sub;
+                td.appendChild(small);
+            }
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+    table.replaceChildren(thead, tbody);
+
+    const statusEl = document.getElementById('breakeven-status');
+    const chartEl = document.getElementById('breakeven-chart');
+    chartEl.replaceChildren();
+    const priceDate = data.rows.map(r => r.priceDate).filter(Boolean).sort().pop();
+    if (data.nikkeiFailed) { statusEl.textContent = '日経平均の終値を読み込めませんでした（「読込」でやり直せます）。境界までの変化率だけ出しています。'; return; }
+    if (!data.hasNikkeiFile) { statusEl.textContent = '日経平均の終値のファイルがまだ無いため、境界の水準と図は出せません（取り元を確かめ中）。境界までの変化率だけ出しています。'; return; }
+    if (!priceDate) { statusEl.textContent = 'ETFの株価が無いため計算できません。'; return; }
+    const missing = data.rows.filter(r => r.price !== null && r.breakevenLevel === null);
+    statusEl.textContent = missing.length ? `日経平均の終値に${missing[0].priceDate}の値が無いため、一部の水準を出せません。` : `日経平均とETFは、どちらも${priceDate}の終値です。`;
+    renderBreakevenChart(chartEl, pickRecentCloses(data.nikkeiRows, { endDate: priceDate, months: 6 }), data.rows);
+}
+
+/** 日経平均の直近6か月の終値の折れ線に、銘柄ごとの境界の横線と今の値の点を重ねる。 */
+function renderBreakevenChart(container, closes, rows) {
+    if (closes.length < 2) { container.textContent = '日経平均の終値が足りないため、図は出せません。'; return; }
+    const lines = rows.filter(r => r.breakevenLevel !== null);
+    const size = { width: 640, height: 260, padLeft: 56, padRight: 120, padTop: 12, padBottom: 24 };
+    const geo = buildBreakevenChartGeometry(closes, lines.map(r => r.breakevenLevel), size);
+    const svg = svgEl('svg', { viewBox: `0 0 ${size.width} ${size.height}`, class: 'breakeven-svg', role: 'img', 'aria-label': '日経平均の直近6か月と損益の境界' });
+    const right = size.width - size.padRight;
+    geo.ticks.forEach(t => {
+        svg.appendChild(svgEl('line', { x1: size.padLeft, x2: right, y1: t.y, y2: t.y, stroke: '#e1e4e8', 'stroke-width': 1 }));
+        const label = svgEl('text', { x: size.padLeft - 6, y: t.y + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#57606a' });
+        label.textContent = Math.round(t.value).toLocaleString('ja-JP');
+        svg.appendChild(label);
+    });
+    // 月の頭に日付の目盛り
+    let prevMonth = geo.points[0].date.slice(0, 7); // 途中から始まる最初の月は、次の月と重なるので書かない
+    geo.points.forEach(p => {
+        const month = p.date.slice(0, 7);
+        if (month === prevMonth) return;
+        prevMonth = month;
+        const label = svgEl('text', { x: p.x, y: size.height - 6, 'text-anchor': 'middle', 'font-size': 11, fill: '#57606a' });
+        label.textContent = `${Number(p.date.slice(5, 7))}月`;
+        svg.appendChild(label);
+    });
+    svg.appendChild(svgEl('polyline', { points: pointsToSvgAttr(geo.points), fill: 'none', stroke: BREAKEVEN_COLORS.line, 'stroke-width': 1.5 }));
+    // 境界の横線（ラベルが重ならないよう、近いものは下へずらす）
+    let lastLabelY = -Infinity;
+    lines.map((r, i) => ({ r, y: geo.levelYs[i], off: geo.levelOff[i] })).sort((a, b) => a.y - b.y).forEach(({ r, y, off }) => {
+        const color = r.leverage > 0 ? BREAKEVEN_COLORS.bull : BREAKEVEN_COLORS.bear;
+        // 図の範囲から大きく外れる境界は、線を引かず端に値だけ書く
+        if (!off) svg.appendChild(svgEl('line', { x1: size.padLeft, x2: right, y1: y, y2: y, stroke: color, 'stroke-width': 1.5, 'stroke-dasharray': '6 3' }));
+        const labelY = Math.max(y + 4, lastLabelY + 13);
+        lastLabelY = labelY;
+        const label = svgEl('text', { x: right + 4, y: labelY, 'font-size': 11, fill: color });
+        label.textContent = `${off > 0 ? '↑' : off < 0 ? '↓' : ''}${r.code} ${Math.round(r.breakevenLevel).toLocaleString('ja-JP')}`;
+        svg.appendChild(label);
+    });
+    const last = geo.points[geo.points.length - 1];
+    svg.appendChild(svgEl('circle', { cx: last.x, cy: last.y, r: 4, fill: BREAKEVEN_COLORS.line }));
+    container.appendChild(svg);
+    appendLegend(container, [
+        { label: `日経平均（${closes[0].date}〜${last.date}、今 ${Math.round(last.close).toLocaleString('ja-JP')}）`, color: BREAKEVEN_COLORS.line },
+        ...(lines.some(r => r.leverage > 0) ? [{ label: 'ブルの境界', color: BREAKEVEN_COLORS.bull }] : []),
+        ...(lines.some(r => r.leverage < 0) ? [{ label: 'ベアの境界', color: BREAKEVEN_COLORS.bear }] : []),
+    ]);
 }
 
 document.getElementById('dashboard-reload-btn')?.addEventListener('click', loadDashboardSummary);

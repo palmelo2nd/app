@@ -978,3 +978,7 @@ body {
     font-size: 0.9rem;
 }
 .offline-banner[hidden] { display: none; }
+
+/* [ST-BREAKEVEN] TOP：ブル・ベアの損益の境界の図（2026-12-29、brain #-690） */
+.breakeven-chart { margin-top: 8px; }
+.breakeven-svg { width: 100%; max-width: 640px; height: auto; display: block; }
