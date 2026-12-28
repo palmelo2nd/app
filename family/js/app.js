@@ -1,9 +1,9 @@
-// family（家族用アプリの入口）。2026-12-28。左のサイドメニュー（#-672で上のタブから変更）で予定表（../yotei/）と家計簿（../kakeibo/）を切り替え、右の枠（iframe）に出す。
+// family（家族用アプリの入口）。2026-12-28。左のサイドメニュー（#-672で上のタブから変更）で予定表（../yotei/）・家計簿（../kakeibo/）・買い物リスト（../kaimono/、#-672）を切り替え、右の枠（iframe）に出す。
 // 各アプリのコードは変えない（同じドメインなので、トークン・端末の保存・未送信はそれぞれのアプリのものをそのまま使う）。
 // 枠は初めて開いたときに作り、切り替えても消さない（入力の途中が消えないように）。最後に開いたタブを覚え、次はそこから始める。
-// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 2
+// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 3
 
-const APPS = { yotei: '../yotei/index.html', kakeibo: '../kakeibo/index.html' };
+const APPS = { yotei: '../yotei/index.html', kakeibo: '../kakeibo/index.html', kaimono: '../kaimono/index.html' };
 const TAB_KEY = 'family_tab';
 const frames = document.getElementById('frames');
 const buttons = [...document.querySelectorAll('#switch [data-app]')];

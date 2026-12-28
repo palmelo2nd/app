@@ -1,0 +1,93 @@
+/* 買い物リスト（kaimono）。色・文字・角はDESIGN.mdに沿う。2026-12-28、brain #-672 */
+:root {
+  --navy: #1a2744;
+  --accent: #2f6fed;
+  --border: #dfe3ea;
+  --muted: #6b7280;
+  --soft: #eef3fe;
+  --ok: #28a745;
+  --danger: #c0392b;
+  /* [KM-HEAD] 区切りの色 */
+  --k-shop: #2b9b5f;
+  --k-category: #2f6fed;
+  --k-event: #e07b00;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #f0f2f5; color: #333;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif; font-size: 13px; }
+button, input, select { font-family: inherit; }
+.app { max-width: 640px; margin: 0 auto; min-height: 100vh; background: #f7f8fa; padding-bottom: calc(env(safe-area-inset-bottom) + 40px); }
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 上の帯 */
+.head { position: relative; background: var(--accent); color: #fff; padding: calc(env(safe-area-inset-top) + 12px) 48px 12px 14px;
+  display: flex; align-items: baseline; gap: 10px; }
+.head .title { font-size: 18px; font-weight: 600; }
+.head .count { font-size: 12px; opacity: .9; }
+.head .right { position: absolute; right: 6px; bottom: 6px; background: none; border: none; color: #fff; padding: 6px; cursor: pointer; }
+.head .right svg { width: 22px; height: 22px; display: block; }
+.sync { background: #fff2cc; color: #7f6000; font-size: 12px; padding: 6px 12px; text-align: center; }
+.sync.err { background: #fce4d6; color: #9c4221; }
+
+/* 設定 */
+.settings { background: #fff; border-bottom: 1px solid var(--border); padding: 12px 14px; }
+.settings label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.settings .row { display: flex; gap: 6px; margin-bottom: 10px; }
+.settings input { flex: 1; min-width: 0; font-size: 16px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.settings .note { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+
+/* [KM-ADD] 追加の欄（上に止める） */
+.addbar { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--border); padding: 8px 10px; }
+.addrow { display: flex; gap: 6px; }
+.addrow select { flex: none; font-size: 14px; padding: 0 4px; height: 38px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--navy); }
+.addrow input { flex: 1; min-width: 0; font-size: 16px; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; }
+.btn-main { flex: none; height: 38px; padding: 0 14px; border: none; border-radius: 8px; background: var(--ok); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn-sub { height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--navy); font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn-danger { color: var(--danger); }
+.where { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--accent);
+  background: var(--soft); border-radius: 6px; padding: 4px 4px 4px 10px; margin-bottom: 6px; }
+.where[hidden] { display: none; }
+.where button { border: none; background: none; color: var(--muted); font-size: 12px; padding: 4px 8px; cursor: pointer; }
+
+/* [KM-LIST] 一覧 */
+.list { list-style: none; margin: 0; padding: 6px 0 0; }
+.row { display: flex; align-items: center; gap: 2px; min-height: 46px; background: #fff; border-bottom: 1px solid var(--border); padding: 0 2px 0 0; }
+.handle { flex: none; width: 30px; align-self: stretch; display: flex; align-items: center; justify-content: center; color: #b4bac5; cursor: grab; touch-action: none; }
+.handle svg { width: 18px; height: 18px; }
+.check { flex: none; width: 34px; height: 34px; border: none; background: none; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.check i { width: 20px; height: 20px; border: 2px solid #b4bac5; border-radius: 50%; display: block; position: relative; }
+.row.done .check i { border-color: var(--ok); background: var(--ok); }
+.row.done .check i::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.text { flex: 1; min-width: 0; padding: 10px 4px; font-size: 15px; line-height: 1.4; word-break: break-all; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.row.done .text { text-decoration: line-through; text-decoration-thickness: 2px; color: #9aa1ad; }
+.ops { flex: none; display: flex; }
+.ops button { width: 32px; height: 36px; border: none; background: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 0; }
+.ops button:disabled { color: #d6dae1; cursor: default; }
+.row.mark { box-shadow: inset 0 -3px 0 var(--accent); }   /* 「この下に追加」の行 */
+/* 区切り（店・カテゴリ・イベント） */
+.row.head-row { margin-top: 10px; min-height: 40px; border-left: 4px solid var(--k); background: color-mix(in srgb, var(--k) 10%, #fff); }
+.row.head-row:first-child { margin-top: 0; }
+.row.head-row .text { font-weight: 700; color: var(--k); padding-left: 2px; cursor: default; }
+.row.k-shop { --k: var(--k-shop); }
+.row.k-category { --k: var(--k-category); }
+.row.k-event { --k: var(--k-event); }
+.kind { flex: none; font-size: 11px; font-weight: 600; color: #fff; background: var(--k); border-radius: 999px; padding: 2px 8px; margin-left: 4px; }
+/* ドラッグ中 */
+.row.dragging { position: relative; z-index: 5; box-shadow: 0 6px 16px rgba(0,0,0,.18); opacity: .95; }
+body.drag-on { -webkit-user-select: none; user-select: none; cursor: grabbing; }
+.empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 13px; }
+.foot { text-align: center; padding: 16px; }
+
+/* [KM-EDIT] 下から出る小さい画面 */
+.sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 30; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 10px 10px 0 0; max-width: 640px; margin: 0 auto;
+  padding: 14px 16px calc(env(safe-area-inset-bottom) + 14px); box-shadow: 0 -4px 16px rgba(0,0,0,.12); }
+.sheet h3 { margin: 0 0 10px; font-size: 15px; color: var(--navy); }
+.sheet .fields { display: flex; gap: 6px; margin-bottom: 12px; }
+.sheet select { flex: none; font-size: 14px; height: 40px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+.sheet input { flex: 1; min-width: 0; font-size: 16px; height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; }
+.sheet .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet .btns .btn-main { height: 36px; }
+.sheet .btns .spacer { flex: 1; }
+.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); background: rgba(30,42,56,.92); color: #fff;
+  padding: 8px 16px; border-radius: 999px; font-size: 13px; z-index: 40; }

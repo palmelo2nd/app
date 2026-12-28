@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2f6fed">
+<title>買い物リスト</title>
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<!-- 買い物リスト（kaimono）。家族（パパ・ママ）で1つのリストを共有する。入口はfamilyの左のメニュー。2026-12-28、brain #-672 -->
+<div class="app">
+  <header class="head">
+    <span class="title">買い物リスト</span><span class="count" id="count"></span>
+    <button type="button" class="right" id="open-settings" title="設定" aria-label="設定">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
+    </button>
+  </header>
+  <div class="sync" id="sync" hidden></div>
+  <section class="settings" id="settings" hidden></section>
+
+  <form class="addbar" id="addbar" autocomplete="off">
+    <div class="where" id="where" hidden></div>
+    <div class="addrow">
+      <select id="add-kind" aria-label="種類">
+        <option value="item">項目</option><option value="shop">店</option><option value="category">カテゴリ</option><option value="event">イベント</option>
+      </select>
+      <input id="add-text" type="text" placeholder="買う物を入力" enterkeyhint="done">
+      <button type="submit" class="btn-main">追加</button>
+    </div>
+  </form>
+
+  <ul class="list" id="list"></ul>
+  <div class="foot" id="foot"></div>
+</div>
+
+<div class="sheet-back" id="sheet-back" hidden></div>
+<div class="sheet" id="sheet" hidden></div>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
