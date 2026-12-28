@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=63">
+    <link rel="stylesheet" href="css/style.css?v=64">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -1152,6 +1152,16 @@
             <div class="update-form">
                 <p class="update-form-title">株主優待の一覧</p>
                 <button type="button" id="yutai-reload-btn" class="run-btn run-btn--secondary">読込</button>
+                <!-- [ST-YUTAI] 新設・変更・記念・廃止（stock_data/stock/yutai_news.csv。2026-12-28、brain #-688） -->
+                <p class="update-form-subtitle">新設・変更・記念・廃止（発表から30日以内）</p>
+                <div class="update-form-row">
+                    <label><input type="checkbox" id="yutai-news-watch-only" checked> 保有・優待/高配当ラベルの銘柄だけ</label>
+                </div>
+                <div class="table-wrapper table-wrapper--limited">
+                    <table id="yutai-news-table" class="data-table"></table>
+                </div>
+                <p id="yutai-news-status" class="update-status"></p>
+                <p class="update-form-subtitle">優待の一覧</p>
                 <div class="update-form-filter-grid">
                     <div class="update-form-row">
                         <label>権利確定月</label>
@@ -1178,6 +1188,7 @@
                 <details class="advanced-settings">
                     <summary>説明</summary>
                     <p class="placeholder-text">優待のある上場銘柄（約1,700社）を、優待情報サイト「かぶらいふ」から手元のPCの定期処理（StockLocal）が月1回（5日以後の最初の回）取ります。必要株数は、サイトの必要投資金額をその日の終値で割って出します（株価の無い地方市場だけの会社は空）。優待利回りはサイトの値（参考）です。手で直す分は stock_data の <code>stock/yutai_manual.csv</code> に書くと、値の入った列だけ自動の値より優先し、一覧の「手」に印が付きます。金額（円）の手入力は次の段で足します。</p>
+                    <p class="placeholder-text">新設・変更・記念・廃止は、同じ定期処理が毎日（9時以降の最初の回）、かぶらいふのトップの更新履歴と一覧4ページ（新設・変更・記念・廃止）だけを読んで足していきます。保有銘柄か優待・高配当のラベルの銘柄に、発表から30日以内の知らせがあれば、TOPの「要対応」に「優待の変更あり」と出ます（30日たつと自然に消えます）。下の優待の一覧は月1回の取り直しのときに新しくなります。</p>
                 </details>
             </div>
             </div>
@@ -1480,6 +1491,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=63"></script>
+<script type="module" src="js/app.js?v=64"></script>
 </body>
 </html>

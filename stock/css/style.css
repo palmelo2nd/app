@@ -136,6 +136,14 @@ body {
     color: #57606a;
 }
 
+/* [ST-YUTAI] 1つのフォームの中の小見出し（優待の知らせと一覧。2026-12-28、brain #-688） */
+.update-form-subtitle {
+    margin: 14px 0 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #24292f;
+}
+
 .update-form-row {
     display: flex;
     align-items: center;

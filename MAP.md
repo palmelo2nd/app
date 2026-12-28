@@ -51,7 +51,7 @@
 - hobby：情報部が`app_data/hobby/<趣味>.json`を書く
 - report：報告書は各部署が書く（共通のhandoffスキル「ご本人への報告書」）。ご本人は報告書アプリで状態（未確認・保留・承認）を押し、返信を「## やりとり」へ書く。部署は返信に答えて札（対応待ち→対応中→完了）を書き換える。対応待ちの返信はofficeの今日の通知に出る（`notice_report_replies`。2026-12-22、brain #-618）。調べ物のジャンルは「調べ物／<分類>」の2段で、情報部が書き、報告書アプリが3段目のフォルダにする。お気に入り・メモはアプリが`app_data/report/keep.md`に書く（2026-12-26、brain #-653）
 - bodymap：筋トレ・ストレッチのメニュー（readingのd03）を変えた部署が、`app_data/bodymap/menu.json`も一緒に直す（2026-12-10、brain #-446。d03は文章なので自動では読まない）
-- stock：手元のPCの定期処理StockLocal（`stock/tools/stock_local.py`、`[ST-LOCAL]`。2026-12-16にGitHub Actionsから移した）が、株価（SoftHompo）・業績と配当（EDINET、キーは`office/research/.env`）・配当予想・銘柄の一覧・株主優待の一覧（かぶらいふ、月1回、`[ST-YUTAI]`）を取り`stock_data`へ書く。品質チェックなどはGitHub Actionsのまま
+- stock：手元のPCの定期処理StockLocal（`stock/tools/stock_local.py`、`[ST-LOCAL]`。2026-12-16にGitHub Actionsから移した）が、株価（SoftHompo）・業績と配当（EDINET、キーは`office/research/.env`）・配当予想・銘柄の一覧・株主優待の一覧（かぶらいふ、月1回）と新設・変更・廃止の知らせ（毎日、`[ST-YUTAI]`）を取り`stock_data`へ書く。品質チェックなどはGitHub Actionsのまま
 
 ## 3. 共通の仕組み
 

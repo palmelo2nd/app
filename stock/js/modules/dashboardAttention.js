@@ -1,5 +1,6 @@
 // [ST-TOP] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
-// (1) インポート — なし（Web標準APIのみ使用）
+// (1) インポート
+import { pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './yutai.js?v=64';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // [ST-FORECAST] stock/div_forecasts.csvのstatusの呼び方
@@ -30,8 +31,10 @@ function daysSince(dateText, today) {
  *     delistingSchedule,   // stock/delisting_schedule.csvのparseCsv結果（東証の上場廃止一覧。予定を含む）
  *     delistingCandidates, // stock/delisting_candidates.csvのparseCsv結果（どちらの一覧でも確かめられない銘柄）
  *     forecastRows,     // stock/div_forecasts.csvのparseCsv結果（決算短信の配当予想。[ST-FORECAST]。無ければ[]）
+ *     yutaiNewsRows,    // stock/yutai_news.csvのparseCsv結果（優待の新設・変更・記念・廃止。[ST-YUTAI]。無ければ[]）
+ *     yutaiWatch,       // Map<code, 理由>（保有・優待/高配当ラベルの銘柄。yutai.jsのbuildYutaiWatch）
  *   }
- *   limits — { priceDays, holdingsDays, dividendDays, checkDays }（この日数を超えたら出す）
+ *   limits — { priceDays, holdingsDays, dividendDays, checkDays, yutaiNewsDays }（この日数を超えたら出す）
  * (3) メイン: 保有銘柄の上場廃止（予定を含む）・株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する。
  *     あわせて、保存データの健全性（データタブ「株価」の鮮度・品質チェックの結果）を、保有銘柄によらず出す
  * (4) アウトプット: Array<{ key, title, codes, detail, mode }>（codesは該当銘柄、modeは移動先のデータタブのモード）
@@ -41,6 +44,13 @@ export function buildAttentionItems(data, limits) {
     const items = [];
     const add = (key, title, mode, codes = [], detail = '') => items.push({ key, title, mode, codes, detail });
     const heldCodes = [...new Set((holdingsRows || []).map(r => r.code).filter(Boolean))];
+    // [ST-YUTAI] 保有・優待/高配当ラベルの銘柄に、優待の新設・変更・記念・廃止の発表があった（2026-12-28、brain #-688）
+    const yutaiNews = pickYutaiNews(data.yutaiNewsRows || [], { today, days: limits.yutaiNewsDays ?? 30, watch: data.yutaiWatch || new Map() });
+    if (yutaiNews.length) {
+        add('yutai-news', '優待の変更あり', 'yutai', [...new Set(yutaiNews.map(r => r.code))],
+            yutaiNews.map(r => `${r.code} ${YUTAI_NEWS_KIND_LABEL[r.kind] || r.kind}（${(r.announced || '').slice(5).replace('-', '/')}発表）`).join('、'));
+    }
+
     if (heldCodes.length === 0) return [...items, ...buildHealthItems(data, limits)];
 
     // 上場廃止（東証の上場廃止一覧。予定を含む）

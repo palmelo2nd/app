@@ -17,8 +17,19 @@ stockの機能別の資料（2026-12-17、brain #-602）。方針は設計部と
 ## 定期処理
 手元のPCのStockLocal（`tools/stock_local.py`の`step_yutai`）が月1回、5日かその後の最初の回（9時以降）に動かし、`stock/yutai.csv`をcommit・pushする。失敗した日は1回だけで次の日に取り直す。2回続けて失敗したら`%LOCALAPPDATA%/stock_local/通知.md`で知らせる（種類名`yutai`）。単独で動かすときは`python stock_local.py --yutai-only --force`。資料は`docs/local.md`（`[ST-LOCAL]`）
 
+## 新設・変更・記念・廃止を毎日読む（`scripts/fetch_yutai_news.py`、2026-12-28、brain #-688）
+ご本人の依頼（かぶらいふはほぼ毎日更新する）。方針と仮に決めたことは`office/works/261228_stockの優待の変更の知らせ.md`
+- 読むページ：トップの更新履歴と、一覧4ページ`yutai_new.html`（新設、60日以内）・`yutai_change.html`（変更、60日以内）・`yutai_kinen.html`（記念・特別）・`yutai_haisi.html`（廃止、1年以内）。どれも1ページで全部載る。通信は5回、1秒に1回
+- 一覧の1社ごとに、種類・コード・名前・発表日（「12月28日」に年を付ける。今日より後なら前の年）・優待の内容・権利確定月・変更の中身（変更の一覧の「変更内容」の箇条書きを「 / 」でつなぐ）・ページのURLを読む
+- トップの更新履歴（札：新設・変更・記念・廃止）にあって、どの一覧にも無い会社は、`yutai.csv`のページのURLからコードを引いて足す（中身は空）。トップの札と一覧の種類・日付はずれることがある（記念の一覧の会社がトップでは「変更」など）ので、URLで突き合わせ、一覧にあれば一覧の値を採る
+- 積み上げ：前の回の行は残す。同じ「種類・コード・発表日」は1行で、初めて見た日（`first_seen`）は変えない。発表日が400日より古い行は消す。中身が変わらなければ書かない。4ページとも1社も読めなければ書かずに失敗（ページの形が変わったとみなす）
+- 定期処理：StockLocalの`step_yutai_news`が1日1回（`docs/local.md`）。月1回の`fetch_yutai.py`は今までどおりで、`yutai.csv`は変えない
+- アプリ：TOPの要対応（`js/modules/dashboardAttention.js`）は、保有銘柄か`labels.csv`でL_優待かL_高配当が1の銘柄（`yutai.js`の`buildYutaiWatch`）に、発表から30日以内（`js/app.js`の`YUTAI_NEWS_DAYS`）の知らせがあれば「優待の変更あり」を1項目で出す。押すとデータタブ「優待」へ。そこの一覧の上の表（`renderYutaiNews`）に同じ知らせを新しい順に出す（チェックを外すと全社）
+- 「確認した」で消す仕組みは作らず、30日で自然に消える（仮に決めたこと。消す印を書くファイルが要るため）
+
 ## データ（`stock_data`）
 - `stock/yutai.csv`（自動。毎回作り直す）：`code,name,rights_months,min_shares,content,long_term,min_invest,yutai_yield,value_yen,source,source_url,fetched_at`。`value_yen`は今は空
+- `stock/yutai_news.csv`（自動。毎日足していく）：`kind,code,name,announced,content,rights_months,detail,source_url,first_seen`。`kind`は`new`（新設）・`change`（変更）・`kinen`（記念）・`haisi`（廃止）。新しい順
 - `stock/yutai_manual.csv`（手で直す分）：`code,rights_months,min_shares,content,long_term,value_yen,note,updated_at`。値の入った列だけ自動の値より優先する（配当予想の手入力と同じ考え方）。自動に無い会社も足せる。アプリからの書き込みは次の段（金額の手入力、旧#1379）で作る。今は手でファイルを直す
 
 ## アプリ（データタブ「その他：優待」）

@@ -99,7 +99,7 @@ modules配下の関数は4段落構成でexportする：(1) インポート → 
 
 ### 要対応（`[ST-TOP]`、2026-12-11）
 
-保有銘柄に関わるデータのうち、手当てが要るものを一覧にする（管理者だけ。`js/modules/dashboardAttention.js`）。株価の更新が5日超止まっている、株価の取得の失敗と知らせ（`bulk_update_status.json`）、分割の比率が未確定、株式分割の可能性、保有銘柄の更新が30日超ない（所有者×証券会社）、1株配当がない、1株配当の取得が90日超前、名称未登録、ディフェンシブ度・業績スコアの未計算を出す。あわせて保存データの健全性（2026-12-13追加）として、データタブ「株価」の鮮度・品質チェックの結果（`freshness_report.json`・`validation_report.json`）から、日付問題・品質問題の件数と、チェックが7日超前のままのことを、保有銘柄によらず出す（チェックは「チェック」ボタンで動かすため、結果は自動では新しくならない）。日数は`js/app.js`の`ATTENTION_LIMITS`。押すと直す画面へ移り、DEF・業績は未計算のコードを「証券コード」欄へ入れておく。
+保有銘柄に関わるデータのうち、手当てが要るものを一覧にする（管理者だけ。`js/modules/dashboardAttention.js`）。株価の更新が5日超止まっている、株価の取得の失敗と知らせ（`bulk_update_status.json`）、分割の比率が未確定、株式分割の可能性、保有銘柄の更新が30日超ない（所有者×証券会社）、1株配当がない、1株配当の取得が90日超前、名称未登録、ディフェンシブ度・業績スコアの未計算を出す。保有銘柄か優待・高配当のラベルの銘柄に、発表から30日以内の株主優待の新設・変更・記念・廃止があれば「優待の変更あり」を出し、押すとデータタブ「優待」へ移る（2026-12-28、brain #-688。`stock/yutai_news.csv`）。あわせて保存データの健全性（2026-12-13追加）として、データタブ「株価」の鮮度・品質チェックの結果（`freshness_report.json`・`validation_report.json`）から、日付問題・品質問題の件数と、チェックが7日超前のままのことを、保有銘柄によらず出す（チェックは「チェック」ボタンで動かすため、結果は自動では新しくならない）。日数は`js/app.js`の`ATTENTION_LIMITS`。押すと直す画面へ移り、DEF・業績は未計算のコードを「証券コード」欄へ入れておく。
 
 ### 今の資産（`[ST-TOP]`、2026-12-11。旧「資産サマリー」）
 
@@ -349,6 +349,7 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 
 - データは`stock_data`の`stock/yutai.csv`（手元のPCのStockLocalが月1回、優待情報サイト「かぶらいふ」から作る）に、手で直した分`stock/yutai_manual.csv`（値の入った列が優先）を重ねる
 - 必要株数は、サイトの必要投資金額をその日の終値で割って出す。株価の無い地方市場だけの会社は空
+- 一覧の上に「新設・変更・記念・廃止」の表（発表から30日以内、既定は保有・ラベルの銘柄だけ）。手元のPCのStockLocalが毎日、かぶらいふのトップの更新履歴と一覧4ページだけを読んで`stock/yutai_news.csv`へ足す（2026-12-28、brain #-688）
 - 金額（円）の手入力と、届いた優待の期限管理は次の段。詳細は`docs/yutai.md`
 
 ## 4. スコア
@@ -463,6 +464,7 @@ myself/TODO.md（別リポジトリ）の「stock」セクション参照。
 
 ### 対応済み
 
+- 2026-12-28：株主優待の新設・変更・記念・廃止を、かぶらいふのトップの更新履歴と一覧4ページから毎日読み、保有・優待/高配当ラベルの銘柄ならTOPの要対応に「優待の変更あり」を出す。データタブ「優待」に知らせの表（brain #-688）。仕組みは`docs/yutai.md`
 - 2026-12-17：`dividends.csv`に書いた元の印の列`source`（tanshin・edinet・manual・irbank）を足し、年度が進んだら配当予想の仕組みが書いた前の年の予想を外すようにした。自動の会社でも200日より古い決算短信は要手入力に。銘柄の一覧の月1回の見直しをGitHubから手元のPC（StockLocal）へ移した（brain #-594）。仕組みは`docs/forecast.md`・`docs/targets.md`・`docs/local.md`
 - 2026-12-14：銘柄の一覧を月1回見直すようにした（brain #788、旧#1372を兼ねる）。東証の上場廃止一覧で廃止日を過ぎた銘柄を自動で除外に登録し、EDINETの会社一覧で新しく上場した会社を足し、どちらでも確かめられない銘柄を候補に出す。TOPの「要対応」に保有銘柄の上場廃止の予定と候補の件数を出す。仕組みは`docs/targets.md`。
 - 2026-12-13：TOPの「要対応」に保存データの健全性（株価の日付問題・品質問題・チェックの古さ）を追加した（brain #788、旧#1370の1）。
@@ -577,6 +579,7 @@ TOP／データ／スコア／Infoの4ページを切り替える（データペ
 | `stock/edinet/docs.csv`・`stock/edinet/values.csv`・`stock/edinet/inferred_splits.csv`・`stock/edinet_status.json`・`stock/split_history.csv` | EDINETの取り込みの記録（2026-12-14、[docs/edinet.md](./docs/edinet.md)）。docs＝見つけた有価証券報告書と取得の状態、values＝報告書のままの値（1冊×5年。当期・前期の行には期間の始まりと終わり、2026-12-25）、inferred_splits＝記録に無い分割・併合（組み立てが毎回作る。2026-12-25）、status＝どの日まで見たか・最後の失敗・知らせ、split_history＝2021年11月以前の分割の記録 |
 | `stock/dividends.csv` | 年別1株配当（縦持ち）。列：`code, year, amount, is_forecast, updated_at`。2026-12-14から`scripts/fetch_edinet.py`がEDINETの実績で書き換える（古い年はIRBANK由来）。`notebooks/C04_配当情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（[3.5](#35-配当情報取得)。差分更新。`stock/irbank.csv`と同じくスクレイピングで積み上げるデータ）。同ページの「配当情報の手動追記」からも直接コミットできる |
 | `stock/yutai.csv`・`stock/yutai_manual.csv` | 株主優待の一覧（2026-12-17、`[ST-YUTAI]`）。自動の分は`scripts/fetch_yutai.py`が月1回作り直す。列は`docs/yutai.md` |
+| `stock/yutai_news.csv` | 株主優待の新設・変更・記念・廃止（2026-12-28、`[ST-YUTAI]`、brain #-688）。`scripts/fetch_yutai_news.py`が毎日足していく（積み上げ、発表から400日）。列は`docs/yutai.md` |
 | `stock/financials.csv` | 年別業績指標（縦持ち。2026-10-31追加）。列：`code, metric, year, value, is_forecast, updated_at`。`metric`は`revenue`（売上高。銀行は経常収益等）・`eps`・`op_margin`（営業利益率）・`roe`・`equity_ratio`（自己資本比率）・`op_cf`（営業CF）・`cash`（現金等）・`payout`（配当性向）。`value`は金額系が円単位、%系が%の数値。`notebooks/C07_業績情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（高配当ラベル判定用。1株配当は`stock/dividends.csv`側を使うためここには持たない）。アプリは直接読まず、下の`financials_recent.csv`を使う |
 | `stock/financials_recent.csv` | `financials.csv`のアプリ用軽量版（2026-10-31追加。2026-12-14から`scripts/fetch_edinet.py`が作り直す）。列：`code, metric, {年}...`（2014年以降の年ごとの列。予想値も含む）。金額系は百万円単位の整数。`notebooks/C07_業績情報取得.ipynb`の最後のセルが`financials.csv`から作り直す（IRBANKへのアクセスなし）。[3.10 業績](#310-業績業績スコア2026-10-31追加)の計算で使う |
 | `stock/label_reviews.csv` | 高配当の点検記録（2026-11-01追加）。点検1回＝1行の追記型。列：`code, name, reviewed_at, label`（今は常に「高配当」）`, decision`（付与・見送り・保留）`, industry, fin_score, fin_rank, fin_count, penalty, penalty_reasons, yield_pct, dps, dps_year, close, price_date`（点検時点の値）`, sites_checked`（確認したサイト）、業績スコア9項目ごとの`item_{項目}`（点数）`・check_{項目}`（妥当／疑問）`・memo_{項目}`、`fundamental_memo, summary`。メモは改行を含みうる（ダブルクォートで囲んで保存。`csv.js`の`parseCsv`はクォート内の改行に対応済み）。[3.6 ラベル](#36-ラベル)の点検から書き込む |

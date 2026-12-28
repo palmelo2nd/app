@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=63';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=64';
 import {
     dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
     getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=63';
-import { registerShellWorker } from './modules/shell.js?v=63';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=63';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=63';
+} from './modules/github.js?v=64';
+import { registerShellWorker } from './modules/shell.js?v=64';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=64';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=64';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=63';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=63';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=63';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=63';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=63';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=63';
+} from './modules/brokerCsv.js?v=64';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=64';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=64';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=64';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=64';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=64';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=63';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=63';
+} from './modules/portfolioScore.js?v=64';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=64';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=63';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=63';
-import { mergeYutai, filterYutai } from './modules/yutai.js?v=63';
+} from './modules/scoreConditions.js?v=64';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=64';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=64';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -121,6 +121,8 @@ const IRBANK_EXCLUDED_HEADERS = ['code', 'note', 'updated_at'];
 const DIV_FORECASTS_PATH = 'stock/div_forecasts.csv'; // [ST-FORECAST] 決算短信の配当予想の会社ごとの結果（tools/stock_local.pyが毎日。2026-12-16、brain #-580）
 const YUTAI_PATH = 'stock/yutai.csv';               // [ST-YUTAI] 株主優待の一覧（scripts/fetch_yutai.pyがかぶらいふから月1回。2026-12-17、brain #-602）
 const YUTAI_MANUAL_PATH = 'stock/yutai_manual.csv'; // [ST-YUTAI] 手で直した分（値の入った列だけ自動より優先）
+const YUTAI_NEWS_PATH = 'stock/yutai_news.csv';     // [ST-YUTAI] 新設・変更・記念・廃止（scripts/fetch_yutai_news.pyが毎日。2026-12-28、brain #-688）
+const YUTAI_NEWS_DAYS = 30;                          // [ST-YUTAI] 発表からこの日数のあいだ、TOPの要対応と優待の画面に出す
 const DIV_CALENDAR_PATH = 'stock/div_calendar.csv'; // [ST-DIVCAL] 銘柄ごとの決算月・中間配当の割合（scripts/build_div_calendar.pyがEDINETから。2026-12-17、brain #-596）
 const DIVIDENDS_PATH = 'stock/dividends.csv'; // 年別1株配当（縦持ち）。2026-12-14からscripts/fetch_edinet.pyがEDINETの値で更新（古い年はIRBANK由来）
 // source＝書いた元（2026-12-17、brain #-594）：manual＝この画面の「1株配当の手動登録」／tanshin＝配当予想の台本（決算短信）／
@@ -373,7 +375,7 @@ function applyRoleUI() {
 
 // ===== [ST-TOP] TOP：今の資産（所有者 → 口座区分 → 証券会社）と要対応（2026-12-11、brain #-72） =====
 // 計画書：app_data/docs/stock/261211_TOPの今の資産と要対応.md
-const ATTENTION_LIMITS = { priceDays: 5, holdingsDays: 30, dividendDays: 90, checkDays: 7 }; // この日数を超えたら「要対応」に出す
+const ATTENTION_LIMITS = { priceDays: 5, holdingsDays: 30, dividendDays: 90, checkDays: 7, yutaiNewsDays: YUTAI_NEWS_DAYS }; // この日数を超えたら「要対応」に出す
 const ATTENTION_CODES_MAX = 5; // 要対応の1項目に名前を出す銘柄数（残りは「ほかN銘柄」）
 let dashboardSummary = null;   // summarizeHoldingsの結果
 let dashboardGoal = null;      // { rate, conditionName }（目標達成率。計算条件が無ければnull）
@@ -396,7 +398,7 @@ async function loadDashboardSummary() {
     try {
         const [holdingsText, pricesText, dividendsText, scoresText, conditionsText, labelsText, masterText, priceStatusText,
             freshnessText, validationText, scheduleText, candidatesText, edinetStatusText, forecastText,
-            scoreHistoryText, realizedGainsText] = await Promise.all([
+            scoreHistoryText, realizedGainsText, yutaiNewsText] = await Promise.all([
             fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath()),
             fetchFileIfExists(token, OWNER, MARKET_REPO, LATEST_PRICES_PATH),
             fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH),
@@ -414,6 +416,8 @@ async function loadDashboardSummary() {
             // 直近の成績（brain #-614）。読めなくても今の資産・要対応は出す
             fetchFileIfExists(token, OWNER, DATA_REPO, scoreHistoryPath()).catch(() => RECENT_LOAD_FAILED),
             fetchFileIfExists(token, OWNER, DATA_REPO, realizedGainsPath()).catch(() => RECENT_LOAD_FAILED),
+            // [ST-YUTAI] 優待の新設・変更・記念・廃止（brain #-688）。読めなくてもほかは出す
+            fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_NEWS_PATH).catch(() => null),
         ]);
         if (seq !== dashboardLoadSeq) return;
 
@@ -489,6 +493,7 @@ async function loadDashboardSummary() {
             validationReport: validationText ? JSON.parse(validationText) : null,
             delistingSchedule: rowsOf(scheduleText), delistingCandidates: rowsOf(candidatesText),
             forecastRows: rowsOf(forecastText),
+            yutaiNewsRows: rowsOf(yutaiNewsText), yutaiWatch: buildYutaiWatch(rows, rowsOf(labelsText)),
         }, ATTENTION_LIMITS), masterMap);
     } catch (error) {
         if (seq !== dashboardLoadSeq) return;
@@ -4669,6 +4674,8 @@ document.getElementById('attributes-reload-btn')?.addEventListener('click', load
 let yutaiRows = [];            // mergeYutaiの結果
 let yutaiHeldCodes = new Set(); // 保有中の銘柄コード（holdings.csv）
 let yutaiFetchedAt = '';
+let yutaiNewsRows = [];         // yutai_news.csvの行（新設・変更・記念・廃止。brain #-688）
+let yutaiWatch = new Map();     // 保有・優待/高配当ラベルの銘柄（code → 理由）
 
 /** yutai.csv・yutai_manual.csv・保有銘柄を読み、一覧を出す。 */
 async function loadYutai() {
@@ -4678,15 +4685,21 @@ async function loadYutai() {
     statusEl.textContent = '読み込み中...';
     try {
         const optional = promise => promise.catch(error => { console.error(error); return null; });
-        const [autoText, manualText, holdingsText] = await Promise.all([
+        const [autoText, manualText, holdingsText, newsText, labelsText] = await Promise.all([
             fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_PATH),
             optional(fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_MANUAL_PATH)),
             optional(fetchFileIfExists(token, OWNER, DATA_REPO, holdingsPath())),
+            optional(fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_NEWS_PATH)),
+            optional(fetchFileIfExists(token, OWNER, DATA_REPO, LABELS_PATH)),
         ]);
+        const holdingsRowsForYutai = holdingsText ? parseCsv(holdingsText) : [];
+        yutaiNewsRows = newsText ? parseCsv(newsText) : [];
+        yutaiWatch = buildYutaiWatch(holdingsRowsForYutai, labelsText ? parseCsv(labelsText) : []);
+        renderYutaiNews();
         if (!autoText) { statusEl.textContent = 'まだ優待の一覧がありません（手元のPCの定期処理が月1回作ります）。'; return; }
         const autoRows = parseCsv(autoText);
         yutaiRows = mergeYutai(autoRows, manualText ? parseCsv(manualText) : []);
-        yutaiHeldCodes = new Set((holdingsText ? parseCsv(holdingsText) : []).map(r => r.code));
+        yutaiHeldCodes = new Set(holdingsRowsForYutai.map(r => r.code));
         yutaiFetchedAt = (autoRows[0]?.fetched_at || '').slice(0, 10);
         renderYutaiTable();
     } catch (error) {
@@ -4740,7 +4753,46 @@ function renderYutaiTable() {
     statusEl.textContent = `${rows.length}件（全${yutaiRows.length}社。取得日：${yutaiFetchedAt || '不明'}、出典：かぶらいふ）`;
 }
 
+/** 新設・変更・記念・廃止の表（発表から30日以内。既定は保有・ラベルの銘柄だけ）。 */
+function renderYutaiNews() {
+    const table = document.getElementById('yutai-news-table');
+    const statusEl = document.getElementById('yutai-news-status');
+    if (!table) return;
+    const watchOnly = document.getElementById('yutai-news-watch-only').checked;
+    const today = formatJstTimestamp().slice(0, 10);
+    const rows = pickYutaiNews(yutaiNewsRows, { today, days: YUTAI_NEWS_DAYS, watch: watchOnly ? yutaiWatch : null })
+        .map(r => ({ ...r, watch: yutaiWatch.get(r.code) || '' }));
+    const cols = ['発表日', '種類', 'コード', '銘柄名', '対象', '変更の中身・優待の内容'];
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; htr.appendChild(th); });
+    thead.appendChild(htr);
+    const tbody = document.createElement('tbody');
+    rows.forEach(r => {
+        const tr = document.createElement('tr');
+        const what = r.detail || r.content || '（中身はサイトのページで）';
+        [r.announced, YUTAI_NEWS_KIND_LABEL[r.kind] || r.kind, r.code, r.name, r.watch, what].forEach((v, i) => {
+            const td = document.createElement('td');
+            if (i === 3 && r.source_url) {
+                const a = document.createElement('a');
+                a.href = r.source_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = v;
+                td.appendChild(a);
+            } else {
+                td.textContent = v;
+            }
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+    table.replaceChildren(thead, tbody);
+    const newest = yutaiNewsRows.reduce((max, r) => (r.first_seen > max ? r.first_seen : max), '');
+    statusEl.textContent = yutaiNewsRows.length
+        ? `${rows.length}件（${watchOnly ? '保有・優待/高配当ラベルの銘柄、' : ''}発表から${YUTAI_NEWS_DAYS}日以内。最後に新しく見つけた日：${newest || '不明'}、出典：かぶらいふ）`
+        : 'まだ知らせがありません（手元のPCの定期処理が毎日、かぶらいふの更新履歴を読みます）。';
+}
+
 document.getElementById('yutai-reload-btn')?.addEventListener('click', loadYutai);
+document.getElementById('yutai-news-watch-only')?.addEventListener('change', renderYutaiNews);
 ['yutai-filter-month', 'yutai-filter-held'].forEach(id => document.getElementById(id)?.addEventListener('change', renderYutaiTable));
 document.getElementById('yutai-filter-search')?.addEventListener('input', renderYutaiTable);
 
