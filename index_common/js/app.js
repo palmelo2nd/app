@@ -44,7 +44,7 @@ const APPS = [
     { id: 'soudan', name: '相談', desc: 'スマホ・PCの使い方などをClaudeに聞く（家のPCが答える）', offline: true },
     { id: 'kakeibo', name: '家計簿', desc: '明細の入力・カレンダー・月別/年別/科目別・CSV出力', offline: true },
     { id: 'yotei', name: '予定表', desc: '家族の予定と、予定ごとのメモのやり取り', offline: true },
-    // family：予定表と家計簿を上のタブで切り替える家族用の入口（2026-12-28）。表示名は公開のコードに書かず、apps.jsonの{"id":"family","name":"…"}で付ける
+    // family：予定表と家計簿を上のタブで切り替える家族用の入口（2026-12-28）
     { id: 'family', name: 'family', desc: '予定表と家計簿（上のタブで切り替え）', offline: true },
 ];
 
@@ -107,9 +107,7 @@ async function renderMenu(token) {
 function showMenu(ids, fromCache) {
     shownIds = ids;
     // オフィスの入口（index_my）では「オフィス」自身は出さない（office/index.htmlはindex_myへ戻るだけのため。2026-12-16、brain #-546）
-    // apps.jsonの項目は「"id"」か「{"id": "…", "name": "…"}」（名前を非公開のデータ側で付けるとき。2026-12-28、family）
-    const apps = ids.map(x => (x && typeof x === 'object') ? x : { id: x }).filter(e => e.id && !(CONFIG.area === 'office' && e.id === 'office'))
-        .map(e => ({ ...(APPS.find(a => a.id === e.id) || { id: e.id, name: e.id, desc: '' }), ...(e.name ? { name: e.name } : {}) }));
+    const apps = ids.filter(id => !(CONFIG.area === 'office' && id === 'office')).map(id => APPS.find(a => a.id === id) || { id, name: id, desc: '' });
     if (apps.length === 0) return renderMessage('表示するアプリはまだありません。');
     renderLinks(apps, fromCache);
 }

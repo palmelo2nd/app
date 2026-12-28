@@ -26,7 +26,7 @@
 | office | オフィスの作業風景・作業のポータル・各アプリの入口 | `app_data/office/status.json`・`portal.json`（PCの定期処理が書く）、`office/依頼.json`（アプリが書き、秘書が拾う）、`index/apps.json`（読むだけ） | OF |
 | kakeibo | 家計簿（明細の入力・カレンダー・月別/年別/科目別・CSV出力） | `family_data/kakeibo/`（年ごとのCSV＋`categories.json`）。入口はindex_fam | KB |
 | yotei | 予定表（家族の予定と、予定ごとのメモのスレッド） | `family_data/yotei/`（開始日の年ごとのJSON＋`tags.json`）。入口はindex_fam | YT |
-| family | 家族用の入口（上のタブで予定表と家計簿を切り替える枠。2026-12-28） | 読むだけ（`family_data/index/apps.json`の表示名）。中のアプリのデータはそれぞれ | FA |
+| family | 家族用の入口（上のタブで予定表と家計簿を切り替える枠。2026-12-28） | なし（中のアプリのデータはそれぞれ） | FA |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |
 | soudan | 相談（ルームと人ごとにClaudeへ聞くチャット。答えるのは家のPC） | `app_data/soudan/`（app_data固定。アプリとPCの両方が書く） | SD |
 | master・index_common | 全体マップ（master）と用途別の入口（index_my・index_fam・index_save の中身）。CLAUDE.mdなし（READMEを見る） | 読むだけ（各データリポジトリの`index/apps.json`、masterは全体マップの知らせ） | MA・IX |
