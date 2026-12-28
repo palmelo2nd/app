@@ -87,7 +87,7 @@ async function sendOp(op) {
             st.saveCache(toListJSON(shown), sha);
             return;
         } catch (e) {
-            if (e.status === 409 || e.status === 422) continue;
+            if (e.status === 409 || e.status === 422) { await new Promise(res => setTimeout(res, 400 * (attempt + 1))); continue; }   // 読み込みが古い版を返す間を少し待つ
             throw e;
         }
     }
