@@ -57,7 +57,11 @@ BANK_BS = {"deposits": "jppfs_cor:DepositsLiabilitiesBNK", "loans": "jppfs_cor:L
 BASE_FIELDS = ["revenue", "eps", "roe", "equity_ratio", "op_cf", "cash",
                "dividend", "interim", "payout_nc", "eps_nc", "shares", "op_income"]
 EXTRA_FIELDS = ["ordinary_profit", "bps", "deposits", "loans"]  # 2026-12-25、brain #-636
-RAW_FIELDS = BASE_FIELDS + EXTRA_FIELDS
+# 「剰余金の配当」の表（配当政策。当期の基準日の配当ごとの行）の配当の総額の合計。期末〜提出日に分割がある年に、
+# 報告書の1株配当が当時の額か分割後の額かを、総額÷期末の株数で見分ける（2026-12-28、brain #-678、ご本人了承）
+DIV_FIELDS = ["div_total"]
+DIV_TOTAL = "jpcrp_cor:TotalAmountOfDividendsDividendsOfSurplus"
+RAW_FIELDS = BASE_FIELDS + EXTRA_FIELDS + DIV_FIELDS
 
 SPLIT_DIV_DAYS = 7   # 基準日の何日前より後の権利落ちを、その配当より後の分割とみなすか（権利落ちは基準日の1〜3営業日前）
 SPLIT_SUB_DAYS = 4   # 提出日の何日前より後の権利落ちを、報告書に入っていない分割とみなすか（効力発生は権利落ちの数日後）
@@ -214,9 +218,13 @@ def extract(rows) -> dict:
     bank_bs = {}
     company_rev = {}
     ins_rev = {}
+    div_total = []
     for el, label, ctx, val in rows:
         if el.startswith("jpdei_cor:"):
             dei[el[10:]] = val
+            continue
+        if el == DIV_TOTAL and ctx.startswith("FilingDateInstant"):
+            div_total.append(num(val))
             continue
         base, _, mem = ctx.partition("_")
         rel = next((v for k, v in REL.items() if base.startswith(k)), None)
@@ -312,6 +320,8 @@ def extract(rows) -> dict:
                 for rel, v in bank_bs[(el, mem)].items():
                     years[rel][field] = v
                 break
+    if div_total and all(v is not None and v > 0 for v in div_total):
+        years[0]["div_total"] = f"{sum(div_total):.10g}"
     if not any(num(years[0].get(f)) is not None for f in ("revenue", "eps", "dividend")):
         raise ReadError("主要な経営指標等の推移の値がありません")
     # 当期と前期の期間（表紙の情報）。5年の表には期間の日付が無いので、決算期を変えた会社の年を当てるのに使う（2026-12-25、brain #-635）
@@ -349,6 +359,24 @@ def restated_basis(prev_today, col, f_ye: float, f_sub: float):
     if d_sub <= BASIS_TOLERANCE and d_sub < d_ye:
         return "sub"
     if d_ye <= BASIS_TOLERANCE and d_ye < d_sub:
+        return "ye"
+    return None
+
+
+DIV_TOTAL_MIN_RATIO = 1.9    # 総額で見分けるのは、分割の比率がこれ以上のときだけ（自己株式の分で総額÷株数は1株配当より小さい）
+DIV_TOTAL_RANGE = (0.85, 1.6)  # 1株配当×株数÷総額がこの間なら、その基準（上側は自己株式の分。カプコン2021年は1.27）
+
+
+def by_div_total(dv, shares, total, ratio: float):
+    """報告書の1株配当（dv）が、期末の株数の基準（当時の額）か分割後の額かを、剰余金の配当の総額で見分ける。
+    期末の株数は、期末より後に効力が出る分割の前の数。"sub"（分割後の額）・"ye"（当時の額）・None（2026-12-28、brain #-678）。"""
+    if not dv or not shares or not total or dv <= 0 or ratio < DIV_TOTAL_MIN_RATIO:
+        return None
+    x = dv * shares / total
+    lo, hi = DIV_TOTAL_RANGE
+    if lo <= x * ratio <= hi and x < lo:
+        return "sub"
+    if lo <= x <= hi:
         return "ye"
     return None
 
@@ -394,10 +422,12 @@ def adjust(rep: dict, splits: list[tuple[date, float]], ends: dict | None = None
                         o["dividend"] = dv / f_ye
                     else:
                         o["dividend"] = mixed / f_ye
-                elif abs(f_ye / f_sub - 1) > 1e-9 and restated_basis(
-                        (ctx or {}).get("prev_div"), rep["years"].get(1, {}).get("dividend"), f_ye, f_sub) == "sub":
-                    # 期末〜提出日に分割：前の年の配当の欄まで分割後の額へ書き直した会社は、当期も分割後の額
-                    # （2497・3191・7717・9780）。書き直していない会社は当時の額とみる（多くの会社。ただし378Aは例外）
+                elif abs(f_ye / f_sub - 1) > 1e-9 and (restated_basis(
+                        (ctx or {}).get("prev_div"), rep["years"].get(1, {}).get("dividend"), f_ye, f_sub) == "sub"
+                        or by_div_total(dv, v.get("shares"), v.get("div_total"), f_ye / f_sub) == "sub"):
+                    # 期末〜提出日に分割：前の年の配当の欄まで分割後の額へ書き直した会社（2497・3191・7717・9780）と、
+                    # 配当の総額÷期末の株数が1株配当の分割の比率倍になる会社（378A：総額2億8,546万円÷713.66万株＝40円、
+                    # 報告書は20円）は、分割後の額。ほかは当時の額とみる（カプコン2021年：71円×株数÷総額＝1.27）
                     o["dividend"] = dv / f_sub
                 else:
                     o["dividend"] = dv / f_ye

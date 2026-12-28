@@ -51,7 +51,7 @@ def notice_kind(message: str) -> str:
 SAVE_EVERY = 50  # 書類をこの件数ごとに保存する（手元のPCで止まっても失うのは1分ほど。2026-12-16、brain #-579。前は200）
 DOC_HEADERS = ["doc_id", "code", "doc_type", "parent_doc_id", "period_end", "submitted", "status", "message", "updated_at"]
 VALUE_HEADERS = (["doc_id", "code", "fy_end", "submitted", "basis_date", "rel", "has_opinc"] + ed.BASE_FIELDS
-                 + ["period_start", "period_end"] + ed.EXTRA_FIELDS)
+                 + ["period_start", "period_end"] + ed.EXTRA_FIELDS + ed.DIV_FIELDS)
 # period_start・period_end：その欄の期間（表紙の当期・前期の期間。当期と前期の欄だけ、ほかは空。2026-12-25、brain #-635）
 # ordinary_profit・bps・deposits・loans：金融の会社向けに足した4項目（2026-12-25、brain #-636。それより前に取った報告書は
 # edinet_extra.py が取り直して埋める。埋まるまでは空）
