@@ -685,7 +685,7 @@ function renderReceipt() {
     const d = r.list[r.idx];
     const many = r.list.length > 1;
     const dup = sameEntries(d);
-    const canSplit = r.rowsBy.split.length > 1;   // 科目が分かれるときだけ一括／分割を選ぶ（#-669）
+    const canSplit = r.canSplit;   // 科目が分かれるときだけ一括／分割を選ぶ（開いたときの明細案の数で決める。#-669）
     const bulk = canSplit && r.mode === 'bulk';
     const sum = r.rows.reduce((s, x) => s + (Number(String(x['金額']).replace(/[^\d]/g, '')) || 0), 0);
     const catOptions = (kind, cur) => {
@@ -809,8 +809,9 @@ async function loadReceiptRows() {
     const split = (d['明細案'] || []).map(x => ({ ...x }));
     if (!split.length) split.push({ '日付': d['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': d['お店'] || '', '金額': d['合計'] || '', '種別': '日常' });
     r.rowsBy = { split, bulk: [bulkRow(d, split)] };
+    r.canSplit = split.length > 1;
     r.mode = 'bulk';   // 既定は一括（1枚＝合計1件・1科目。#-669、ご本人決定）
-    r.rows = split.length > 1 ? r.rowsBy.bulk : split;
+    r.rows = r.canSplit ? r.rowsBy.bulk : split;
     if (/^\d{4}/.test(d['日付'] || '')) await ensureYear(d['日付'].slice(0, 4)).catch(e => console.warn(e));
 }
 
