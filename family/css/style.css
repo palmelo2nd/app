@@ -1,27 +1,41 @@
-/* family（家族用アプリの入口）。色・文字・角はDESIGN.mdに沿う。2026-12-28（左のサイドメニューへは#-672） */
+/* family（家族用アプリの入口）。色・文字・角はDESIGN.mdに沿う。2026-12-28（左のサイドメニューへは#-672、開閉式も#-672） */
 :root {
   --navy: #1a2744;
   --accent: #2f6fed;
   --border: #dfe3ea;
   --muted: #6b7280;
   --soft: #eef3fe;
-  --side-w: 64px;   /* スマホ：アイコンの下に小さく名前 */
+  --side-w: 140px;  /* 開いたときのメニューの幅（アイコンの横に名前） */
+  --rail-w: 18px;   /* 閉じたときの帯の幅 */
 }
-@media (min-width: 720px) { :root { --side-w: 140px; } }  /* PC・タブレット：アイコンの横に名前 */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif; }
 body { display: flex; flex-direction: row; height: 100dvh; overflow: hidden; }
-/* 左のサイドメニュー：ノッチ・ホームバー・横向きの左の切り欠きの分は、ここ（枠の外側）で空ける（枠の中のアプリには安全域が伝わらないため） */
-.side { flex: none; width: calc(var(--side-w) + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 6px;
+/* [FA-SIDE] 開閉。ノッチ・ホームバー・横向きの左の切り欠きの分は、ここ（枠の外側）で空ける（枠の中のアプリには安全域が伝わらないため） */
+.rail { flex: none; width: calc(var(--rail-w) + env(safe-area-inset-left)); padding: 0 0 0 env(safe-area-inset-left); margin: 0;
+  display: flex; align-items: center; justify-content: center; border: none; border-right: 1px solid var(--border); border-radius: 0;
+  background: #fff; color: var(--muted); cursor: pointer; }
+.rail svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.rail:hover, .rail:active { background: var(--soft); color: var(--accent); }
+.side { flex: none; width: calc(var(--side-w) + env(safe-area-inset-left)); display: none; flex-direction: column; gap: 6px;
   padding: calc(env(safe-area-inset-top) + 10px) 6px calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 6px);
   background: #fff; border-right: 1px solid var(--border); }
-.side button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px 2px;
-  border: 1px solid transparent; background: none; color: var(--muted); border-radius: 8px; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
-.side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+body.side-open .side { display: flex; }
+.side button { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 10px 12px;
+  border: 1px solid transparent; background: none; color: var(--muted); border-radius: 8px; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.side svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .side button.on { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+.side button.close { padding: 6px 12px; font-size: 12px; font-weight: 500; margin-bottom: 4px; }
+.side button.close svg { width: 16px; height: 16px; stroke-width: 2.2; }
+.shade { display: none; }
+/* スマホ（幅720px未満）：帯はいつも出し、メニューは枠の上に重ねて出す（枠の幅が変わらず、中のアプリが組み直されない） */
+@media (max-width: 719.98px) {
+  .side { position: fixed; top: 0; bottom: 0; left: 0; z-index: 20; box-shadow: 2px 0 12px rgba(26, 39, 68, 0.18); }
+  body.side-open .shade { display: block; position: fixed; inset: 0; z-index: 10; background: rgba(26, 39, 68, 0.25); }
+}
+/* PC・タブレット（幅720px以上）：開いたときは横に並べ、帯は隠す */
 @media (min-width: 720px) {
-  .side button { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 10px 12px; font-size: 14px; }
-  .side svg { width: 20px; height: 20px; }
+  body.side-open .rail { display: none; }
 }
 .frames { flex: 1; min-width: 0; position: relative; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 .frames iframe { position: absolute; top: env(safe-area-inset-top); left: 0; width: 100%; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border: none; background: #fff; }
