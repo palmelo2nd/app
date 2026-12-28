@@ -1,19 +1,28 @@
-/* family（家族用アプリの入口）。色・文字・角はDESIGN.mdに沿う。2026-12-28 */
+/* family（家族用アプリの入口）。色・文字・角はDESIGN.mdに沿う。2026-12-28（左のサイドメニューへは#-672） */
 :root {
   --navy: #1a2744;
   --accent: #2f6fed;
   --border: #dfe3ea;
   --muted: #6b7280;
   --soft: #eef3fe;
-  --switch-h: 44px;
+  --side-w: 64px;   /* スマホ：アイコンの下に小さく名前 */
 }
+@media (min-width: 720px) { :root { --side-w: 140px; } }  /* PC・タブレット：アイコンの横に名前 */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif; }
-body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-/* 上の切り替え：iPhoneのノッチの分だけ下げる（枠の中のアプリには安全域が伝わらないため、外側で空ける） */
-.switch { flex: none; display: flex; gap: 4px; padding: calc(env(safe-area-inset-top) + 6px) 12px 6px; background: #fff; border-bottom: 1px solid var(--border); }
-.switch button { flex: 1; height: 32px; border: 1px solid var(--border); background: #fff; color: var(--muted); border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.switch button.on { background: var(--soft); border-color: var(--accent); color: var(--accent); }
-.frames { flex: 1; position: relative; padding-bottom: env(safe-area-inset-bottom); }
-.frames iframe { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - env(safe-area-inset-bottom)); border: none; background: #fff; }
+body { display: flex; flex-direction: row; height: 100dvh; overflow: hidden; }
+/* 左のサイドメニュー：ノッチ・ホームバー・横向きの左の切り欠きの分は、ここ（枠の外側）で空ける（枠の中のアプリには安全域が伝わらないため） */
+.side { flex: none; width: calc(var(--side-w) + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 6px;
+  padding: calc(env(safe-area-inset-top) + 10px) 6px calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 6px);
+  background: #fff; border-right: 1px solid var(--border); }
+.side button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px 2px;
+  border: 1px solid transparent; background: none; color: var(--muted); border-radius: 8px; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.side svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.side button.on { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+@media (min-width: 720px) {
+  .side button { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 10px 12px; font-size: 14px; }
+  .side svg { width: 20px; height: 20px; }
+}
+.frames { flex: 1; min-width: 0; position: relative; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.frames iframe { position: absolute; top: env(safe-area-inset-top); left: 0; width: 100%; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border: none; background: #fff; }
 .frames iframe[hidden] { display: none; }
