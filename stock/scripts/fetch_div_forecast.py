@@ -17,6 +17,7 @@
   5. 一覧のページで正規表現に合う最初のPDFのリンクを最新の決算短信とし、PDFの1ページ目の「配当の状況」から
      「（予想）」の行の年間の額をPyMuPDFで抜き出す。PDFは保存せず、数値だけ残す
   6. 今の株数の基準へ：決算短信の日より後の株式分割の比率で割る（split_history.csv＋price_splits.csv）
+     後から分かった分割は毎回の終わりに直す（決算短信の行は割り直し、irbank・web・visualの予想は実績と比べて分割前に見えるものだけ。#-676）
   7. 書き出し：div_forecasts.csv（会社ごとの結果）と dividends.csv（その年の予想。実績がある年は書かない。source=tanshin）。
      今の予想の年より前の、仕組みが書いた予想の行（source が tanshin・irbank・web）は外す（#-589・#-594・#-608）
   読めなかった会社（年間が「－」・未定・配当の欄に株式分割の注記・PDFの証券コードが違う・決算短信が200日より古い）は、値を書かずに
@@ -721,6 +722,73 @@ def write_dividends(data_dir: Path, results: dict[str, dict], now: str) -> int:
     return changed
 
 
+# ---- 後から分かった株式分割（[ST-FORECAST]、2026-12-28、brain #-676） ----
+# 予想を読んだ（入れた）あとに株式分割があると、予想は分割前の基準のまま残る（4616は決算短信10/15のあとの11/27の分割。
+# 7921は8/12のIRBANKの分割前の額180円が残り、利回り11.4%と出た。分割後は60円）。次の2つで毎回直す
+
+def resplit_forecasts(rows: list[dict], splits: dict, now: str, log) -> int:
+    """決算短信から取れた行（status=ok）の額を、読めた額（raw_amount）と決算短信の日より後の分割から毎回計算し直す。
+    PDFを読み直さない回（新しい決算短信がまだ・時期でない）も、後から分かった分割をここで反映する。"""
+    n = 0
+    for r in rows:
+        if r.get("status") != "ok" or not r.get("raw_amount") or not r.get("source_date"):
+            continue
+        ratio = split_factor(splits.get(r["code"], []), date.fromisoformat(r["source_date"]))
+        amount = fmt(float(r["raw_amount"]) / ratio)
+        if amount == r.get("amount") and fmt(ratio) == (r.get("split_ratio") or "1"):
+            continue
+        log(f"{r['code']} {r.get('name', '')}：後から分かった分割で予想を直した {r.get('amount')}円→{amount}円（{fmt(ratio)}倍で割った）")
+        r.update(amount=amount, split_ratio=fmt(ratio), updated_at=now,
+                 message=f"分割{fmt(ratio)}倍で割った" if ratio != 1 else "")
+        n += 1
+    return n
+
+
+def fix_presplit_rows(data_dir: Path, splits: dict, now: str, log, dry_run: bool = False) -> int:
+    """決算短信以外から入れた予想の行（source が irbank・web・visual）で、行を書いた日より後に権利落ちの分割があり、
+    額が分割前の基準に見えるものを分割の比率で割る。分割前に入れた予想でも、会社が分割後の額で出していた場合
+    （分割の発表と一緒に分割後の予想を出す会社は多い）は割ってはいけないので、直近の実績（EDINETが分割を反映した額）と
+    比べ、今の額が「実績×分割の比率」に近いときだけ割る（実績の何倍かが、1倍より分割の比率に近く、比率の半分〜2倍の間）。
+    手入力（manual）の行は割らず、同じ形のものを知らせに出すだけ（手動登録は常に優先）。"""
+    import math
+    path = data_dir / "dividends.csv"
+    rows = read_csv(path)
+    today = now[:10]
+    last = {}
+    for d in rows:
+        if d.get("is_forecast") == "False" and float(d.get("amount") or 0) > 0:
+            if d["code"] not in last or int(d["year"]) > int(last[d["code"]]["year"]):
+                last[d["code"]] = d
+    n = 0
+    for d in rows:
+        src = d.get("source")
+        if d.get("is_forecast") != "True" or src not in ("irbank", "web", "visual", "manual") or d["code"] not in last:
+            continue
+        basis = (d.get("updated_at") or "")[:10]
+        ratio = 1.0
+        for ex, v in splits.get(d["code"], []):
+            if basis < ex.isoformat() <= today:
+                ratio *= v
+        amount = float(d.get("amount") or 0)
+        actual = float(last[d["code"]]["amount"])
+        if ratio == 1 or amount <= 0:
+            continue
+        times = amount / actual
+        if not (0.5 <= times / ratio <= 2 and abs(math.log(times / ratio)) < abs(math.log(times))):
+            continue
+        new = fmt(amount / ratio)
+        if src == "manual":
+            log(f"{d['code']} {d['year']}年の予想（手入力）{d['amount']}円は分割（{fmt(ratio)}倍）前の基準の疑い。"
+                f"直すならアプリの手動登録で{new}円に")
+            continue
+        log(f"{d['code']} {d['year']}年の予想（{src}）が分割前の基準のため直した {d['amount']}円→{new}円（{fmt(ratio)}倍で割った）")
+        d.update(amount=new, updated_at=now)
+        n += 1
+    if n and not dry_run:
+        write_csv(path, rows, DIV_HEADERS)
+    return n
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", type=Path, required=True)
@@ -806,14 +874,18 @@ def main():
 
     browser.close()
     rows = collect()
+    resplit_forecasts(rows, splits, now, log)          # 後から分かった分割（#-676）
     log(f"対象{len(targets)}社：取れた{counts['ok']}・手入力（登録で決めた）{counts['manual']}・"
         f"読めず要手入力{counts['manual_needed']}・未登録{counts['unregistered']}・通信の失敗{counts['error']}・"
         f"時期でない・次の回{counts['skip']}（通信{client.count}回。ブラウザ{browser.spent / 60:.0f}分）")
     if a.dry_run:
+        fix_presplit_rows(a.data_dir, splits, now, log, dry_run=True)
         return 0
     write_csv(out_path, rows, FORECAST_HEADERS)
     changed = write_dividends(a.data_dir, {r["code"]: r for r in rows}, now)
     log(f"dividends.csv {changed}か所に予想を書いた・古い予想の行を外した")
+    fixed = fix_presplit_rows(a.data_dir, splits, now, log)
+    log(f"dividends.csv 分割前の基準だった予想を{fixed}か所直した（決算短信以外から入れた行）")
     return 0
 
 
