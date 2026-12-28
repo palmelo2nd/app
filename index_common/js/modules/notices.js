@@ -2,7 +2,7 @@
 // 全体マップ（master）と、家・ふるさとエリア（index_fam・index_save の絵）が同じ読み方で使う。
 // 各エリアは自分の用途のトークン（loadToken(dataRepo)）で、その用途のデータだけ読む。
 // (1) インポート
-import { loadToken } from './storage.js?v=38';
+import { loadToken } from './storage.js?v=39';
 
 const OWNER = 'palmelo2nd';
 // エリアと、読むデータリポジトリ
@@ -41,7 +41,7 @@ const READERS = {
     // 家：家計簿の最後の入力（family_data/kakeiboの最後のコミット）から何日
     home: async () => {
         const at = await lastCommit('family_data', 'kakeibo');
-        return [{ text: at ? `家計簿：最後の入力は${agoText(at)}（${md(at)}）` : '家計簿：まだ入力がありません', app: 'kakeibo' }];
+        return [{ text: at ? `家計簿：最後の入力は${agoText(at)}（${md(at)}）` : '家計簿：まだ入力がありません', app: 'family', tab: 'kakeibo' }];
     },
     // ふるさと：日記・操作ノートの最後の書き込み（save_data/diary・opnoteの最後のコミット）
     parents: async () => {

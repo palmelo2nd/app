@@ -1,0 +1,19 @@
+/* family（家族用アプリの入口）。色・文字・角はDESIGN.mdに沿う。2026-12-28 */
+:root {
+  --navy: #1a2744;
+  --accent: #2f6fed;
+  --border: #dfe3ea;
+  --muted: #6b7280;
+  --soft: #eef3fe;
+  --switch-h: 44px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif; }
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+/* 上の切り替え：iPhoneのノッチの分だけ下げる（枠の中のアプリには安全域が伝わらないため、外側で空ける） */
+.switch { flex: none; display: flex; gap: 4px; padding: calc(env(safe-area-inset-top) + 6px) 12px 6px; background: #fff; border-bottom: 1px solid var(--border); }
+.switch button { flex: 1; height: 32px; border: 1px solid var(--border); background: #fff; color: var(--muted); border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.switch button.on { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+.frames { flex: 1; position: relative; padding-bottom: env(safe-area-inset-bottom); }
+.frames iframe { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - env(safe-area-inset-bottom)); border: none; background: #fff; }
+.frames iframe[hidden] { display: none; }

@@ -7,9 +7,9 @@
 // 最初の表示は、どの入口も開くたびにテキスト（切り替えは覚えない。開いている間だけ有効。2026-12-16、brain #-546）。
 // 左上の「全体マップへ」は、全体マップ（master）から開いたとき（?from=map。同じタブのあいだ覚える）だけ出す。ご家族の方の画面には出ない。
 // (1) インポート
-import { sceneSvg } from './scene.js?v=38';
-import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=38';
-import { loadToken } from './storage.js?v=38';
+import { sceneSvg } from './scene.js?v=39';
+import { readNotices, loadNoticeCache, saveNoticeCache, noticeItems } from './notices.js?v=39';
+import { loadToken } from './storage.js?v=39';
 
 const FROM_MAP_KEY = 'index_from_map';   // sessionStorage（同じタブのあいだだけ）
 // エリアごとの絵の作り方。css・js はこのファイル（index_common/js/modules/）からの相対
@@ -27,7 +27,7 @@ function escapeHtml(s) {
 // [IX-SCENE] 家・ふるさとの絵と知らせ。知らせのカードを押すと、そのアプリ（家計簿・日記・操作ノート）を開く
 function renderNotices(box, items, note) {
     box.innerHTML = items.map(n => n.app
-        ? `<a class="area-notice" href="../${escapeHtml(n.app)}/">${escapeHtml(n.text)}</a>`
+        ? `<a class="area-notice" href="../${escapeHtml(n.app)}/${n.tab ? `?tab=${encodeURIComponent(n.tab)}` : ''}">${escapeHtml(n.text)}</a>`
         : `<div class="area-notice">${escapeHtml(n.text)}</div>`).join('')
         + (note ? `<p class="app-links-message">${escapeHtml(note)}</p>` : '');
 }

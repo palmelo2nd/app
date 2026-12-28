@@ -1,7 +1,7 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
 // 現在のバージョン: 36
-import { loadToken, saveToken, activate } from './modules/storage.js?v=38';
-import { setupArea } from './modules/area.js?v=38';
+import { loadToken, saveToken, activate } from './modules/storage.js?v=39';
+import { setupArea } from './modules/area.js?v=39';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -44,6 +44,8 @@ const APPS = [
     { id: 'soudan', name: '相談', desc: 'スマホ・PCの使い方などをClaudeに聞く（家のPCが答える）', offline: true },
     { id: 'kakeibo', name: '家計簿', desc: '明細の入力・カレンダー・月別/年別/科目別・CSV出力', offline: true },
     { id: 'yotei', name: '予定表', desc: '家族の予定と、予定ごとのメモのやり取り', offline: true },
+    // family：予定表と家計簿を上のタブで切り替える家族用の入口（2026-12-28）。表示名は公開のコードに書かず、apps.jsonの{"id":"family","name":"…"}で付ける
+    { id: 'family', name: 'family', desc: '予定表と家計簿（上のタブで切り替え）', offline: true },
 ];
 
 // (2) インプット: token  (3) メイン — GitHub Contents APIでapps.jsonを取得  (4) アウトプット — 表示するアプリIDの配列
@@ -105,7 +107,9 @@ async function renderMenu(token) {
 function showMenu(ids, fromCache) {
     shownIds = ids;
     // オフィスの入口（index_my）では「オフィス」自身は出さない（office/index.htmlはindex_myへ戻るだけのため。2026-12-16、brain #-546）
-    const apps = ids.filter(id => !(CONFIG.area === 'office' && id === 'office')).map(id => APPS.find(a => a.id === id) || { id, name: id, desc: '' });
+    // apps.jsonの項目は「"id"」か「{"id": "…", "name": "…"}」（名前を非公開のデータ側で付けるとき。2026-12-28、family）
+    const apps = ids.map(x => (x && typeof x === 'object') ? x : { id: x }).filter(e => e.id && !(CONFIG.area === 'office' && e.id === 'office'))
+        .map(e => ({ ...(APPS.find(a => a.id === e.id) || { id: e.id, name: e.id, desc: '' }), ...(e.name ? { name: e.name } : {}) }));
     if (apps.length === 0) return renderMessage('表示するアプリはまだありません。');
     renderLinks(apps, fromCache);
 }
