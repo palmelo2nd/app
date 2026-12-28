@@ -100,6 +100,14 @@ export function finTypeOf(industry, seriesByMetric, code = '') {
  */
 export const FIN_PRIMARY_CODES = ['6178'];
 
+/**
+ * 売上の伸びを点数に入れない総合商社（銘柄コード。2026-12-28、ご本人決定、brain #-674・#-675）。
+ * 商社の売上（収益）は取引を総額で載せるか差額で載せるかで大きく違い、三菱商事・三井物産・伊藤忠は2019年の会計の変更で
+ * 約2倍になった（売上の伸びが高めに出る）。利益率をROEに替えたのと同じ考え方で、売上の載せ方に左右される物差しを使わない。
+ * 対象は東証の業種が卸売業で営業利益の欄が無い（IFRSの）総合商社6社：伊藤忠・丸紅・三井物産・住友商事・三菱商事・双日。
+ */
+export const TRADING_CODES = ['8001', '8002', '8031', '8053', '8058', '2768'];
+
 /** 型の表示名。 */
 export const FIN_TYPE_LABELS = { bank: '銀行・保険', finance: '証券・その他金融' };
 
@@ -251,7 +259,9 @@ export function calcFinancialScore(seriesByMetric, dividends, params = {}, optio
     // 銀行・保険の売上（経常収益）は金利や有価証券の売却で大きく動くので、経常利益の伸びで見る（取れていなければ売上）
     const revenueKey = isBank && get('ordinary_profit').length > 0 ? 'ordinary_profit' : 'revenue';
     const revenue = scoreGrowth(win(revenueKey), p);
-    items.revenue = revenue.score;
+    const revenueExcluded = TRADING_CODES.includes(String(options.code ?? ''));
+    items.revenue = revenueExcluded ? null : revenue.score;
+    details.revenueExcluded = revenueExcluded;
     details.revenueRate = revenue.rate;
     details.revenueKey = revenueKey;
 
