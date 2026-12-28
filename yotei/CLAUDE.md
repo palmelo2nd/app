@@ -11,7 +11,7 @@
 - 新着：`updatedBy`が自分でなく、`updatedAt`が端末の「最後に見た時刻」（`yotei_seen`。無ければ初めて開いた時刻`yotei_seen_base`）より新しいもの。書き込みの追加・直しは`updatedAt`を進めるが、消すときは進めない
 - localStorageのキーは`yotei_`、Cache Storageは`yotei-shell`。「キャッシュ更新」は`yotei-shell`と自分のSWだけ消す
 - 見た目：`DESIGN.md`に沿う（テーマは`--accent`の青）。人ごとの色は`css/style.css`の`--p-*`
-- キャッシュバスティング：`index.html`と全importの`?v=N`をそろえて上げる（今は2）
+- キャッシュバスティング：`index.html`と全importの`?v=N`をそろえて上げる（今は3）
 
 ## 機能の索引
 | 記号 | 機能 | 資料 | 主なコード |

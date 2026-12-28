@@ -141,4 +141,11 @@ button, input, select, textarea { font-family: inherit; }
 .taglist .c:last-child { border-bottom: none; }
 .taglist .c .n { flex: 1; }
 .taglist .c button { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+/* [YT-EDIT] 入力画面の「＋」で浮かぶタグの小さい画面 */
+.chip.plus { color: var(--accent-dark); font-weight: 700; padding: 4px 11px; }
+.sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.sheet { background: #fff; border-radius: 10px; padding: 12px 14px 14px; width: min(100%, 420px); max-height: 80vh; overflow-y: auto; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; color: var(--navy); }
+.sheet .line { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.sheet .line > input { flex: 1; min-width: 0; font-size: 16px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; }
 .version { color: var(--muted); font-size: 11px; margin-left: 8px; }

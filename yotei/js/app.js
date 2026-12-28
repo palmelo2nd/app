@@ -3,10 +3,10 @@
 // キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 1
 // 機能の記号：[YT-DATA] 年ファイル ／ [YT-SYNC] 保存と同期 ／ [YT-CAL] カレンダー ／ [YT-LIST] 一覧と絞り込み ／
 //            [YT-EDIT] 予定の入力 ／ [YT-THREAD] 詳細とスレッド ／ [YT-NEW] 新着の印 ／ [YT-SET] 設定・タグ
-import * as gh from './modules/github.js?v=2';
-import * as st from './modules/storage.js?v=2';
-import { WHO, parseYear, toYearJSON, newId, todayString, applyOp, onDate, byStart } from './modules/model.js?v=2';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
+import * as gh from './modules/github.js?v=3';
+import * as st from './modules/storage.js?v=3';
+import { WHO, parseYear, toYearJSON, newId, todayString, applyOp, onDate, byStart } from './modules/model.js?v=3';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=3';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 予定表は family_data に固定（app_data_repo には従わない）
@@ -459,9 +459,8 @@ function renderEdit() {
         <div class="row"><label>時刻</label><input type="time" id="f-time" value="${esc(f.time)}"><span>〜</span><input type="time" id="f-endtime" value="${esc(f.endTime)}">
           <span class="hint">空欄なら終日</span></div>
         <div class="row"><label>誰の</label><div class="chips">${WHO.map(w => `<button type="button" class="chip ${f.who.includes(w) ? 'on' : ''}" data-who="${w}">${w}</button>`).join('')}</div></div>
-        <div class="row"><label>タグ</label><div class="chips">${state.tags.length
-            ? state.tags.map(t => `<button type="button" class="chip ${f.tags.includes(t.id) ? 'on' : ''}" data-tag="${esc(t.id)}">${esc(t.name)}</button>`).join('')
-            : '<span class="hint">タグは設定で作れます</span>'}</div></div>
+        <div class="row"><label>タグ</label><div class="chips">${state.tags.map(t => `<button type="button" class="chip ${f.tags.includes(t.id) ? 'on' : ''}" data-tag="${esc(t.id)}">${esc(t.name)}</button>`).join('')}
+            <button type="button" class="chip plus" id="f-tagedit" aria-label="タグの追加・編集">＋</button></div></div>
         ${f.isNew ? `<div class="row memo"><label>メモ</label>
           <textarea id="f-memo" rows="7">${esc(f.memo)}</textarea></div>` : ''}
       </div>
@@ -480,6 +479,7 @@ function renderEdit() {
         f.tags = f.tags.includes(b.dataset.tag) ? f.tags.filter(t => t !== b.dataset.tag) : [...f.tags, b.dataset.tag];
         renderEdit();
     });
+    $('#f-tagedit').onclick = () => { readForm(); openTagSheet(); };
     $('#f-save').onclick = saveForm;
     if (!f.isNew) $('#f-del').onclick = deleteEvent;
 }
@@ -628,11 +628,7 @@ function renderSettings() {
       </div>
       <div class="panel"><h2>タグ</h2>
         <p>予定に複数付けられます。名前を変えると、付けてある予定の表示も変わります。削除すると、予定からも外れて見えなくなります。</p>
-        <div class="taglist">${state.tags.length ? state.tags.map((t, i) => `<div class="c"><span class="n">${esc(t.name)}</span>
-          <button data-tact="up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button data-tact="down" data-i="${i}" ${i === state.tags.length - 1 ? 'disabled' : ''}>↓</button>
-          <button data-tact="rename" data-i="${i}">名前</button><button data-tact="del" data-i="${i}">削除</button></div>`).join('')
-            : '<div class="c"><span class="n" style="color:var(--muted)">まだありません</span></div>'}</div>
-        <div class="line"><input type="text" id="s-newtag" placeholder="新しいタグ（例：通院、園、未定）"><button class="btn-sub" id="s-addtag">追加</button></div>
+        ${tagEditorHtml()}
       </div>
       <div class="panel"><h2>トークン</h2>
         <p>family_data を読み書きできるGitHubのトークンを入れます。index_famで保存したものがあれば、自動で使います。</p>
@@ -645,8 +641,7 @@ function renderSettings() {
         <p>未送信：${st.loadPending().length}件</p>
       </div>`;
     document.querySelectorAll('[data-setme]').forEach(b => b.onclick = () => { state.me = b.dataset.setme; st.saveMe(state.me); toast(`${state.me}として使います`); render(); });
-    document.querySelectorAll('[data-tact]').forEach(b => b.onclick = () => tagAction(b.dataset.tact, +b.dataset.i));
-    $('#s-addtag').onclick = () => tagAction('add');
+    bindTagEditor($('#view-settings'));
     $('#s-token-save').onclick = () => {
         state.token = $('#s-token').value.trim();
         st.saveToken(state.token);
@@ -658,16 +653,60 @@ function renderSettings() {
     $('#s-cache').onclick = resetCache;
 }
 
+/** タグの一覧と追加の欄（設定と、予定の入力画面の小さい画面で共用） */
+function tagEditorHtml() {
+    return `<div class="taglist">${state.tags.length ? state.tags.map((t, i) => `<div class="c"><span class="n">${esc(t.name)}</span>
+          <button data-tact="up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button data-tact="down" data-i="${i}" ${i === state.tags.length - 1 ? 'disabled' : ''}>↓</button>
+          <button data-tact="rename" data-i="${i}">名前</button><button data-tact="del" data-i="${i}">削除</button></div>`).join('')
+            : '<div class="c"><span class="n" style="color:var(--muted)">まだありません</span></div>'}</div>
+        <div class="line"><input type="text" class="tag-new" placeholder="新しいタグ"><button class="btn-sub tag-add">追加</button></div>`;
+}
+
+function bindTagEditor(root) {
+    root.querySelectorAll('[data-tact]').forEach(b => b.onclick = () => tagAction(b.dataset.tact, +b.dataset.i));
+    const input = root.querySelector('.tag-new');
+    const add = () => tagAction('add', 0, input.value);
+    root.querySelector('.tag-add').onclick = add;
+    input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } };
+}
+
+/** 予定の入力画面の「＋」で浮かぶ小さい画面。追加したタグは、入力中の予定に付ける */
+function openTagSheet() {
+    let sheet = $('#tag-sheet');
+    if (!sheet) {
+        sheet = document.createElement('div');
+        sheet.id = 'tag-sheet';
+        sheet.className = 'sheet-bg';
+        sheet.onclick = e => { if (e.target === sheet) closeTagSheet(); };
+        document.body.appendChild(sheet);
+    }
+    renderTagSheet();
+}
+
+function renderTagSheet() {
+    const sheet = $('#tag-sheet');
+    if (!sheet) return;
+    sheet.innerHTML = `<div class="sheet"><div class="sheet-head"><b>タグ</b><button class="btn-sub" id="ts-close">閉じる</button></div>${tagEditorHtml()}</div>`;
+    bindTagEditor(sheet);
+    $('#ts-close').onclick = closeTagSheet;
+}
+
+function closeTagSheet() {
+    $('#tag-sheet')?.remove();
+    if (state.view === 'edit') renderEdit();
+}
+
 /** タグの変更：読み直したtags.jsonに当てて保存（ぶつかったらやり直す）。つながっているときだけ */
-async function tagAction(act, i) {
+async function tagAction(act, i, newName = '') {
     if (!state.token || !navigator.onLine) { alert('タグの変更は、トークンを登録してつながっているときにできます'); return; }
-    let change;
+    let change, added = '';
     if (act === 'add') {
-        const name = $('#s-newtag').value.trim();
+        const name = newName.trim();
         if (!name) return;
         if (state.tags.some(t => t.name === name)) { alert('同じ名前のタグがあります'); return; }
         const id = newId('t');
         change = tags => [...tags, { id, name }];
+        added = id;
     } else {
         const target = state.tags[i];
         if (act === 'up' || act === 'down') {
@@ -699,7 +738,9 @@ async function tagAction(act, i) {
                 state.tags = tags;
                 st.saveCache('tags', content, sha);
                 toast('タグを保存しました');
-                render();
+                if (added && $('#tag-sheet') && state.form && state.view === 'edit') state.form.tags.push(added);
+                if ($('#tag-sheet')) renderTagSheet();
+                else render();
                 return;
             } catch (e) {
                 if (e.status !== 409 && e.status !== 422) throw e;
