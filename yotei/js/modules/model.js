@@ -1,16 +1,30 @@
 // (1) インポート — なし
 // [YT-DATA] 予定の年ファイル（family_data/yotei/<開始日の西暦>.json）の形と、操作の当て方。2026-12-16、brain #-516
-// 予定1件：{ id, start:'yyyy-mm-dd', end:'yyyy-mm-dd'|'', time:'HH:MM'|'', endTime:'HH:MM'|'', who:['パパ','ママ','M','家族'],
+// 予定1件：{ id, start:'yyyy-mm-dd', end:'yyyy-mm-dd'|'', time:'HH:MM'|'', endTime:'HH:MM'|'', who:[参加者のid],
 //            title, tags:[タグのid], posts:[{ id, by, at, text, editedAt? }], createdBy, createdAt, updatedAt, updatedBy }
 // posts[0] がメモ（予定を作った人の最初の書き込み）。その下に返信が続く（スレッド）。
 // 操作は「idで1件だけ」当てる。2人が同時に書いても、送るときに読み直したファイルへ当てるので両方残る。
 
-export const WHO = ['パパ', 'ママ', 'M', '家族'];
+// [YT-PEOPLE] 参加者はidで持ち、表示名は people.json（[{ id, name }]）で直せる。2026-12-28、brain #-670
+// who・by・createdBy・updatedBy・端末の「使う人」は、すべてこのid。並びと人数は固定（名前だけ直せる）
+export const PEOPLE = [{ id: 'papa', name: 'パパ' }, { id: 'mama', name: 'ママ' }, { id: 'm', name: 'M' }, { id: 'all', name: '全員' }];
+export const WHO = PEOPLE.map(p => p.id);
+export const USERS = ['papa', 'mama'];   // この端末で使う人に選べるid（書き込みをする人）
+// 名前で持っていたころ（2026-12-16〜28）の値をidへ読み替える
+const LEGACY = { 'パパ': 'papa', 'ママ': 'mama', 'M': 'm', '家族': 'all' };
+export const personId = v => LEGACY[v] || v;
+
+function normEvent(ev) {
+    const n = { ...ev, who: (ev.who || []).map(personId) };
+    for (const k of ['createdBy', 'updatedBy']) if (n[k]) n[k] = personId(n[k]);
+    if (Array.isArray(ev.posts)) n.posts = ev.posts.map(p => ({ ...p, by: personId(p.by) }));
+    return n;
+}
 
 export function parseYear(text) {
     try {
         const data = JSON.parse(text || '{}');
-        return Array.isArray(data.events) ? data.events : [];
+        return Array.isArray(data.events) ? data.events.map(normEvent) : [];
     } catch (_) { return []; }
 }
 

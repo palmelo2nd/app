@@ -3,10 +3,10 @@
 // キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 1
 // 機能の記号：[YT-DATA] 年ファイル ／ [YT-SYNC] 保存と同期 ／ [YT-CAL] カレンダー ／ [YT-LIST] 一覧と絞り込み ／
 //            [YT-EDIT] 予定の入力 ／ [YT-THREAD] 詳細とスレッド ／ [YT-NEW] 新着の印 ／ [YT-SET] 設定・タグ
-import * as gh from './modules/github.js?v=3';
-import * as st from './modules/storage.js?v=3';
-import { WHO, parseYear, toYearJSON, newId, todayString, applyOp, onDate, byStart } from './modules/model.js?v=3';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=3';
+import * as gh from './modules/github.js?v=4';
+import * as st from './modules/storage.js?v=4';
+import { PEOPLE, WHO, USERS, parseYear, toYearJSON, newId, todayString, applyOp, onDate, byStart } from './modules/model.js?v=4';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=4';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 予定表は family_data に固定（app_data_repo には従わない）
@@ -20,6 +20,7 @@ const state = {
     years: new Map(),          // '2026' → 予定の配列（未送信の操作を当てた後のもの）
     shas: new Map(),
     tags: [],                  // [{ id, name }]
+    people: [],                // [{ id, name }]（表示名を直したものだけ。無ければPEOPLEの名前）
     view: 'calendar',
     cal: { y: +today.slice(0, 4), m: +today.slice(5, 7), sel: today },
     filter: st.loadFilter(),
@@ -65,10 +66,11 @@ function atText(iso) {
     const d = new Date(iso);
     return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-const whoHtml = ev => (ev.who || []).map(w => `<span class="who p-${esc(w)}">${esc(w)}</span>`).join('');
+const pname = id => state.people.find(p => p.id === id)?.name || PEOPLE.find(p => p.id === id)?.name || id || '';
+const whoHtml = ev => (ev.who || []).map(w => `<span class="who p-${esc(w)}">${esc(pname(w))}</span>`).join('');
 const tagName = id => state.tags.find(t => t.id === id)?.name;
 const tagsHtml = ev => (ev.tags || []).map(tagName).filter(Boolean).map(n => `<span class="tagc">${esc(n)}</span>`).join('');
-const whoColor = ev => ({ 'パパ': 'var(--p-papa)', 'ママ': 'var(--p-mama)', 'M': 'var(--p-m)', '家族': 'var(--p-family)' })[(ev.who || [])[0]] || 'var(--p-family)';
+const whoColor = ev => ({ papa: 'var(--p-papa)', mama: 'var(--p-mama)', m: 'var(--p-m)', all: 'var(--p-all)' })[(ev.who || [])[0]] || 'var(--p-all)';
 
 // ===== [YT-SYNC] 読み込み・保存・同期 =====
 
@@ -115,15 +117,19 @@ function findEvent(id) {
     return null;
 }
 
+// タグ（tags.json）と参加者の表示名（people.json）。どちらも [{ id, name }] の小さいファイル
 function loadTagsFromCache() {
-    const c = st.loadCache('tags');
-    try { state.tags = c ? JSON.parse(c.content) : []; } catch (_) { state.tags = []; }
+    for (const k of ['tags', 'people']) {
+        const c = st.loadCache(k);
+        try { state[k] = c ? JSON.parse(c.content) : []; } catch (_) { state[k] = []; }
+    }
 }
-async function fetchTags() {
-    const r = await gh.fetchFile(state.token, OWNER, REPO, `${DIR}/tags.json`);
-    state.tags = r ? JSON.parse(r.content) : [];
-    st.saveCache('tags', r ? r.content : '[]', r?.sha || '');
+async function fetchList(k) {
+    const r = await gh.fetchFile(state.token, OWNER, REPO, `${DIR}/${k}.json`);
+    state[k] = r ? JSON.parse(r.content) : [];
+    st.saveCache(k, r ? r.content : '[]', r?.sha || '');
 }
+const fetchTags = () => Promise.all([fetchList('tags'), fetchList('people')]);
 
 /** 操作を端末に当てて、未送信に積み、送る */
 function commit(ops) {
@@ -313,14 +319,14 @@ function renderHead() {
 function whoAskHtml() {
     if (state.me) return '';
     return `<div class="who-ask">この端末で使う人を選んでください：
-      <button class="chip" data-me="パパ">パパ</button><button class="chip" data-me="ママ">ママ</button></div>`;
+      ${USERS.map(u => `<button class="chip" data-me="${u}">${esc(pname(u))}</button>`).join('')}</div>`;
 }
 function bindWhoAsk(root) {
-    root.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { state.me = b.dataset.me; st.saveMe(state.me); toast(`${state.me}として使います`); render(); });
+    root.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { state.me = b.dataset.me; st.saveMe(state.me); toast(`${pname(state.me)}として使います`); render(); });
 }
 function needMe() {
     if (state.me) return true;
-    alert('先に、この端末で使う人（パパ／ママ）を選んでください（設定でも選べます）');
+    alert(`先に、この端末で使う人（${USERS.map(pname).join('／')}）を選んでください（設定でも選べます）`);
     return false;
 }
 
@@ -405,7 +411,7 @@ function renderList() {
     }
     view.innerHTML = `${whoAskHtml()}
       <div class="filter">
-        <div class="row"><small>人</small>${WHO.map(w => `<button class="chip ${f.who.includes(w) ? 'on' : ''}" data-fwho="${w}">${w}</button>`).join('')}</div>
+        <div class="row"><small>参加者</small>${WHO.map(w => `<button class="chip ${f.who.includes(w) ? 'on' : ''}" data-fwho="${w}">${esc(pname(w))}</button>`).join('')}</div>
         ${state.tags.length ? `<div class="row"><small>タグ</small>${state.tags.map(t => `<button class="chip ${f.tags.includes(t.id) ? 'on' : ''}" data-ftag="${esc(t.id)}">${esc(t.name)}</button>`).join('')}</div>` : ''}
       </div>
       <div class="list">${html || '<div class="empty">これからの予定はありません</div>'}</div>
@@ -458,7 +464,7 @@ function renderEdit() {
         <div class="row"><label>日付</label><input type="date" id="f-start" value="${esc(f.start)}"><span>〜</span><input type="date" id="f-end" value="${esc(f.end)}"></div>
         <div class="row"><label>時刻</label><input type="time" id="f-time" value="${esc(f.time)}"><span>〜</span><input type="time" id="f-endtime" value="${esc(f.endTime)}">
           <span class="hint">空欄なら終日</span></div>
-        <div class="row"><label>誰の</label><div class="chips">${WHO.map(w => `<button type="button" class="chip ${f.who.includes(w) ? 'on' : ''}" data-who="${w}">${w}</button>`).join('')}</div></div>
+        <div class="row"><label>参加者</label><div class="chips">${WHO.map(w => `<button type="button" class="chip ${f.who.includes(w) ? 'on' : ''}" data-who="${w}">${esc(pname(w))}</button>`).join('')}</div></div>
         <div class="row"><label>タグ</label><div class="chips">${state.tags.map(t => `<button type="button" class="chip ${f.tags.includes(t.id) ? 'on' : ''}" data-tag="${esc(t.id)}">${esc(t.name)}</button>`).join('')}
             <button type="button" class="chip plus" id="f-tagedit" aria-label="タグの追加・編集">＋</button></div></div>
         ${f.isNew ? `<div class="row memo"><label>メモ</label>
@@ -489,7 +495,7 @@ function saveForm() {
     const f = state.form;
     if (!f.title.trim()) { alert('件名を入れてください'); return; }
     if (!f.start) { alert('日付を入れてください'); return; }
-    if (!f.who.length) { alert('誰の予定かを選んでください'); return; }
+    if (!f.who.length) { alert('参加者を選んでください'); return; }
     if (f.end && f.end < f.start) { alert('終わりの日が、始まりの日より前になっています'); return; }
     const end = f.end && f.end !== f.start ? f.end : '';
     const now = new Date().toISOString();
@@ -558,7 +564,7 @@ function renderDetail() {
       <div class="thread">${posts.length ? posts.map((p, i) => postHtml(p, i === 0, seenAt)).join('') : '<div class="empty">メモはまだありません</div>'}</div>
       <div class="composer">
         <textarea id="d-text" rows="4" placeholder="${posts.length ? '返信を書く' : 'メモを書く'}"></textarea>
-        <div class="line"><small style="color:var(--muted)">${state.me ? `${state.me}として書き込みます` : ''}</small><button class="btn-main" id="d-send">送る</button></div>
+        <div class="line"><small style="color:var(--muted)">${state.me ? `${esc(pname(state.me))}として書き込みます` : ''}</small><button class="btn-main" id="d-send">送る</button></div>
       </div>`;
     bindWhoAsk(view);
     $('#d-text').value = keepText;
@@ -578,12 +584,12 @@ function postHtml(p, isMemo, seenAt) {
     const mine = p.by === state.me;
     const fresh = !mine && state.me && (p.editedAt || p.at) > seenAt;
     if (state.editPost === p.id) {
-        return `<div class="post mine ${isMemo ? 'memo' : ''}"><div class="by"><b>${esc(p.by)}</b>${isMemo ? 'メモ' : ''}</div>
+        return `<div class="post mine ${isMemo ? 'memo' : ''}"><div class="by"><b>${esc(pname(p.by))}</b>${isMemo ? 'メモ' : ''}</div>
           <textarea id="p-edit" rows="5" style="width:100%;font-size:16px;border:1px solid var(--border);border-radius:6px;padding:8px;margin-top:4px">${esc(p.text)}</textarea>
           <div class="ops"><button class="btn-link" id="p-cancel">やめる</button><button class="btn-sub" id="p-save">保存</button></div></div>`;
     }
     return `<div class="post ${mine ? 'mine' : ''} ${isMemo ? 'memo' : ''} ${fresh ? 'new' : ''}">
-      <div class="by"><b>${esc(p.by)}</b>${isMemo ? '<span>メモ</span>' : ''}<span>${atText(p.at)}${p.editedAt ? '（直した）' : ''}</span>${fresh ? '<span class="newmark">新着</span>' : ''}</div>
+      <div class="by"><b>${esc(pname(p.by))}</b>${isMemo ? '<span>メモ</span>' : ''}<span>${atText(p.at)}${p.editedAt ? '（直した）' : ''}</span>${fresh ? '<span class="newmark">新着</span>' : ''}</div>
       <div class="text">${esc(p.text)}</div>
       ${mine ? `<div class="ops"><button class="btn-link" data-pedit="${esc(p.id)}">直す</button><button class="btn-link" data-pdel="${esc(p.id)}">消す</button></div>` : ''}
     </div>`;
@@ -624,7 +630,12 @@ function renderSettings() {
     $('#view-settings').innerHTML = `
       <div class="panel"><h2>この端末で使う人</h2>
         <p>書き込みに付く名前です。新着の印は、相手が書いたものに付きます。</p>
-        <div class="line">${['パパ', 'ママ'].map(w => `<button class="chip ${state.me === w ? 'on' : ''}" data-setme="${w}">${w}</button>`).join('')}</div>
+        <div class="line">${USERS.map(w => `<button class="chip ${state.me === w ? 'on' : ''}" data-setme="${w}">${esc(pname(w))}</button>`).join('')}</div>
+      </div>
+      <div class="panel"><h2>参加者</h2>
+        <p>予定の参加者です。名前を変えると、これまでの予定と書き込みの表示も変わります。</p>
+        <div class="taglist">${PEOPLE.map(p => `<div class="c"><span class="who p-${p.id}">&nbsp;</span><span class="n">${esc(pname(p.id))}</span>
+          <button data-pren="${p.id}">名前</button></div>`).join('')}</div>
       </div>
       <div class="panel"><h2>タグ</h2>
         <p>予定に複数付けられます。名前を変えると、付けてある予定の表示も変わります。削除すると、予定からも外れて見えなくなります。</p>
@@ -640,7 +651,8 @@ function renderSettings() {
           <button class="btn-sub" id="s-cache">キャッシュ更新</button><span class="version">v${esc(VERSION)}</span></div>
         <p>未送信：${st.loadPending().length}件</p>
       </div>`;
-    document.querySelectorAll('[data-setme]').forEach(b => b.onclick = () => { state.me = b.dataset.setme; st.saveMe(state.me); toast(`${state.me}として使います`); render(); });
+    document.querySelectorAll('[data-setme]').forEach(b => b.onclick = () => { state.me = b.dataset.setme; st.saveMe(state.me); toast(`${pname(state.me)}として使います`); render(); });
+    document.querySelectorAll('[data-pren]').forEach(b => b.onclick = () => renamePerson(b.dataset.pren));
     bindTagEditor($('#view-settings'));
     $('#s-token-save').onclick = () => {
         state.token = $('#s-token').value.trim();
@@ -728,20 +740,36 @@ async function tagAction(act, i, newName = '') {
             change = tags => tags.filter(t => t.id !== target.id);
         }
     }
+    if (!await saveList('tags', change, 'タグ')) return;
+    if (added && $('#tag-sheet') && state.form && state.view === 'edit') state.form.tags.push(added);
+    if ($('#tag-sheet')) renderTagSheet();
+    else render();
+}
+
+/** 参加者の表示名を直す（idは変えない） */
+async function renamePerson(id) {
+    if (!state.token || !navigator.onLine) { alert('名前の変更は、トークンを登録してつながっているときにできます'); return; }
+    const cur = pname(id);
+    const name = (prompt(`「${cur}」の新しい名前`, cur) || '').trim();
+    if (!name || name === cur) return;
+    if (PEOPLE.some(p => p.id !== id && pname(p.id) === name)) { alert('同じ名前の参加者がいます'); return; }
+    const change = list => [...list.filter(p => p.id !== id), { id, name }].sort((a, b) => WHO.indexOf(a.id) - WHO.indexOf(b.id));
+    if (await saveList('people', change, '名前')) render();
+}
+
+/** tags.json・people.json の保存：読み直したファイルに当てて保存（ぶつかったらやり直す） */
+async function saveList(k, change, label) {
     try {
         for (let attempt = 0; attempt < 4; attempt++) {
-            const r = await gh.fetchFile(state.token, OWNER, REPO, `${DIR}/tags.json`);
-            const tags = change(r ? JSON.parse(r.content) : []);
-            const content = JSON.stringify(tags, null, 1) + '\n';
+            const r = await gh.fetchFile(state.token, OWNER, REPO, `${DIR}/${k}.json`);
+            const list = change(r ? JSON.parse(r.content) : []);
+            const content = JSON.stringify(list, null, 1) + '\n';
             try {
-                const sha = await gh.saveFile(state.token, OWNER, REPO, `${DIR}/tags.json`, content, r?.sha, 'yotei: タグを更新');
-                state.tags = tags;
-                st.saveCache('tags', content, sha);
-                toast('タグを保存しました');
-                if (added && $('#tag-sheet') && state.form && state.view === 'edit') state.form.tags.push(added);
-                if ($('#tag-sheet')) renderTagSheet();
-                else render();
-                return;
+                const sha = await gh.saveFile(state.token, OWNER, REPO, `${DIR}/${k}.json`, content, r?.sha, `yotei: ${label}を更新`);
+                state[k] = list;
+                st.saveCache(k, content, sha);
+                toast(`${label}を保存しました`);
+                return true;
             } catch (e) {
                 if (e.status !== 409 && e.status !== 422) throw e;
             }
@@ -750,6 +778,7 @@ async function tagAction(act, i, newName = '') {
     } catch (e) {
         console.warn(e);
         alert(`保存できませんでした：${e.message}`);
+        return false;
     }
 }
 

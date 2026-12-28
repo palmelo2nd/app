@@ -18,7 +18,8 @@ export function loadToken() { return safeGet(TOKEN_KEY) || safeGet(FAM_TOKEN_KEY
 export function saveToken(token) { safeSet(TOKEN_KEY, token); }
 
 // [YT-SET] この端末で使う人（'パパ' | 'ママ' | ''）
-export function loadMe() { const v = safeGet('yotei_me'); return v === 'パパ' || v === 'ママ' ? v : ''; }
+// 使う人はid（papa・mama）。名前で持っていたころの値も読み替える
+export function loadMe() { const v = ({ 'パパ': 'papa', 'ママ': 'mama' })[safeGet('yotei_me')] || safeGet('yotei_me'); return v === 'papa' || v === 'mama' ? v : ''; }
 export function saveMe(v) { safeSet('yotei_me', v); }
 
 // 年ファイル・タグの写し（id は '2026' や 'tags'）
@@ -46,5 +47,5 @@ export function loadSeenBase() {
 }
 
 // [YT-LIST] 一覧の絞り込み（{ who: [], tags: [] }）
-export function loadFilter() { const f = getJSON('yotei_filter', {}); return { who: f.who || [], tags: f.tags || [] }; }
+export function loadFilter() { const f = getJSON('yotei_filter', {}); const old = { 'パパ': 'papa', 'ママ': 'mama', 'M': 'm', '家族': 'all' }; return { who: (f.who || []).map(w => old[w] || w), tags: f.tags || [] }; }
 export function saveFilter(f) { safeSet('yotei_filter', JSON.stringify(f)); }
