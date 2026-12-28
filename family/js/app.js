@@ -2,15 +2,15 @@
 // 各アプリのコードは変えない（同じドメインなので、トークン・端末の保存・未送信はそれぞれのアプリのものをそのまま使う）。
 // 枠は初めて開いたときに作り、切り替えても消さない（入力の途中が消えないように）。最後に開いたタブを覚え、次はそこから始める。
 // [FA-SIDE] メニューは開閉式（#-672）。スマホは閉じて始め、開くと枠の上に重ねる（選ぶと閉じる）。PC・タブレットは開閉を覚える。
-// [FA-SET] 設定はメニューの一番下の「設定」にまとめる（#-672）。トークン・読み込み直し・キャッシュ更新は3つのアプリに共通でここで行い、
-//   アプリごとの設定（予定表の使う人・参加者・タグ、家計簿の科目・CSV出力）は、そのアプリの設定画面を開いて使う。
+// [FA-SET] 設定はメニューの一番下の「設定」にまとめる（#-672）。上から「更新」（未送信・再読込・キャッシュ更新）、「トークン」（3つのアプリ共通）、
+//   「設定」（予定表・家計簿の開閉）。開閉を開くと、そのアプリの枠をその場へ移して設定の画面だけを出す（ページは移らない。閉じると元へ戻す）。
 //   中のアプリのコードは変えず、同じドメインの枠に小さなCSSを差し込んで、中の「設定」の入口（下のタブ・右上の歯車）とトークン・その他の欄を隠す。
-// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 5
+// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 6
 
 const APPS = { yotei: '../yotei/index.html', kakeibo: '../kakeibo/index.html', kaimono: '../kaimono/index.html' };
 const TAB_KEY = 'family_tab';
 const SIDE_KEY = 'family_side';  // PC・タブレットでの開閉（open／closed）
-const VERSION = '5';
+const VERSION = '6';
 const NAMES = { yotei: '予定表', kakeibo: '家計簿', kaimono: '買い物' };
 const frames = document.getElementById('frames');
 const settings = document.getElementById('settings');
@@ -27,10 +27,13 @@ function show(app) {
         frame.dataset.app = app;
         frame.title = buttons.find(b => b.dataset.app === app)?.textContent || app;
         frame.src = APPS[app];
-        frame.addEventListener('load', () => embed(frame));
+        frame.addEventListener('load', () => { embed(frame); if (frame.dataset.inline) inline(frame); });
         frames.appendChild(frame);
+    } else if (frame.dataset.inline) {
+        dock(frame);
     }
     current = app;
+    closeInline();
     settings.hidden = true;
     setButton.classList.remove('on');
     frames.querySelectorAll('iframe').forEach(f => { f.hidden = f !== frame; });
@@ -62,45 +65,114 @@ function pendingCount(app) { try { return JSON.parse(lsGet(`${app}_pending`) || 
 function tokenSet() { return Object.keys(APPS).some(a => lsGet(`${a}_pat_token`)) || !!lsGet('index_pat_token_family_data'); }
 
 function openSettings() {
+    renderSettings();
     frames.querySelectorAll('iframe').forEach(f => { f.hidden = true; });
     buttons.forEach(b => b.classList.remove('on'));
     setButton.classList.add('on');
-    renderSettings();
     settings.hidden = false;
     settings.scrollTop = 0;
 }
 
 function renderSettings() {
+    closeInline();
     const pend = Object.keys(APPS).map(a => `${NAMES[a]} ${pendingCount(a)}件`).join('・');
-    settings.innerHTML = `<h1>設定</h1>
-      <div class="panel"><h2>アプリごとの設定</h2>
-        <button type="button" class="go" data-appset="yotei"><b>予定表</b><small>この端末で使う人・参加者・タグ</small><i>›</i></button>
-        <button type="button" class="go" data-appset="kakeibo"><b>家計簿</b><small>科目・CSV出力</small><i>›</i></button>
-        <p class="note">買い物リストには、アプリごとの設定はありません。</p>
+    settings.innerHTML = `
+      <div class="panel"><h2>更新</h2>
+        <p class="note">未送信：${esc(pend)}</p>
+        <div class="line"><button type="button" class="btn-sub" id="f-reload">再読込</button>
+          <button type="button" class="btn-sub" id="f-cache">キャッシュ更新</button><span class="version">v${VERSION}</span></div>
       </div>
-      <div class="panel"><h2>トークン（3つのアプリ共通）</h2>
-        <p class="note">family_data を読み書きできるGitHubのトークンです。ふだんは index_fam で登録したものを使うので、入れ直すときだけ使います。予定表・家計簿・買い物リストに同じものが入ります。</p>
-        <div class="line"><input type="password" id="f-token" autocomplete="off" placeholder="${tokenSet() ? '登録済み（入れ直すときだけ）' : 'github_pat_…'}">
+      <div class="panel"><h2>トークン</h2>
+        <div class="line"><input type="password" id="f-token" autocomplete="off" aria-label="トークン">
           <button type="button" class="btn-sub" id="f-token-save">登録</button></div>
       </div>
-      <div class="panel"><h2>読み込み・最新版</h2>
-        <p class="note">未送信：${esc(pend)}</p>
-        <div class="line"><button type="button" class="btn-sub" id="f-reload">読み込み直す</button>
-          <button type="button" class="btn-sub" id="f-cache">キャッシュ更新</button><span class="version">v${VERSION}</span></div>
-        <p class="note">「読み込み直す」は3つのアプリを開き直します（入力の途中は消えます）。「キャッシュ更新」は、メニューと3つのアプリの画面を最新版にします。予定・明細・リストと未送信の入力は、どちらでも消えません。</p>
+      <div class="panel"><h2>設定</h2>
+        ${INLINE_APPS.map(a => `<details class="app-set" data-appset="${a}"><summary>${NAMES[a]}</summary><div class="slot"></div></details>`).join('')}
       </div>`;
+    settings.querySelectorAll('details[data-appset]').forEach(d => d.addEventListener('toggle', () => d.open ? mountInline(d) : unmountInline(d)));
 }
 
-/** アプリの設定画面を開く（中のアプリの隠した「設定」タブを押す） */
-function openAppSettings(app) {
-    const frame = show(app);
+// [FA-SET] アプリごとの設定の開閉。中のアプリの枠（1つだけ）をその場へ移し、設定の画面だけを出す。
+//   枠を2つにしないのは、同じアプリが2つ動いて未送信を二重に送らないため。移すと枠が読み込み直される端末がある（入力の途中は消える。データ・未送信は消えない）
+const INLINE_APPS = ['yotei', 'kakeibo'];
+const INLINE_CSS = `html.family-inline .head, html.family-inline .tabbar, html.family-inline .sync { display: none !important; }
+html.family-inline .app { min-height: 0 !important; padding-bottom: 1px !important; background: #fff !important; }
+html.family-inline body { background: #fff; }`;
+/** moveBeforeが使える端末は、枠を読み込み直さずに移す（使えない・まだ置いていない枠は普通に足す） */
+function move(parent, el) {
+    if (parent.moveBefore && el.isConnected) { try { parent.moveBefore(el, null); return; } catch { /* 下で普通に足す */ } }
+    parent.appendChild(el);
+}
+
+function mountInline(det) {
+    const app = det.dataset.appset;
+    let frame = frames.querySelector(`iframe[data-app="${app}"]`);
+    if (!frame) {
+        frame = document.createElement('iframe');
+        frame.dataset.app = app;
+        frame.title = NAMES[app];
+        frame.src = APPS[app];
+        frame.addEventListener('load', () => { embed(frame); if (frame.dataset.inline) inline(frame); });
+    } else {
+        frame.dataset.back = frame.contentDocument?.querySelector('.tab.on')?.dataset.view || '';
+    }
+    frame.dataset.inline = '1';
+    frame.hidden = false;
+    frame.style.height = '320px';
+    move(det.querySelector('.slot'), frame);
+    if (frame.contentDocument?.readyState === 'complete' && frame.contentDocument.URL !== 'about:blank') inline(frame);
+}
+
+/** 枠の中を設定の画面だけにして、高さを中身に合わせる */
+function inline(frame) {
     let tries = 0;
     const press = () => {
-        const tab = frame.contentDocument?.querySelector('.tab[data-view="settings"]');
-        if (tab && frame.contentDocument.readyState === 'complete') { tab.click(); return; }
-        if (++tries < 50) setTimeout(press, 100);
+        if (!frame.dataset.inline) return;
+        const doc = frame.contentDocument;
+        const tab = doc?.querySelector('.tab[data-view="settings"]');
+        if (!tab || doc.readyState !== 'complete') { if (++tries < 50) setTimeout(press, 100); return; }
+        if (!doc.getElementById('family-inline')) {
+            const style = doc.createElement('style');
+            style.id = 'family-inline';
+            style.textContent = INLINE_CSS;
+            doc.head.appendChild(style);
+        }
+        doc.documentElement.classList.add('family-inline');
+        tab.click();
+        const box = doc.querySelector('.app') || doc.body;
+        const fit = () => { if (frame.dataset.inline) frame.style.height = `${Math.max(120, Math.ceil(box.getBoundingClientRect().height))}px`; };
+        frame._fit?.disconnect();
+        frame._fit = new frame.contentWindow.ResizeObserver(fit);
+        frame._fit.observe(box);
+        fit();
     };
     press();
+}
+
+function unmountInline(det) {
+    const frame = det.querySelector('iframe');
+    if (frame) dock(frame);
+}
+
+/** 枠を元の場所へ戻し、移す前に出していた画面に戻す */
+function dock(frame) {
+    delete frame.dataset.inline;
+    frame._fit?.disconnect();
+    frame._fit = null;
+    frame.style.height = '';
+    frame.hidden = frame.dataset.app !== current || !settings.hidden;
+    const doc = frame.contentDocument;
+    doc?.documentElement.classList.remove('family-inline');
+    const back = frame.dataset.back;   // 設定の開閉で初めて作った枠は、そのアプリの最初の画面（一番左のタブ）へ
+    (back ? doc?.querySelector(`.tab[data-view="${back}"]`) : doc?.querySelector('.tabbar .tab'))?.click();
+    delete frame.dataset.back;
+    move(frames, frame);
+    const det = settings.querySelector(`details[data-appset="${frame.dataset.app}"]`);
+    if (det?.open) det.open = false;
+}
+
+function closeInline() {
+    settings.querySelectorAll('details iframe').forEach(dock);
 }
 
 function saveToken() {
@@ -108,13 +180,13 @@ function saveToken() {
     if (!v) return;
     try { for (const a of Object.keys(APPS)) localStorage.setItem(`${a}_pat_token`, v); }
     catch (e) { alert(`保存できませんでした：${e.message}`); return; }
-    frames.querySelectorAll('iframe').forEach(f => f.contentWindow?.location.reload());
+    document.querySelectorAll('iframe').forEach(f => f.contentWindow?.location.reload());
     renderSettings();
     alert('トークンを登録しました（3つのアプリに入れました）');
 }
 
 function reloadApps() {
-    frames.querySelectorAll('iframe').forEach(f => f.contentWindow?.location.reload());
+    document.querySelectorAll('iframe').forEach(f => f.contentWindow?.location.reload());
     renderSettings();
     alert('3つのアプリを読み込み直しています');
 }
@@ -135,9 +207,7 @@ async function resetCache() {
 
 setButton.onclick = () => { openSettings(); if (!wide.matches) setSide(false, false); };
 settings.addEventListener('click', e => {
-    const go = e.target.closest('[data-appset]');
-    if (go) openAppSettings(go.dataset.appset);
-    else if (e.target.id === 'f-token-save') saveToken();
+    if (e.target.id === 'f-token-save') saveToken();
     else if (e.target.id === 'f-reload') reloadApps();
     else if (e.target.id === 'f-cache') resetCache();
 });

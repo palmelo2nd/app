@@ -45,7 +45,6 @@ body.side-open .side { display: flex; }
 .frames .settings { position: absolute; top: env(safe-area-inset-top); left: 0; right: 0; bottom: env(safe-area-inset-bottom);
   overflow-y: auto; padding: 16px 14px 32px; background: #f0f2f5; color: var(--navy); }
 .frames .settings[hidden] { display: none; }
-.settings h1 { font-size: 18px; margin: 4px 2px 12px; }
 .settings .panel { max-width: 560px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
 .settings h2 { font-size: 15px; margin: 0 0 8px; }
 .settings .note { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 6px 0; }
@@ -54,8 +53,10 @@ body.side-open .side { display: flex; }
 .settings .btn-sub { padding: 9px 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--navy); font-size: 14px; font-family: inherit; cursor: pointer; }
 .settings .btn-sub:active { background: var(--soft); }
 .settings .version { font-size: 12px; color: var(--muted); }
-.settings .go { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; margin: 0 0 8px; border: 1px solid var(--border); border-radius: 8px;
-  background: #fff; color: var(--navy); font-family: inherit; font-size: 15px; text-align: left; cursor: pointer; }
-.settings .go small { flex: 1; color: var(--muted); font-size: 12px; }
-.settings .go i { font-style: normal; color: var(--muted); font-size: 18px; }
-.settings .go:active { background: var(--soft); }
+.settings details.app-set { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 8px; background: #fff; overflow: hidden; }
+.settings details.app-set > summary { padding: 12px; font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+.settings details.app-set > summary::-webkit-details-marker { display: none; }
+.settings details.app-set > summary::after { content: '›'; color: var(--muted); font-size: 18px; transition: transform .15s; }
+.settings details.app-set[open] > summary::after { transform: rotate(90deg); }
+.settings details.app-set[open] > summary { border-bottom: 1px solid var(--border); }
+.settings .slot iframe { position: static; display: block; width: 100%; border: none; background: #fff; }
