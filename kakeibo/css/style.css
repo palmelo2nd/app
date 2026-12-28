@@ -161,3 +161,6 @@ button, input, select { font-family: inherit; }
 .head .search-input { flex: 1; min-width: 0; font-size: 16px; padding: 7px 10px; border: none; border-radius: 6px; }
 .search-sum { display: flex; gap: 14px; align-items: baseline; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
 .search-sum span { font-weight: normal; color: var(--muted); }
+.rc-mode { padding: 10px 16px 0; }
+.rc-mode .seg { border: 1px solid var(--border); }
+.rc-breakdown { font-size: 13px; color: var(--muted); margin: 6px 2px 0; }

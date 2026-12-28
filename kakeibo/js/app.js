@@ -1,11 +1,11 @@
 // 家計簿（kakeibo）本体。2026-12-07、brain #219。計画書：app_data/docs/kakeibo/261207_家計簿アプリ第1段.md
-// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 7
+// キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 8
 // 機能の記号：[KB-INPUT] 入力・編集 ／ [KB-KIND] 日常／一時 ／ [KB-CAL] カレンダー ／ [KB-GRAPH] グラフ ／ [KB-SET] 設定・CSV出力 ／ [KB-SYNC] 保存と同期 ／ [KB-RECEIPT] レシートの読み取り ／ [KB-SEARCH] 検索
-import * as gh from './modules/github.js?v=7';
-import * as st from './modules/storage.js?v=7';
-import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=7';
-import * as rc from './modules/receipt.js?v=7';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=7';
+import * as gh from './modules/github.js?v=8';
+import * as st from './modules/storage.js?v=8';
+import { parseItems, toCSV, newId, nowString, todayString, applyOp, totals, sumByCategory, yen } from './modules/dataModel.js?v=8';
+import * as rc from './modules/receipt.js?v=8';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=8';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 家計簿は family_data に固定（app_data_repo には従わない）
@@ -38,7 +38,7 @@ const state = {
     flushing: false,
     search: { q: '' },        // [KB-SEARCH] 検索の言葉（編集から戻っても残す）
     loadFailed: new Set(),     // 読み込めなかった年（検索で知らせる）
-    receipt: { status: rc.loadStatus(), entry: null, data: null, list: null, idx: 0, done: [], rows: null, img: null, busy: false },   // [KB-RECEIPT]
+    receipt: { status: rc.loadStatus(), entry: null, data: null, list: null, idx: 0, done: [], rows: null, rowsBy: null, mode: 'bulk', img: null, busy: false },   // [KB-RECEIPT]
 };
 
 // ===== 共通の小物 =====
@@ -655,7 +655,7 @@ function bindReceiptBar() {
 function closeReceipt() {
     const r = state.receipt;
     if (r.img) URL.revokeObjectURL(r.img);
-    Object.assign(r, { entry: null, data: null, list: null, idx: 0, done: [], rows: null, img: null, busy: false });
+    Object.assign(r, { entry: null, data: null, list: null, idx: 0, done: [], rows: null, rowsBy: null, mode: 'bulk', img: null, busy: false });
 }
 
 function receiptLabel(id) {
@@ -685,6 +685,8 @@ function renderReceipt() {
     const d = r.list[r.idx];
     const many = r.list.length > 1;
     const dup = sameEntries(d);
+    const canSplit = r.rowsBy.split.length > 1;   // 科目が分かれるときだけ一括／分割を選ぶ（#-669）
+    const bulk = canSplit && r.mode === 'bulk';
     const sum = r.rows.reduce((s, x) => s + (Number(String(x['金額']).replace(/[^\d]/g, '')) || 0), 0);
     const catOptions = (kind, cur) => {
         const list = (state.cats?.[kind] || []).map(c => c.name);
@@ -704,9 +706,12 @@ function renderReceipt() {
         ${(d['品目'] || []).length ? `<details><summary>品目（${d['品目'].length}件）</summary><div class="rc-items">${d['品目'].map(i =>
             `<div><span>${esc(i['名前'])}<small>${esc(i['科目'])}</small></span><span>${yen(i['金額'] || 0)}</span></div>`).join('')}</div></details>` : ''}
       </div>
+      ${canSplit ? `<div class="rc-mode"><div class="seg wide">${[['bulk', '一括（1件・1科目）'], ['split', '科目ごとに分割']].map(([m, l]) =>
+            `<button type="button" data-mode="${m}" class="${r.mode === m ? 'on' : ''}">${l}</button>`).join('')}</div>
+          ${r.mode === 'bulk' ? `<p class="rc-breakdown">読み取りの内訳：${r.rowsBy.split.map(x => `${esc(x['科目'])} ${yen(amountNum(x['金額']))}`).join('・')}</p>` : ''}</div>` : ''}
       ${r.rows.map((x, i) => `<div class="form rc-row" data-i="${i}">
         <div class="row"><label>科目</label><select data-f="科目">${catOptions(x['区分'], x['科目'])}</select>
-          <button type="button" class="rc-del" data-del="${i}" title="この行を外す">×</button></div>
+          ${bulk ? '' : `<button type="button" class="rc-del" data-del="${i}" title="この行を外す">×</button>`}</div>
         <div class="row amount"><label>金額</label><input data-f="金額" type="text" inputmode="numeric" value="${esc(amountText(x['金額']))}"></div>
         <div class="row"><label>メモ</label><input data-f="メモ" type="text" value="${esc(x['メモ'])}"></div>
         <div class="row"><label>日付</label><input data-f="日付" type="date" value="${esc(x['日付'])}"></div>
@@ -716,7 +721,7 @@ function renderReceipt() {
             `<button type="button" data-t="${t}" class="${x['種別'] === t ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       </div>`).join('')}
       <div class="actions">
-        <button class="btn-link" id="rc-add">＋行を足す</button>
+        ${bulk ? '' : '<button class="btn-link" id="rc-add">＋行を足す</button>'}
         <button class="btn-main" id="rc-save" ${r.busy ? 'disabled' : ''}>${r.rows.length}件を登録</button>
         ${many ? `<button class="btn-sub" id="rc-skip" ${r.busy ? 'disabled' : ''}>このレシートは登録しない</button>` : ''}
         <button class="btn-danger" id="rc-discard" ${r.busy ? 'disabled' : ''}>${many ? '写真ごと捨てる' : 'このレシートを捨てる'}</button>
@@ -740,7 +745,14 @@ function renderReceipt() {
         el.querySelector('[data-f="金額"]').addEventListener('change', () => { readRows(); render(); });
     });
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { readRows(); r.rows.splice(+b.dataset.del, 1); render(); });
-    $('#rc-add').onclick = () => {
+    view.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+        readRows();
+        r.mode = b.dataset.mode;
+        r.rows = r.rowsBy[r.mode];
+        render();
+    });
+    const add = $('#rc-add');
+    if (add) add.onclick = () => {
         readRows();
         r.rows.push({ '日付': d['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': d['お店'] || '', '金額': '', '種別': '日常' });
         render();
@@ -794,9 +806,31 @@ async function openReceipt(entry) {
 async function loadReceiptRows() {
     const r = state.receipt;
     const d = r.list[r.idx];
-    r.rows = (d['明細案'] || []).map(x => ({ ...x }));
-    if (!r.rows.length) r.rows.push({ '日付': d['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': d['お店'] || '', '金額': d['合計'] || '', '種別': '日常' });
+    const split = (d['明細案'] || []).map(x => ({ ...x }));
+    if (!split.length) split.push({ '日付': d['日付'] || today, '区分': '支出', '科目': (state.cats?.['支出'] || [])[0]?.name || '', 'メモ': d['お店'] || '', '金額': d['合計'] || '', '種別': '日常' });
+    r.rowsBy = { split, bulk: [bulkRow(d, split)] };
+    r.mode = 'bulk';   // 既定は一括（1枚＝合計1件・1科目。#-669、ご本人決定）
+    r.rows = split.length > 1 ? r.rowsBy.bulk : split;
     if (/^\d{4}/.test(d['日付'] || '')) await ensureYear(d['日付'].slice(0, 4)).catch(e => console.warn(e));
+}
+
+function amountNum(v) {
+    return Number(String(v ?? '').replace(/[^\d]/g, '')) || 0;
+}
+
+/** 一括の1件：合計（読めなければ明細案の和）を、金額の多い科目で（#-669） */
+function bulkRow(d, split) {
+    const byCat = new Map();
+    for (const x of split) {
+        const k = `${x['区分']}\t${x['科目']}`;
+        const cur = byCat.get(k) || { x, amount: 0 };
+        cur.amount += amountNum(x['金額']);
+        byCat.set(k, cur);
+    }
+    const top = [...byCat.values()].sort((a, b) => b.amount - a.amount)[0].x;
+    const sum = split.reduce((s, x) => s + amountNum(x['金額']), 0);
+    return { '日付': d['日付'] || top['日付'] || today, '区分': top['区分'], '科目': top['科目'],
+        'メモ': d['お店'] || top['メモ'] || '', '金額': amountNum(d['合計']) || sum, '種別': top['種別'] };
 }
 
 /** 似た明細がもうあるか：同じ日で同じお店（メモ）か同じ金額、または同じ年で同じお店かつ同じ金額（日付の読み違いに備えて） */
