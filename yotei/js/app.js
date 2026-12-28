@@ -3,10 +3,10 @@
 // キャッシュバスティング：index.html と全import文の「?v=N」は同じ値に揃えて更新する。現在のバージョン: 1
 // 機能の記号：[YT-DATA] 年ファイル ／ [YT-SYNC] 保存と同期 ／ [YT-CAL] カレンダー ／ [YT-LIST] 一覧と絞り込み ／
 //            [YT-EDIT] 予定の入力 ／ [YT-THREAD] 詳細とスレッド ／ [YT-NEW] 新着の印 ／ [YT-SET] 設定・タグ
-import * as gh from './modules/github.js?v=1';
-import * as st from './modules/storage.js?v=1';
-import { WHO, parseYear, toYearJSON, newId, todayString, applyOp, onDate, byStart } from './modules/model.js?v=1';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=1';
+import * as gh from './modules/github.js?v=2';
+import * as st from './modules/storage.js?v=2';
+import { WHO, parseYear, toYearJSON, newId, todayString, applyOp, onDate, byStart } from './modules/model.js?v=2';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=2';
 
 const OWNER = 'palmelo2nd';
 const REPO = 'family_data';     // 予定表は family_data に固定（app_data_repo には従わない）
@@ -454,7 +454,7 @@ function renderEdit() {
     if (!f) { go('calendar'); return; }
     view.innerHTML = `
       <div class="form">
-        <div class="row"><label>件名</label><input type="text" id="f-title" value="${esc(f.title)}" placeholder="例：耳鼻科、飲み会で遅くなる"></div>
+        <div class="row"><label>件名</label><input type="text" id="f-title" value="${esc(f.title)}"></div>
         <div class="row"><label>日付</label><input type="date" id="f-start" value="${esc(f.start)}"><span>〜</span><input type="date" id="f-end" value="${esc(f.end)}"></div>
         <div class="row"><label>時刻</label><input type="time" id="f-time" value="${esc(f.time)}"><span>〜</span><input type="time" id="f-endtime" value="${esc(f.endTime)}">
           <span class="hint">空欄なら終日</span></div>
@@ -463,7 +463,7 @@ function renderEdit() {
             ? state.tags.map(t => `<button type="button" class="chip ${f.tags.includes(t.id) ? 'on' : ''}" data-tag="${esc(t.id)}">${esc(t.name)}</button>`).join('')
             : '<span class="hint">タグは設定で作れます</span>'}</div></div>
         ${f.isNew ? `<div class="row memo"><label>メモ</label>
-          <textarea id="f-memo" rows="7" placeholder="持ち物・決まったこと・相手に伝えたいことなど。予定を作ったあとは、このメモの下に2人で書き込めます">${esc(f.memo)}</textarea></div>` : ''}
+          <textarea id="f-memo" rows="7">${esc(f.memo)}</textarea></div>` : ''}
       </div>
       ${f.isNew ? '' : '<p class="hint" style="text-align:center;color:var(--muted)">メモと書き込みは、予定の画面で直せます</p>'}
       <div class="actions">
