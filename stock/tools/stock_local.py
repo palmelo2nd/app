@@ -22,8 +22,8 @@ GitHubからはSoftHompoに403で断られ、EDINETのさかのぼりはGitHub�
 - 株主優待の新設・変更・記念・廃止（fetch_yutai_news.py）：1日1回（9時以降）、月1回の一覧のあと（2026-12-28、brain #-688。
   かぶらいふのトップの更新履歴と一覧4ページだけを1秒に1回、通信5回。[ST-YUTAI]）。失敗した日は1回だけで、次の日に取り直す
 - 日経平均の前日終値（fetch_nikkei_close.py）：株価のあとに1日1回（9時以降）、SBI証券の日経平均のページのデータを1回だけ読み、
-  nikkei225.csv に足す（2026-12-29、brain #-690。[ST-BREAKEVEN]）。SBIのrobots.txtが自動の読み取りを断っているため、
-  ご本人の判断が出るまで NIKKEI_ENABLED=False で止めている（--nikkei-only なら試せる）
+  nikkei225.csv に足す（2026-12-29、brain #-690。[ST-BREAKEVEN]）。SBIのrobots.txtは自動の読み取りを断っているが、
+  1日1回の自分用としてご本人の判断で動かす（2026-12-29。止めるときは NIKKEI_ENABLED=False。--nikkei-only で単独）
 使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only | --listings-only | --calendar-only | --yutai-only
   | --yutai-news-only | --nikkei-only] [--force]
   --force は株価の「20時間」「平日」「今日は確認済み」の止めを外す（9時前・通信の上限・間隔は外さない）
@@ -72,7 +72,7 @@ CALENDAR_PATHS = ["stock/div_calendar.csv"]
 YUTAI_PATHS = ["stock/yutai.csv"]
 YUTAI_NEWS_PATHS = ["stock/yutai_news.csv"]
 NIKKEI_PATHS = ["stock/nikkei225.csv"]
-NIKKEI_ENABLED = False   # 日経平均の前日終値：毎回の起動で動かすか（SBIのrobots.txtの件でご本人の判断待ち。2026-12-29、#-690）
+NIKKEI_ENABLED = True    # 日経平均の前日終値：毎回の起動で動かすか（SBIのrobots.txtの件は2026-12-29にご本人が「そのまま動かす」と決定、#-690）
 NIKKEI_TRIES_PER_DAY = 2
 YUTAI_DAY = 5            # 株主優待の一覧：毎月この日以後の最初の回に1回（銘柄の一覧の見直しと日をずらす）
 EDINET_PATHS = ["stock/edinet", "stock/edinet_status.json", "stock/financials.csv", "stock/financials_recent.csv", "stock/dividends.csv"]
