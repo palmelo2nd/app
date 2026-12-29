@@ -1,6 +1,6 @@
 // [ST-TOP] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
 // (1) インポート
-import { pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './yutai.js?v=70';
+import { pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './yutai.js?v=71';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // [ST-FORECAST] stock/div_forecasts.csvのstatusの呼び方

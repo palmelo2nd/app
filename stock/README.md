@@ -32,6 +32,7 @@
   - [3.10 業績（業績スコア）](#310-業績業績スコア2026-10-31追加)
   - [3.11 優待（株主優待の一覧）](#311-優待株主優待の一覧2026-12-17追加)
   - [3.12 情報源（各データの取り元・頻度・最後に取れた日時）](#312-情報源各データの取り元頻度最後に取れた日時2026-12-29追加)
+  - [3.13 優待の記録・配当＋優待の利回り（2026-12-29追加）](#313-優待の記録配当優待の利回り2026-12-29追加)
 - [4. スコア](#4-スコア)
   - [4.0 計算条件](#40-計算条件)
   - [4.1 現状スコア](#41-現状スコア)
@@ -355,7 +356,7 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 - データは`stock_data`の`stock/yutai.csv`（手元のPCのStockLocalが月1回、優待情報サイト「かぶらいふ」から作る）に、手で直した分`stock/yutai_manual.csv`（値の入った列が優先）を重ねる
 - 必要株数は、サイトの必要投資金額をその日の終値で割って出す。株価の無い地方市場だけの会社は空
 - 一覧の上に「新設・変更・記念・廃止」の表（発表から30日以内、既定は保有・ラベルの銘柄だけ）。手元のPCのStockLocalが毎日、かぶらいふのトップの更新履歴と一覧4ページだけを読んで`stock/yutai_news.csv`へ足す（2026-12-28、brain #-688）
-- 金額（円）の手入力と、届いた優待の期限管理は次の段。詳細は`docs/yutai.md`
+- 届いた優待と金額は「優待の記録」（3.13）。詳細は`docs/yutai.md`
 
 ### 3.12 情報源（各データの取り元・頻度・最後に取れた日時。2026-12-29追加）
 
@@ -363,6 +364,15 @@ IRBANK（irbank.net）から内国株式の企業ID（EID）・URL・社名を�
 
 - 最後に取れた日時は、状態ファイル（`bulk_update_status.json`・`edinet_status.json`・`freshness_report.json`）と各CSVの日付の列から取る。どの列から取り、何日で「古い」とするかは`docs/sources.md`
 - 古い・失敗ありの件数を表の下に出す（TOPの要対応には出さない）
+
+### 3.13 優待の記録・配当＋優待の利回り（2026-12-29追加）
+
+データタブ「優待の記録」（`[ST-YUTAIREC]`、brain #-698。仕様は設計部と決めた`office/works/261229_stockの優待の実績と金額.md`）。届いた優待1回分を1行で`stock/yutai_history.csv`（一般ユーザーモードは`stock/users/{PW}/`）に残す。金額はご本人の実感（自分なら払う値段、使わないものは0円）。保有中の優待銘柄を選ぶと内容・サイトの額面・直近の権利月が入る。一覧の行を押すと直す・削除ができる（どれも最新のファイルを読み直してから書く）。
+
+- 銘柄の年の価値＝権利月ごとに「手入力（`yutai_manual.csv`の`value_yen`）＞いちばん新しい記録＞サイトの額面」の1回分を足したもの。額面が読めずサイトの優待利回りも無い銘柄（約350社）は空で、利回りに足さない
+- 保有銘柄（3.1）の一覧に「配当利回り・優待利回り・配当＋優待」、ラベルの候補一覧（3.6）に「優待・配当＋優待」の列。表示だけで、点数（業績スコア・ポートフォリオのスコア）は変えない
+- 配当履歴（3.9）の「配当＋優待」：年ごと・銘柄ごとの配当の受け取り＋優待の金額
+- 計算は`js/modules/yutaiValue.js`、確かめは`node tools/yutai_value_check.mjs [yutai.csv]`。詳細は`docs/yutai_record.md`
 
 ## 4. スコア
 
@@ -593,6 +603,7 @@ TOP／データ／スコア／Infoの4ページを切り替える（データペ
 | `stock/edinet/docs.csv`・`stock/edinet/values.csv`・`stock/edinet/inferred_splits.csv`・`stock/edinet_status.json`・`stock/split_history.csv` | EDINETの取り込みの記録（2026-12-14、[docs/edinet.md](./docs/edinet.md)）。docs＝見つけた有価証券報告書と取得の状態、values＝報告書のままの値（1冊×5年。当期・前期の行には期間の始まりと終わり、2026-12-25）、inferred_splits＝記録に無い分割・併合（組み立てが毎回作る。2026-12-25）、status＝どの日まで見たか・最後の失敗・知らせ、split_history＝2021年11月以前の分割の記録 |
 | `stock/dividends.csv` | 年別1株配当（縦持ち）。列：`code, year, amount, is_forecast, updated_at`。2026-12-14から`scripts/fetch_edinet.py`がEDINETの実績で書き換える（古い年はIRBANK由来）。`notebooks/C04_配当情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（[3.5](#35-配当情報取得)。差分更新。`stock/irbank.csv`と同じくスクレイピングで積み上げるデータ）。同ページの「配当情報の手動追記」からも直接コミットできる |
 | `stock/yutai.csv`・`stock/yutai_manual.csv` | 株主優待の一覧（2026-12-17、`[ST-YUTAI]`）。自動の分は`scripts/fetch_yutai.py`が月1回作り直す。列は`docs/yutai.md` |
+| `stock/yutai_history.csv`（一般ユーザーモードは`stock/users/{PW}/yutai_history.csv`） | 届いた優待の記録（2026-12-29、`[ST-YUTAIREC]`、brain #-698）。1回分＝1行の積み上げ。列：`id, owner, code, name, rights_month`（YYYY-MM）`, received_on, content, value_yen`（実感の円、1回分）`, expires_on, note, updated_at`。[3.13](#313-優待の記録配当優待の利回り2026-12-29追加)から書く |
 | `stock/yutai_news.csv` | 株主優待の新設・変更・記念・廃止（2026-12-28、`[ST-YUTAI]`、brain #-688）。`scripts/fetch_yutai_news.py`が毎日足していく（積み上げ、発表から400日）。列は`docs/yutai.md` |
 | `stock/financials.csv` | 年別業績指標（縦持ち。2026-10-31追加）。列：`code, metric, year, value, is_forecast, updated_at`。`metric`は`revenue`（売上高。銀行は経常収益等）・`eps`・`op_margin`（営業利益率）・`roe`・`equity_ratio`（自己資本比率）・`op_cf`（営業CF）・`cash`（現金等）・`payout`（配当性向）。`value`は金額系が円単位、%系が%の数値。`notebooks/C07_業績情報取得.ipynb`をローカル実行して取得・追記し、手動でコミット・push（高配当ラベル判定用。1株配当は`stock/dividends.csv`側を使うためここには持たない）。アプリは直接読まず、下の`financials_recent.csv`を使う |
 | `stock/financials_recent.csv` | `financials.csv`のアプリ用軽量版（2026-10-31追加。2026-12-14から`scripts/fetch_edinet.py`が作り直す）。列：`code, metric, {年}...`（2014年以降の年ごとの列。予想値も含む）。金額系は百万円単位の整数。`notebooks/C07_業績情報取得.ipynb`の最後のセルが`financials.csv`から作り直す（IRBANKへのアクセスなし）。[3.10 業績](#310-業績業績スコア2026-10-31追加)の計算で使う |

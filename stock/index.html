@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=70">
+    <link rel="stylesheet" href="css/style.css?v=71">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -148,6 +148,7 @@
                 <button type="button" id="dataupdate-mode-holdings"  class="view-btn view-btn--active" data-mode="holdings">保有銘柄</button>
                 <button type="button" id="dataupdate-mode-gains"     class="view-btn" data-mode="gains">売買履歴</button>
                 <button type="button" id="dataupdate-mode-dividend_history" class="view-btn" data-mode="dividend_history">配当履歴</button>
+                <button type="button" id="dataupdate-mode-yutai_history" class="view-btn" data-mode="yutai_history">優待の記録</button>
                 <button type="button" id="dataupdate-mode-labels"    class="view-btn" data-mode="labels">ラベル</button>
                 <button type="button" id="dataupdate-others-btn"    class="view-btn view-btn--expander" aria-expanded="false" aria-controls="dataupdate-others">その他</button>
             </div>
@@ -629,6 +630,7 @@
                         <button type="button" id="dividend-trend-mode-yearly"  class="view-btn view-btn--active" data-mode="yearly">年別</button>
                         <button type="button" id="dividend-trend-mode-monthly" class="view-btn" data-mode="monthly">月別</button>
                         <button type="button" id="dividend-trend-mode-calendar" class="view-btn" data-mode="calendar">カレンダー</button>
+                        <button type="button" id="dividend-trend-mode-yutai" class="view-btn" data-mode="yutai">配当＋優待</button>
                     </div>
                     <div id="dividend-trend-chart" class="gains-chart"></div>
                     <!-- [ST-DIVCAL] 配当カレンダー：過去12か月の実績と今月から先12か月の予定（2026-12-17、brain #-596） -->
@@ -641,7 +643,83 @@
                         </div>
                         <ul id="dividend-calendar-notes" class="divcal-notes"></ul>
                     </div>
+                    <!-- [ST-YUTAIREC] 年ごと・銘柄ごとの配当＋優待の合計（優待は「優待の記録」の実感。2026-12-29、brain #-698） -->
+                    <div id="dividend-yutai-panel" style="display:none">
+                        <p id="dividend-yutai-status" class="update-status"></p>
+                        <div class="table-wrapper table-wrapper--limited">
+                            <table id="dividend-yutai-year-table" class="data-table"></table>
+                        </div>
+                        <p id="dividend-yutai-code-title" class="update-form-title"></p>
+                        <div class="table-wrapper table-wrapper--limited">
+                            <table id="dividend-yutai-code-table" class="data-table"></table>
+                        </div>
+                    </div>
                 </details>
+            </div>
+            </div>
+
+            <!-- [ST-YUTAIREC] 優待の記録：届いた優待1回分を1行で stock/yutai_history.csv に残す（2026-12-29、brain #-698。資料はdocs/yutai_record.md） -->
+            <div id="dataupdate-yutai_history-panel" style="display:none">
+            <div class="update-form">
+                <p class="update-form-title">優待の記録</p>
+                <button type="button" id="yutairec-reload-btn" class="run-btn run-btn--secondary">読込</button>
+                <div class="table-wrapper table-wrapper--limited">
+                    <table id="yutairec-table" class="data-table"></table>
+                </div>
+                <p id="yutairec-list-status" class="update-status">「読込」を押すと一覧を読み込みます。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">届いた優待を1回分ずつ残します。金額は「自分なら払う値段」（使わないものは0円）。この金額が、その権利月の優待の価値として、保有・候補一覧の「配当＋優待」の利回りと、配当履歴の「配当＋優待」の合計に使われます。記録の無い権利月はサイトの額面（「〇円相当」）で数えます。行を押すと下で直せます。</p>
+                </details>
+            </div>
+
+            <div class="update-form">
+                <p id="yutairec-form-title" class="update-form-title">新しい記録</p>
+                <div class="update-form-row">
+                    <label>銘柄（保有中の優待銘柄）</label>
+                    <select id="yutairec-pick"></select>
+                </div>
+                <div class="update-form-row">
+                    <label>所有者</label>
+                    <input type="text" id="yutairec-owner" list="holdings-owner-list">
+                </div>
+                <div class="update-form-row">
+                    <label>証券コード</label>
+                    <input type="text" id="yutairec-code">
+                </div>
+                <div class="update-form-row">
+                    <label>銘柄名</label>
+                    <input type="text" id="yutairec-name">
+                </div>
+                <div class="update-form-row">
+                    <label>権利の年月</label>
+                    <input type="month" id="yutairec-rights-month">
+                </div>
+                <div class="update-form-row">
+                    <label>届いた日</label>
+                    <input type="date" id="yutairec-received-on">
+                </div>
+                <div class="update-form-row">
+                    <label>内容</label>
+                    <input type="text" id="yutairec-content">
+                </div>
+                <div class="update-form-row">
+                    <label>金額（円・実感。使わないものは0）</label>
+                    <input type="number" id="yutairec-value" step="1" min="0">
+                </div>
+                <p id="yutairec-face-note" class="update-status"></p>
+                <div class="update-form-row">
+                    <label>期限（任意）</label>
+                    <input type="date" id="yutairec-expires-on">
+                </div>
+                <div class="update-form-row">
+                    <label>メモ（任意）</label>
+                    <input type="text" id="yutairec-note">
+                </div>
+                <button type="button" id="yutairec-save-btn" class="run-btn">登録</button>
+                <button type="button" id="yutairec-delete-btn" class="run-btn run-btn--secondary" style="display:none">削除</button>
+                <button type="button" id="yutairec-clear-btn" class="run-btn run-btn--secondary">新しく入れる</button>
+                <p id="yutairec-save-status" class="update-status"></p>
             </div>
             </div>
 
@@ -1539,6 +1617,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=70"></script>
+<script type="module" src="js/app.js?v=71"></script>
 </body>
 </html>
