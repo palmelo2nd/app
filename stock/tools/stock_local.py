@@ -21,8 +21,11 @@ GitHubからはSoftHompoに403で断られ、EDINETのさかのぼりはGitHub�
   かぶらいふの権利確定月別の一覧を1秒に1回、約120ページ。[ST-YUTAI]）。失敗した日は1回だけで、次の日に取り直す
 - 株主優待の新設・変更・記念・廃止（fetch_yutai_news.py）：1日1回（9時以降）、月1回の一覧のあと（2026-12-28、brain #-688。
   かぶらいふのトップの更新履歴と一覧4ページだけを1秒に1回、通信5回。[ST-YUTAI]）。失敗した日は1回だけで、次の日に取り直す
+- 日経平均の前日終値（fetch_nikkei_close.py）：株価のあとに1日1回（9時以降）、SBI証券の日経平均のページのデータを1回だけ読み、
+  nikkei225.csv に足す（2026-12-29、brain #-690。[ST-BREAKEVEN]）。SBIのrobots.txtが自動の読み取りを断っているため、
+  ご本人の判断が出るまで NIKKEI_ENABLED=False で止めている（--nikkei-only なら試せる）
 使い方：python -I stock_local.py [--prices-only | --edinet-only | --forecast-only | --listings-only | --calendar-only | --yutai-only
-  | --yutai-news-only] [--force]
+  | --yutai-news-only | --nikkei-only] [--force]
   --force は株価の「20時間」「平日」「今日は確認済み」の止めを外す（9時前・通信の上限・間隔は外さない）
 """
 import datetime as dt
@@ -68,6 +71,9 @@ APP_STOCK = OFFICE / "app" / "data" / "app_data" / "stock"   # 配当予想の�
 CALENDAR_PATHS = ["stock/div_calendar.csv"]
 YUTAI_PATHS = ["stock/yutai.csv"]
 YUTAI_NEWS_PATHS = ["stock/yutai_news.csv"]
+NIKKEI_PATHS = ["stock/nikkei225.csv"]
+NIKKEI_ENABLED = False   # 日経平均の前日終値：毎回の起動で動かすか（SBIのrobots.txtの件でご本人の判断待ち。2026-12-29、#-690）
+NIKKEI_TRIES_PER_DAY = 2
 YUTAI_DAY = 5            # 株主優待の一覧：毎月この日以後の最初の回に1回（銘柄の一覧の見直しと日をずらす）
 EDINET_PATHS = ["stock/edinet", "stock/edinet_status.json", "stock/financials.csv", "stock/financials_recent.csv", "stock/dividends.csv"]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -136,7 +142,8 @@ def record(st, kind, ok, message=""):
                 "calendar": "配当カレンダーの決算月の書き出し（EDINETの値から）",
                 "listings": "銘柄の一覧の見直し（東証の上場廃止一覧・EDINETの会社一覧）",
                 "yutai": "株主優待の一覧（かぶらいふ）",
-                "yutai_news": "株主優待の新設・変更・廃止（かぶらいふの更新履歴）"}.get(kind, "EDINET")
+                "yutai_news": "株主優待の新設・変更・廃止（かぶらいふの更新履歴）",
+                "nikkei": "日経平均の前日終値（SBI証券の指数のページ）"}.get(kind, "EDINET")
         notify(f"{kind}：{st[key]}回続けて失敗",
                f"{what}の取得が続けて失敗しています：{message}\n"
                f"記録：{LOG_FILE}。株価・業績は前の値のままです。秘書が中身を見て、システム部へ回すか、判断が要るものだけご本人に伺ってください。")
@@ -386,6 +393,39 @@ def step_yutai_news(st, force=False):
         save_state(st)
 
 
+# ===== 日経平均の前日終値（[ST-BREAKEVEN]、2026-12-29、brain #-690） =====
+
+def step_nikkei(st, force=False):
+    """1日1回（9時以降）。通信1回。済んだ日は nikkei_done_date、失敗しても1日2回まで。"""
+    t = now()
+    today = t.date().isoformat()
+    if t.hour < OPEN_HOUR:
+        return
+    if not force:
+        if st.get("nikkei_done_date") == today:
+            return
+        if st.get("nikkei_try_date") == today and st.get("nikkei_tries", 0) >= NIKKEI_TRIES_PER_DAY:
+            return
+    log("日経平均：開始")
+    touch_lock()
+    st["nikkei_tries"] = st.get("nikkei_tries", 0) + 1 if st.get("nikkei_try_date") == today else 1
+    st["nikkei_try_date"] = today
+    try:
+        git_ready()
+        code, tail = run_py("fetch_nikkei_close.py", "--data-dir", str(DATA), timeout=120)
+        if code:
+            raise RuntimeError(f"fetch_nikkei_close.pyが終了コード{code}：{tail}")
+        commit_push(NIKKEI_PATHS, "chore: 日経平均の前日終値を更新（SBI証券、手元のPC）")
+        st["nikkei_done_date"] = today
+        record(st, "nikkei", True)
+        log("日経平均：完了")
+    except Exception as e:
+        log(f"日経平均：失敗 {e}")
+        record(st, "nikkei", False, str(e))
+    finally:
+        save_state(st)
+
+
 # ===== EDINET =====
 
 def edinet_remaining():
@@ -474,11 +514,13 @@ def main():
     st = load_state()
     st["last_run"] = now().isoformat(timespec="seconds")
     only = [o for o in ("--prices-only", "--edinet-only", "--forecast-only", "--listings-only", "--calendar-only",
-                            "--yutai-only", "--yutai-news-only") if o in sys.argv]
+                            "--yutai-only", "--yutai-news-only", "--nikkei-only") if o in sys.argv]
     want = lambda name: not only or f"--{name}-only" in only
     try:
         if want("prices"):
             step_prices(st, force)
+        if (NIKKEI_ENABLED and not only) or "--nikkei-only" in only:
+            step_nikkei(st, force)
         if want("listings"):
             step_listings(st, force)
         if want("yutai"):

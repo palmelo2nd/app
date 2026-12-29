@@ -24,7 +24,8 @@ stockのCLAUDE.mdの機能の索引から引く資料（2026-12-29、brain #-690
 
 ### 日経平均の終値（`stock_data`の`stock/nikkei225.csv`。列 date, close）
 - ご本人の決定は「日経平均の終値そのものを毎朝の取得に足す（1321からの換算はしない）」
-- 2026-12-29時点で未実装。候補の取り元の規約が確かめきれないため、情報部へ確かめを頼んだ（brain #-691）
-  - 日経の指数公式サイトの日次CSV：取れるが、中に「日経の著作物、無断で複写・複製・転載・流布できない」とあり、規約のページは自動の読み取りを403で断る
-  - FRED（NIKKEI225）：個人・非商用の利用は許すが、規約に「保存・蓄積の禁止」の条項がある
-- 決まったら、`tools/stock_local.py`に株価のあとの1段を足し（過去6か月以上をさかのぼって入れる）、`docs/local.md`と取扱説明書の6.1を直す
+- 取り元（2026-12-29、ご本人決定。brain #-691で情報部が規約を確かめた）：SBI証券のログインなしの日経平均のページの「前日終値」を毎朝1回。日経の指数サイトのCSV・FREDは規約で蓄積・保存が禁止のため使わない
+- 取得：`scripts/fetch_nikkei_close.py`。ページが値を出すために読み込むデータ（`vc.iris.sbisec.co.jp/vc/psdata/listAndChart.do`、ricCode=.N225）を1回だけ読み、`close`と`closeDate`だけを`nikkei225.csv`に足す。前の行は残し、同じ日付は置き換える。形がおかしければ書かずに失敗
+- 毎朝：`tools/stock_local.py`の`step_nikkei`（株価のあと、1日1回・9時以降・失敗しても1日2回まで。失敗の種類名は`nikkei`）
+- **止めている（2026-12-29）**：SBIの`site1.sbisec.co.jp`・`vc.iris.sbisec.co.jp`のrobots.txtが「Disallow: /」で、stockのほかの台本はrobots.txtに従う決まりのため、ご本人の判断が出るまで`NIKKEI_ENABLED = False`。手で試すときは`python -I tools/stock_local.py --nikkei-only`
+- 過去分（直近6か月）はご本人が手で集めて入れる（列 date,close、日付はYYYY-MM-DD）
