@@ -19,5 +19,6 @@ stockのCLAUDE.mdの機能の索引から辿る資料（2026-12-29、brain #-683
 | 優待の新設・変更・記念・廃止 | `yutai_news.csv`の`first_seen`の最大 | 判定しない（新しい知らせがあった日だけ書かれるため） |
 | 保有銘柄・売買履歴・配当の受け取り（app_data） | `holdings.csv`の`updated_at`・`realized_gains.csv`と`dividend_history.csv`の`date`の最大 | 判定しない（ご本人が登録したとき） |
 
-- 新しい取得を足したら、`sourceStatus.js`に1行足し、この表と取扱説明書6.4も直す
+- **秘書の朝の点検へも出す（2026-12-29、brain #-695）**：`tools/source_check.mjs`（node）が同じ`buildSourceRows`を手元の`data/stock_data`の複製に当て、市場のデータのうち「古い」「失敗あり」の行だけを1行ずつ出す。秘書の`morning-weather/auto/git_check.py`が2時に呼び、「stock取得：」の行で掲示板の「今日の通知」に出る。判定の日数はアプリと共有するので、`sourceStatus.js`を直せば両方に効く。手で登録する記録（保有・売買・配当）は出さない（秘書補佐の習慣チャレンジで扱う）。「記録なし」も出さない（アプリの件数と同じく古い・失敗ありだけ）。手元の複製はStockLocalが毎朝pullしてから書くので、2時の時点では前の朝までの分で判定する
+- 新しい取得を足したら、`sourceStatus.js`に1行足し、この表と取扱説明書6.4も直す（読むファイルを増やしたら`tools/source_check.mjs`にも足す）
 - 状態ファイルを持たない取得（銘柄の一覧・優待・予想）は、CSVの日付の列で代えている。取得が動いて変化が無いときにcommitしない処理は、最後に取れた日時が進まない（今は該当なし。優待の新設・変更は判定しない）
