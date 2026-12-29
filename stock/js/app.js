@@ -7,34 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=66';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=67';
 import {
     fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=66';
-import { registerShellWorker } from './modules/shell.js?v=66';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=66';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=66';
+} from './modules/github.js?v=67';
+import { registerShellWorker } from './modules/shell.js?v=67';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=67';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=67';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=66';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=66';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=66';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=66';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=66';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=66';
+} from './modules/brokerCsv.js?v=67';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=67';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=67';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=67';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=67';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=67';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=66';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=66';
+} from './modules/portfolioScore.js?v=67';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=67';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=66';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=66';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=66';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=66';
+} from './modules/scoreConditions.js?v=67';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=67';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=67';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=67';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。

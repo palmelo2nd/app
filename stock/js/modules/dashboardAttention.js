@@ -1,6 +1,6 @@
 // [ST-TOP] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
 // (1) インポート
-import { pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './yutai.js?v=66';
+import { pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './yutai.js?v=67';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // [ST-FORECAST] stock/div_forecasts.csvのstatusの呼び方
@@ -157,11 +157,14 @@ function buildHealthItems({ freshnessReport, validationReport, delistingCandidat
         add('health-stale', `株価の日付問題：${freshnessReport.stale_count}件`,
             `最終日が${freshnessReport.stale_days}日より前で止まっている銘柄（${at}）。上場廃止なら除外に登録します`);
     }
-    if (validationReport?.issue_count > 0) {
+    // 日付の抜け（missing_date）は2021年11月以前の古いデータだけを調べるもので、取引の少ないETF・ETNの取引のない日が多く、
+    // 直せないので要対応には数えない（データタブ「株価」の内訳には出る。2026-12-29、ご本人指定、brain #-681）
+    const issues = (validationReport?.issues || []).filter(i => i.type !== 'missing_date');
+    if (issues.length) {
         const counts = new Map();
-        (validationReport.issues || []).forEach(i => counts.set(i.type, (counts.get(i.type) || 0) + 1));
-        const label = { missing_date: '日付の抜け', missing_close: '終値の欠け', duplicate_date: '日付の重複', unsorted: '並び順', empty: '空のファイル', file_not_found: 'ファイルなし' };
-        add('health-quality', `株価の品質問題：${validationReport.issue_count}件`,
+        issues.forEach(i => counts.set(i.type, (counts.get(i.type) || 0) + 1));
+        const label = { missing_close: '終値の欠け', duplicate_date: '日付の重複', unsorted: '並び順', empty: '空のファイル', file_not_found: 'ファイルなし' };
+        add('health-quality', `株価の品質問題：${issues.length}件`,
             `${[...counts].map(([t, n]) => `${label[t] || t}${n}件`).join('、')}（${at}）`);
     }
     return items;
