@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=69">
+    <link rel="stylesheet" href="css/style.css?v=70">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -871,6 +871,23 @@
                 <p id="label-review-title" class="update-form-title">点検</p>
                 <p id="label-review-overview" class="update-status label-code-fin"></p>
 
+                <!-- [ST-PEER] 同業他社との比較（2026-12-29、brain #-685）：同じ業種で売上（または業績スコア）の近い5社と、
+                     業種の中央値を同じ指標で並べる。行を押すとその会社の点検に切り替わる -->
+                <p class="update-form-title">同業他社との比較</p>
+                <div class="checkbox-group">
+                    <label class="checkbox-chip"><input type="radio" name="label-peer-by" value="size" checked>売上の近い5社</label>
+                    <label class="checkbox-chip"><input type="radio" name="label-peer-by" value="score">業績スコアの近い5社</label>
+                </div>
+                <div class="update-form-row">
+                    <label>比べる会社を足す</label>
+                    <input type="text" id="label-peer-add" placeholder="証券コード（カンマ区切りで複数可）">
+                    <button type="button" id="label-peer-add-btn" class="run-btn run-btn--secondary">足す</button>
+                </div>
+                <p id="label-peer-note" class="placeholder-text"></p>
+                <div class="table-wrapper">
+                    <table id="label-peer-table" class="data-table label-peer-table"></table>
+                </div>
+
                 <p class="update-form-title">① サイトで確認（開くとチェックが付きます）</p>
                 <div class="checkbox-group label-review-sites">
                     <label class="checkbox-chip"><input type="checkbox" id="label-review-site-irbank"><a id="label-review-link-irbank" target="_blank" rel="noopener">IRBANK 決算推移</a></label>
@@ -1522,6 +1539,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=69"></script>
+<script type="module" src="js/app.js?v=70"></script>
 </body>
 </html>

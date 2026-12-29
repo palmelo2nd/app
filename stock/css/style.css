@@ -988,3 +988,12 @@ body {
     font-weight: 600;
     background: #f6f8fa;
 }
+
+/* [ST-PEER] 同業他社との比較（2026-12-29、brain #-685） */
+.label-peer-table td, .label-peer-table th { white-space: nowrap; }
+.label-peer-table tbody tr.clickable-row { cursor: pointer; }
+.label-peer-table tbody tr.selected-row td { font-weight: 600; }
+.label-peer-table tbody tr.label-peer-median td { color: #555; border-top: 2px solid #ccc; }
+.label-peer-table .label-peer-name { position: sticky; left: 0; background: #fff; }
+.label-peer-table tr.selected-row .label-peer-name { background: #eef6ff; }
+.label-peer-table .label-peer-remove { padding: 2px 8px; font-size: 0.8rem; margin: 0; }

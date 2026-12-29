@@ -7,35 +7,36 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=69';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=70';
 import {
     fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=69';
-import { registerShellWorker } from './modules/shell.js?v=69';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=69';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=69';
+} from './modules/github.js?v=70';
+import { registerShellWorker } from './modules/shell.js?v=70';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=70';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=70';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=69';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=69';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=69';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=69';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=69';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=69';
+} from './modules/brokerCsv.js?v=70';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=70';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=70';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=70';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=70';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=70';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=69';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=69';
+} from './modules/portfolioScore.js?v=70';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=70';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=69';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=69';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=69';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=69';
-import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=69';
+} from './modules/scoreConditions.js?v=70';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=70';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=70';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=70';
+import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=70';
+import { peerMetrics, pickPeers, peerMedianRow } from './modules/peerCompare.js?v=70';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -3955,6 +3956,14 @@ let labelIrbankUrlMap = new Map(); // code -> IRBANKの決算ページURL（stoc
 let labelReviewCode = '';          // 点検パネルで開いている銘柄コード
 let labelReviewCalc = null;        // 点検パネルで計算し直した業績スコア（calcFinancialScoreの戻り値。業績データが無ければnull）
 let labelFinSeriesPromise = null;  // financials_recent.csvの code -> 系列Map（2〜3MBあるため点検を初めて開いたときに1回だけ読む）
+// [ST-PEER] 同業他社との比較（2026-12-29、brain #-685）
+let labelDefMap = new Map();       // code -> DEF（scores.csvのdefensive_score）
+let labelYutaiMap = new Map();     // code -> 株主優待の行（yutai.csvにyutai_manual.csvを重ねたもの）
+let labelPeerMetricsCache = new Map(); // code -> peerMetricsの戻り値（読み直すまで使い回す）
+let labelPeerBy = 'size';          // 比べる会社の選び方：'size'（売上の近い順）・'score'（業績スコアの近い順）
+let labelPeerAdded = [];           // 手で足した会社（点検の銘柄を替えると空にする）
+let labelPeerRemoved = new Set();  // 手で外した会社（同上）
+const LABEL_PEER_COUNT = 5;
 
 /** scores.csvの行配列から業績スコアのMap（順位付き）を作る。 */
 function buildLabelFinScoreMap(rows) {
@@ -4237,13 +4246,25 @@ function resetLabelReviewInputs() {
     document.getElementById('label-review-decision').value = '';
 }
 
+/** 株主優待の表示文字列（無ければその旨）。 */
+function formatLabelYutai(code) {
+    const y = labelYutaiMap.get(code);
+    if (!y) return '株主優待：なし（優待の一覧に無い）';
+    return `株主優待：${y.rights_months ? `${String(y.rights_months).replace(/;/g, '・')}月　` : ''}${y.content || ''}`
+        + (y.min_shares ? `（${Number(y.min_shares).toLocaleString('ja-JP')}株から）` : '');
+}
+
 /** 候補一覧で選んだ銘柄の点検パネルを開く。 */
 async function openLabelReview(code) {
     const panel = document.getElementById('label-review-panel');
     const statusEl = document.getElementById('label-review-status');
     if (!panel) return;
     const token = getTokenValue();
-    if (code !== labelReviewCode) resetLabelReviewInputs(); // 同じ銘柄を開き直したときは書きかけの内容を残す
+    if (code !== labelReviewCode) { // 同じ銘柄を開き直したときは書きかけの内容と比べる会社の足し外しを残す
+        resetLabelReviewInputs();
+        labelPeerAdded = [];
+        labelPeerRemoved = new Set();
+    }
     labelReviewCode = code;
     labelReviewCalc = null;
     panel.style.display = '';
@@ -4261,6 +4282,8 @@ async function openLabelReview(code) {
         industry ? `業種：${industry}` : '',
         formatLabelFinScore(code),
         formatLabelYield(code),
+        labelDefMap.has(code) ? `DEF（景気に左右されにくさ）${labelDefMap.get(code).toFixed(1)}点` : 'DEF：なし（未計算）',
+        formatLabelYutai(code),
         labelRow?.['L_高配当'] === '1' ? `高配当ラベル：付与済み${labelRow['L_高配当_at'] ? `（${labelRow['L_高配当_at'].slice(0, 10)}）` : ''}` : '高配当ラベル：未付与',
         reviews.length ? `過去の点検：${reviews.length}回（最新 ${reviews[reviews.length - 1].reviewed_at.slice(0, 10)} ${reviews[reviews.length - 1].decision}）` : '',
     ].filter(Boolean).join('\n');
@@ -4273,6 +4296,8 @@ async function openLabelReview(code) {
     document.getElementById('label-review-penalty').textContent = '業績データを読み込み中...';
     document.getElementById('label-review-items').replaceChildren();
     document.getElementById('label-review-series').replaceChildren();
+    document.getElementById('label-peer-table').replaceChildren();
+    document.getElementById('label-peer-note').textContent = '業績データを読み込み中...';
     try {
         const seriesMap = token ? await getLabelFinSeriesMap(token) : new Map();
         if (labelReviewCode !== code) return; // 読み込み中に別の銘柄を開いた
@@ -4280,6 +4305,7 @@ async function openLabelReview(code) {
         labelReviewCalc = series ? calcFinancialScore(series, labelDividendMap.get(code) || [], {}, { industry, code }) : null;
         renderLabelReviewItems(code);
         renderLabelReviewSeries(series, labelDividendMap.get(code) || [], labelReviewCalc?.details?.finType);
+        renderLabelPeers(code, seriesMap, nameMap);
         const valuation = formatLabelValuation(code, series);
         if (valuation) document.getElementById('label-review-overview').textContent += `\n${valuation}`;
     } catch (error) {
@@ -4413,6 +4439,157 @@ function renderLabelReviewSeries(series, dividends, finType) {
     });
     table.replaceChildren(thead, tbody);
 }
+
+// ----- [ST-PEER] 同業他社との比較（2026-12-29、brain #-685。資料はdocs/peer.md） -----
+// 点検で開いた1社と、同じ業種で売上（または業績スコア）の近い5社を同じ指標で並べ、業種の中央値の行も付ける。
+// 業種の会社は候補一覧の母集団（業績スコアのある会社）。行を押すとその会社の点検に切り替わる
+const LABEL_PEER_COLUMNS = [
+    { key: 'finScore',    label: '業績',           fmt: v => v.toFixed(1) },
+    { key: 'yieldPct',    label: '利回り',         fmt: v => `${v.toFixed(2)}%` },
+    { key: 'per',         label: 'PER',            fmt: v => `${v.toFixed(1)}倍` },
+    { key: 'pbr',         label: 'PBR',            fmt: v => `${v.toFixed(2)}倍` },
+    { key: 'def',         label: 'DEF',            fmt: v => v.toFixed(1) },
+    { key: 'revenue',     label: '売上（億円）',   fmt: v => v.toLocaleString('ja-JP', { maximumFractionDigits: 0 }) },
+    { key: 'revenueRate', label: '売上の伸び',     fmt: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%/年` },
+    { key: 'opMarginAvg', label: '営業利益率（5年）', fmt: v => `${v.toFixed(1)}%` },
+    { key: 'roeAvg',      label: 'ROE（5年）',     fmt: v => `${v.toFixed(1)}%` },
+    { key: 'equityAvg',   label: '自己資本比率（5年）', fmt: v => `${v.toFixed(1)}%` },
+    { key: 'payoutAvg',   label: '配当性向（5年）', fmt: v => `${v.toFixed(1)}%` },
+];
+
+/** 1社の比べる指標（キャッシュつき）。業績の系列が無い会社も、株価・利回り・DEFだけで作る。 */
+function labelPeerMetricsOf(code, seriesMap) {
+    if (labelPeerMetricsCache.has(code)) return labelPeerMetricsCache.get(code);
+    const series = seriesMap.get(code) || null;
+    const industry = labelIndustryMap.get(code);
+    const calc = series ? calcFinancialScore(series, labelDividendMap.get(code) || [], {}, { industry, code }) : null;
+    const y = labelYieldMap.get(code);
+    const metrics = peerMetrics({
+        series, details: calc?.details || null,
+        close: y?.close ?? null, priceDate: y?.priceDate || '', yieldPct: y?.yieldPct ?? null,
+        finScore: labelFinScoreMap.get(code)?.score ?? null, def: labelDefMap.get(code) ?? null,
+        yutai: labelYutaiMap.get(code) || null,
+    });
+    labelPeerMetricsCache.set(code, metrics);
+    return metrics;
+}
+
+/** 同業他社との比較の表を描く。 */
+function renderLabelPeers(code, seriesMap, nameMap) {
+    const table = document.getElementById('label-peer-table');
+    const note = document.getElementById('label-peer-note');
+    if (!table) return;
+    const industry = labelIndustryMap.get(code);
+    if (!industry) {
+        note.textContent = '業種が分からない銘柄のため、同業他社と比べられません。';
+        table.replaceChildren();
+        return;
+    }
+    const members = [...labelFinScoreMap.keys()].filter(c => labelIndustryMap.get(c) === industry)
+        .map(c => ({ code: c, metrics: labelPeerMetricsOf(c, seriesMap) }));
+    const target = { code, metrics: labelPeerMetricsOf(code, seriesMap) };
+    const picked = pickPeers(target, members.filter(r => !labelPeerRemoved.has(r.code)), { by: labelPeerBy, count: LABEL_PEER_COUNT });
+    const added = labelPeerAdded.filter(c => c !== code && !picked.some(r => r.code === c))
+        .map(c => ({ code: c, metrics: labelPeerMetricsOf(c, seriesMap), added: true }));
+    const rows = [{ ...target, self: true }, ...picked, ...added];
+    const med = peerMedianRow(members);
+
+    note.textContent = `${industry}（業績スコアのある${members.length}社）の中で、${labelPeerBy === 'score' ? '業績スコア' : '売上'}の近い${picked.length}社と比べています。`
+        + '行を押すとその会社の点検に切り替わります。PER・PBRは最新の実績のEPS・1株純資産、5年は直近5年の平均です。'
+        + (labelPeerRemoved.size ? `外した会社：${[...labelPeerRemoved].join('・')}（銘柄を替えると戻ります）。` : '');
+
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    ['銘柄', ...LABEL_PEER_COLUMNS.map(c => c.label), '優待', ''].forEach(label => {
+        const th = document.createElement('th');
+        th.textContent = label;
+        hRow.appendChild(th);
+    });
+    thead.appendChild(hRow);
+
+    const tbody = document.createElement('tbody');
+    const cell = (tr, text, title = '') => {
+        const td = document.createElement('td');
+        td.textContent = text;
+        if (title) td.title = title;
+        tr.appendChild(td);
+        return td;
+    };
+    rows.forEach(r => {
+        const tr = document.createElement('tr');
+        if (r.self) tr.classList.add('selected-row');
+        const nameTd = cell(tr, `${r.code} ${nameMap.get(r.code) || ''}${r.added ? '（足した会社）' : ''}`);
+        nameTd.className = 'label-peer-name';
+        if (r.added && labelIndustryMap.get(r.code) && labelIndustryMap.get(r.code) !== industry) nameTd.textContent += `［${labelIndustryMap.get(r.code)}］`;
+        LABEL_PEER_COLUMNS.forEach(col => {
+            const v = r.metrics[col.key];
+            const td = cell(tr, Number.isFinite(v) ? col.fmt(v) : '－');
+            if (col.key === 'per' && r.metrics.epsYear) td.title = `${r.metrics.epsYear}年度のEPSで計算`;
+            if (col.key === 'pbr' && r.metrics.bpsYear) td.title = `${r.metrics.bpsYear}年度の1株純資産で計算`;
+            if (col.key === 'revenue' && r.metrics.revenueYear) td.title = `${r.metrics.revenueYear}年度`;
+        });
+        cell(tr, r.metrics.hasYutai ? `○${r.metrics.yutaiMonths ? `（${String(r.metrics.yutaiMonths).replace(/;/g, '・')}月）` : ''}` : '', r.metrics.yutaiContent);
+        const actTd = document.createElement('td');
+        if (!r.self) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'run-btn run-btn--secondary label-peer-remove';
+            btn.textContent = '外す';
+            btn.addEventListener('click', event => {
+                event.stopPropagation();
+                if (r.added) labelPeerAdded = labelPeerAdded.filter(c => c !== r.code);
+                else labelPeerRemoved.add(r.code);
+                renderLabelPeers(code, seriesMap, nameMap);
+            });
+            actTd.appendChild(btn);
+            tr.classList.add('clickable-row');
+            tr.addEventListener('click', () => {
+                openLabelReview(r.code);
+                renderLabelCandidateTable();
+                document.getElementById('label-review-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        }
+        tr.appendChild(actTd);
+        tbody.appendChild(tr);
+    });
+    const medTr = document.createElement('tr');
+    medTr.className = 'label-peer-median';
+    cell(medTr, `業種の中央値（${members.length}社）`);
+    LABEL_PEER_COLUMNS.forEach(col => cell(medTr, Number.isFinite(med[col.key]) ? col.fmt(med[col.key]) : '－'));
+    cell(medTr, Number.isFinite(med.yutaiShare) ? `${Math.round(med.yutaiShare * 100)}%の会社` : '');
+    cell(medTr, '');
+    tbody.appendChild(medTr);
+    table.replaceChildren(thead, tbody);
+}
+
+/** 比べる会社の選び方・足す・外すを変えたときに描き直す。 */
+async function refreshLabelPeers() {
+    if (!labelReviewCode) return;
+    const token = getTokenValue();
+    if (!token) return;
+    try {
+        const [seriesMap, nameMap] = await Promise.all([getLabelFinSeriesMap(token), getMasterNameMap(token).catch(() => new Map())]);
+        renderLabelPeers(labelReviewCode, seriesMap, nameMap);
+    } catch (error) {
+        console.error(error);
+        document.getElementById('label-peer-note').textContent = `業績データの読み込みに失敗しました: ${error.message}`;
+    }
+}
+
+document.querySelectorAll('input[name="label-peer-by"]').forEach(input => input.addEventListener('change', () => {
+    labelPeerBy = input.value;
+    refreshLabelPeers();
+}));
+document.getElementById('label-peer-add-btn')?.addEventListener('click', () => {
+    const input = document.getElementById('label-peer-add');
+    const codes = input.value.split(/[,、\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+    codes.forEach(c => {
+        labelPeerRemoved.delete(c);
+        if (!labelPeerAdded.includes(c)) labelPeerAdded.push(c);
+    });
+    input.value = '';
+    refreshLabelPeers();
+});
 
 /** この銘柄の過去の点検（新しい順）。 */
 function renderLabelReviewHistory(code) {
@@ -4729,7 +4906,7 @@ async function loadLabels() {
         // scores.csv・株価・配当・業種は表示用の参考情報のため、読めなくてもラベルの読み込み自体は続ける
         const optional = promise => promise.catch(error => { console.error(error); return null; });
         // 点検記録（label_reviews.csv）は付与・見送りの判断履歴のため、読めないまま登録すると取りこぼすので必須にする
-        const [text, reviewsText, scoresText, pricesText, dividendsText, industryMap, irbankText] = await Promise.all([
+        const [text, reviewsText, scoresText, pricesText, dividendsText, industryMap, irbankText, yutaiText, yutaiManualText] = await Promise.all([
             fetchFileIfExists(token, OWNER, DATA_REPO, LABELS_PATH),
             fetchFileIfExists(token, OWNER, DATA_REPO, LABEL_REVIEWS_PATH),
             optional(fetchFileIfExists(token, OWNER, MARKET_REPO, SCORES_PATH)),
@@ -4737,8 +4914,14 @@ async function loadLabels() {
             optional(fetchFileIfExists(token, OWNER, MARKET_REPO, DIVIDENDS_PATH)),
             optional(getMasterIndustryMap(token)),
             optional(fetchFileIfExists(token, OWNER, MARKET_REPO, IRBANK_PATH)),
+            optional(fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_PATH)),
+            optional(fetchFileIfExists(token, OWNER, MARKET_REPO, YUTAI_MANUAL_PATH)),
         ]);
-        labelFinScoreMap = buildLabelFinScoreMap(scoresText ? parseCsv(scoresText) : []);
+        const scoresRows = scoresText ? parseCsv(scoresText) : [];
+        labelFinScoreMap = buildLabelFinScoreMap(scoresRows);
+        labelDefMap = new Map(scoresRows.filter(r => (r.defensive_score ?? '') !== '').map(r => [r.code, Number(r.defensive_score)]));
+        labelYutaiMap = new Map(mergeYutai(yutaiText ? parseCsv(yutaiText) : [], yutaiManualText ? parseCsv(yutaiManualText) : []).map(r => [r.code, r]));
+        labelPeerMetricsCache = new Map();
         const dividendRows = dividendsText ? parseCsv(dividendsText) : [];
         labelYieldMap = buildLabelYieldMap(pricesText ? parseCsv(pricesText) : [], dividendRows);
         labelDividendMap = new Map();
