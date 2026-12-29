@@ -26,7 +26,7 @@
 import argparse
 import json
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -148,7 +148,8 @@ def main():
 
     if args.report:
         report = {
-            "checked_at": datetime.now().isoformat(timespec="seconds"),
+            # アプリはUTCとして読む（手元のPCで動かしても時刻がずれないように。2026-12-29、brain #-681）
+            "checked_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds"),
             "total_files": len(files),
             "issue_count": len(all_issues),
             "issues": all_issues,

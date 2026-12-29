@@ -6,7 +6,7 @@ stockのCLAUDE.mdから切り出した機能別の資料（2026-12-16、brain #-
 
 - **Why:** SoftHompoがGitHubからの取得を403で断るようになった（12/15・12/16の回が失敗、12/11の分で止まった）。手元のPCからは取れる。EDINETは、GitHubの6時間の制限で1日1年強ずつしかさかのぼれなかった。ご本人の決定（経緯：`office/works/261211_株価データの取得元.md`の「株価とEDINETを手元のPCの定期処理へ」）
 - **仕組み:** タスクスケジューラ「StockLocal」（登録は`tools/register_task.ps1`）が、毎日9:30とログオンの3分後に`tools/stock_local.py`を`pythonw.exe -I`で動かす。PCが切れていた時刻の分は、次に起動したときに動く。1つの処理の中で株価→EDINETの順に動かし、2つが同時に`stock_data`を書かない
-- **株価（`scripts/fetch_softhompo.py`→`scripts/build_latest_prices.py`）:** 平日だけ／9時前は動かない／前回の成功から20時間たっていなければ動かない／失敗した日も取りに行くのは1日2回まで／1回の通信は15回まで（`--max-requests`。超えたら何も足さずに失敗にする）／間隔は5秒以上（`--wait-seconds`）。取れなかった日の分は、次に動いたときに日別・月別のzipから埋まる。取れた分も失敗の記録（`last_error`）もcommitし、`pull --rebase`してpushする
+- **株価（`scripts/fetch_softhompo.py`→`scripts/build_latest_prices.py`→鮮度・品質のチェック`scripts/check_freshness.py`・`scripts/validate_prices.py`。チェックは2026-12-29、brain #-681から。アプリの「チェック」ボタンの代わり。問題が見つかっても止めず、結果の`freshness_report.json`・`validation_report.json`も一緒にcommitする）:** 平日だけ／9時前は動かない／前回の成功から20時間たっていなければ動かない／失敗した日も取りに行くのは1日2回まで／1回の通信は15回まで（`--max-requests`。超えたら何も足さずに失敗にする）／間隔は5秒以上（`--wait-seconds`）。取れなかった日の分は、次に動いたときに日別・月別のzipから埋まる。取れた分も失敗の記録（`last_error`）もcommitし、`pull --rebase`してpushする
   - 月の途中で平日12日以上取れなかったときは、通信が15回を超えて取れない。そのときは手で`python stock_local.py --prices-only`ではなく、`scripts/fetch_softhompo.py --data-dir … --max-requests 30`を1回動かしてからcommit・pushする
   - `--force`で「平日」「20時間」「今日は確認済み」の止めを外せる（9時前・通信の上限・間隔は外さない）
 - **EDINET（`scripts/fetch_edinet.py`）:** さかのぼり（`edinet_status.json`の`backfill_done`がfalse）か取得待ちが残る間は、30分・一覧60日ずつに区切って時間の上限なしで続け、区切りごとにcommit・pushする。区切りの合間に株価の止めも見るので、さかのぼりの途中でも朝の株価は取れる。終われば1日1回、新しい報告書だけを取る。キーは`office/research/.env`の`EDINET_API_KEY`（画面・記録に出さない）

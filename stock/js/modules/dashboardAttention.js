@@ -1,6 +1,6 @@
 // [ST-TOP] 機能の記号（資料はstock/CLAUDE.mdの機能の索引）
 // (1) インポート
-import { pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './yutai.js?v=65';
+import { pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './yutai.js?v=66';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // [ST-FORECAST] stock/div_forecasts.csvのstatusの呼び方
@@ -34,8 +34,8 @@ function daysSince(dateText, today) {
  *     yutaiNewsRows,    // stock/yutai_news.csvのparseCsv結果（優待の新設・変更・記念・廃止。[ST-YUTAI]。無ければ[]）
  *     yutaiWatch,       // Map<code, 理由>（保有・優待/高配当ラベルの銘柄。yutai.jsのbuildYutaiWatch）
  *   }
- *   limits — { priceDays, holdingsDays, dividendDays, checkDays, yutaiNewsDays }（この日数を超えたら出す）
- * (3) メイン: 保有銘柄の上場廃止（予定を含む）・株価の停止・株式分割の可能性・保有銘柄の更新漏れ・配当の欠けと古さ・名称未登録・スコア未計算を判定する。
+ *   limits — { priceDays, dividendDays, yutaiNewsDays }（この日数を超えたら出す）
+ * (3) メイン: 保有銘柄の上場廃止（予定を含む）・株価の停止・株式分割の可能性・配当の欠けと古さ・名称未登録・スコア未計算を判定する。
  *     あわせて、保存データの健全性（データタブ「株価」の鮮度・品質チェックの結果）を、保有銘柄によらず出す
  * (4) アウトプット: Array<{ key, title, codes, detail, mode }>（codesは該当銘柄、modeは移動先のデータタブのモード）
  */
@@ -51,7 +51,7 @@ export function buildAttentionItems(data, limits) {
             yutaiNews.map(r => `${r.code} ${YUTAI_NEWS_KIND_LABEL[r.kind] || r.kind}（${(r.announced || '').slice(5).replace('-', '/')}発表）`).join('、'));
     }
 
-    if (heldCodes.length === 0) return [...items, ...buildHealthItems(data, limits)];
+    if (heldCodes.length === 0) return [...items, ...buildHealthItems(data)];
 
     // 上場廃止（東証の上場廃止一覧。予定を含む）
     const delisting = (data.delistingSchedule || []).filter(r => heldCodes.includes(r.code));
@@ -91,18 +91,7 @@ export function buildAttentionItems(data, limits) {
     });
     if (splitCodes.size) add('split', '株式分割の可能性（株数・取得単価の確認）', 'holdings', [...splitCodes]);
 
-    // 所有者×証券会社ごとの最終更新
-    const groups = new Map();
-    holdingsRows.forEach(r => {
-        const key = `${r.owner} ${r.broker}`;
-        const date = (r.updated_at || '').slice(0, 10);
-        if (!groups.has(key) || groups.get(key) < date) groups.set(key, date);
-    });
-    const oldGroups = [...groups].filter(([, date]) => { const d = daysSince(date, today); return d === null || d > limits.holdingsDays; });
-    if (oldGroups.length) {
-        add('holdings', `保有銘柄の更新が${limits.holdingsDays}日以上ありません`, 'holdings', [],
-            oldGroups.map(([key, date]) => `${key}（${date || '更新日なし'}）`).join('、'));
-    }
+    // 保有銘柄の更新の古さ（所有者×証券会社ごと）は出さない（2026-12-29、ご本人指定、brain #-681）
 
     // 1株配当：計算に使えるものが無い／取得が古い
     const fetchedAt = new Map();
@@ -146,30 +135,23 @@ export function buildAttentionItems(data, limits) {
     const noFin = heldCodes.filter(c => masterMap.get(c)?.asset_type === '内国株式' && !scoreMap.get(c)?.fin_score);
     if (noFin.length) add('fin', '業績スコアが未計算です', 'fin', noFin);
 
-    return [...items, ...buildHealthItems(data, limits)];
+    return [...items, ...buildHealthItems(data)];
 }
 
 /**
  * 保存データの健全性（データタブ「株価」の「現在の状態」と同じ数字）を、要対応の項目にする。
- * チェックは「チェック」ボタンで動かすため、結果が古いときはそれも出す。
  */
-function buildHealthItems({ freshnessReport, validationReport, delistingCandidates, today }, limits) {
+function buildHealthItems({ freshnessReport, validationReport, delistingCandidates }) {
     const items = [];
     const add = (key, title, detail) => items.push({ key, title, mode: 'price', codes: [], detail });
     if (delistingCandidates?.length) {
         add('health-candidates', `上場廃止の候補：${delistingCandidates.length}件`,
             'EDINETの会社一覧にも東証の上場廃止一覧にも無い銘柄。確かめて、上場廃止なら除外に登録します');
     }
-    if (!freshnessReport) {
-        add('health-check', '保存データのチェックをまだしていません', 'データタブ「株価」の「チェック」で確かめます');
-        return items;
-    }
+    // チェックは手元のPCが株価を足すたびに行うので、チェックの古さは出さない（止まれば「株価の更新が止まっています」に出る。
+    // 2026-12-29、ご本人指定、brain #-681）
+    if (!freshnessReport) return items;
     const checkedDate = String(freshnessReport.checked_at || '').slice(0, 10);
-    const checkAge = daysSince(checkedDate, today);
-    if (checkAge === null || checkAge > limits.checkDays) {
-        add('health-check', checkAge === null ? '保存データのチェック日が読めません' : `保存データのチェックが${checkAge}日前のままです`,
-            'データタブ「株価」の「チェック」で取り直します');
-    }
     const at = `${checkedDate}のチェック`;
     if (freshnessReport.stale_count > 0) {
         add('health-stale', `株価の日付問題：${freshnessReport.stale_count}件`,

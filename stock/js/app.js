@@ -7,35 +7,34 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=65';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=66';
 import {
-    dispatchWorkflow, fetchFile, fetchFileIfExists, commitFile,
-    getLatestWorkflowRun, getWorkflowRun, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=65';
-import { registerShellWorker } from './modules/shell.js?v=65';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=65';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=65';
+    fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
+} from './modules/github.js?v=66';
+import { registerShellWorker } from './modules/shell.js?v=66';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=66';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=66';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=65';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=65';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=65';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=65';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=65';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=65';
+} from './modules/brokerCsv.js?v=66';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=66';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=66';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=66';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=66';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=66';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=65';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=65';
+} from './modules/portfolioScore.js?v=66';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=66';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=65';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=65';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=65';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=65';
+} from './modules/scoreConditions.js?v=66';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=66';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=66';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=66';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -69,8 +68,6 @@ const DATA_REPO_BRANCH   = 'main';
 // 分離に伴い、管理者PWによる判定を廃止した。myで開いた場合のみ「管理者モード」（共通パス・全機能）、
 // それ以外の用途では「一般ユーザーモード」（PW欄の文字列をフォルダ名とし、stock/users/{pw}/配下のみ読み書き）。
 // 用途間のデータ分離はGitHubのトークン（用途ごとに対象リポジトリを限定）で担保する。
-const VALIDATE_WORKFLOW_FILE   = 'validate-stock-prices.yml';
-const FRESHNESS_WORKFLOW_FILE  = 'check-price-freshness.yml';
 const MASTER_PATH   = 'stock/master.csv';
 const MASTER_COLUMNS = [
     'id', 'code', 'name', 'market', 'segment', 'asset_type',
@@ -377,7 +374,7 @@ function applyRoleUI() {
 
 // ===== [ST-TOP] TOP：今の資産（所有者 → 口座区分 → 証券会社）と要対応（2026-12-11、brain #-72） =====
 // 計画書：app_data/docs/stock/261211_TOPの今の資産と要対応.md
-const ATTENTION_LIMITS = { priceDays: 5, holdingsDays: 30, dividendDays: 90, checkDays: 7, yutaiNewsDays: YUTAI_NEWS_DAYS }; // この日数を超えたら「要対応」に出す
+const ATTENTION_LIMITS = { priceDays: 5, dividendDays: 90, yutaiNewsDays: YUTAI_NEWS_DAYS }; // この日数を超えたら「要対応」に出す
 const ATTENTION_CODES_MAX = 5; // 要対応の1項目に名前を出す銘柄数（残りは「ほかN銘柄」）
 let dashboardSummary = null;   // summarizeHoldingsの結果
 let dashboardGoal = null;      // { rate, conditionName }（目標達成率。計算条件が無ければnull）
@@ -811,7 +808,6 @@ document.getElementById('force-reload-btn')?.addEventListener('click', async () 
 // 取得を403で断るため）。アプリから取得を起動する「全銘柄更新」ボタンは外し、記録（bulk_update_status.json）の
 // 最後に取れた日・最後の失敗を出すだけにした。失敗は今までどおりTOPの「要対応」にも出る。
 
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function loadPriceFetchStatus() {
     const el = document.getElementById('price-fetch-status');
@@ -856,7 +852,7 @@ let extraTargetsLoaded = false; // 一度でも読み込みが済んだか（未
 async function loadFreshnessStatus() {
     const summaryEl = document.getElementById('status-summary');
     const token = getTokenValue();
-    if (!token) { summaryEl.textContent = 'トークンを入力し「チェック」を押してください。'; return; }
+    if (!token) { summaryEl.textContent = 'トークンを入力してください。'; return; }
 
     summaryEl.textContent = '状態を確認中...';
 
@@ -1193,99 +1189,8 @@ async function removeExtraTargetCode(code, buttonEl) {
     }
 }
 
-// 指定ワークフローの実行が完了するまで待つ（バックグラウンドで並行して待てるようPromiseを返す）。
-// baselineRunId: 起動前に記録しておいた「それまでの最新」run id（無ければnull）。
-// 一覧の先頭がこれと変わる（＝新しい実行が始まった）まで探し、見つかったらそのrunが完了するまでポーリングする。
-// 時刻ではなくid比較で新しい実行を判定する（ブラウザ側の時計とGitHubサーバー側の時計がズレていても正しく動く）。
-// 戻り値: 完了したrunオブジェクト（status==='completed'）。実行が見つからなかった場合はnull。
-async function waitForWorkflowRun(token, workflowFile, baselineRunId) {
-    let run = null;
-    for (let i = 0; i < 10; i++) {
-        try {
-            const latest = await getLatestWorkflowRun(token, OWNER, CODE_REPO, workflowFile);
-            if (latest && latest.id !== baselineRunId) { run = latest; break; }
-        } catch (error) {
-            console.error(error);
-        }
-        await sleep(3000);
-    }
-    if (!run) return null;
-
-    while (true) {
-        try {
-            const latestRun = await getWorkflowRun(token, OWNER, CODE_REPO, run.id);
-            if (latestRun.status === 'completed') return latestRun;
-        } catch (error) {
-            console.error(error);
-        }
-        await sleep(15000);
-    }
-}
-
-// 鮮度チェック・品質チェックを両方実行し、完了を待って状態パネルへ反映する。
-// 「チェック」ボタンと、品質チェックの「検出銘柄をまとめて再取得」ボタン（再取得後に直せたか確認するため）の
-// 両方から呼ばれる共通処理。
-async function runFullCheck() {
-    const summaryEl = document.getElementById('status-summary');
-    const token = getTokenValue();
-    if (!token) { alert('トークンを入力してください'); return; }
-
-    summaryEl.textContent = 'チェックを実行中...（鮮度チェック・品質チェックを開始しています）';
-
-    try {
-        // 起動前に「それまでの最新」の実行を記録しておく（新しい実行が始まったことの判定に使う）
-        const [freshnessBaseline, validationBaseline] = await Promise.all([
-            getLatestWorkflowRun(token, OWNER, CODE_REPO, FRESHNESS_WORKFLOW_FILE).catch(() => null),
-            getLatestWorkflowRun(token, OWNER, CODE_REPO, VALIDATE_WORKFLOW_FILE).catch(() => null),
-        ]);
-
-        // 鮮度チェックと品質チェックは別ファイル（freshness_report.json / validation_report.json）に
-        // コミットするため競合せず、同時に起動できる
-        await Promise.all([
-            dispatchWorkflow(token, OWNER, CODE_REPO, FRESHNESS_WORKFLOW_FILE, CODE_REPO_BRANCH, {}),
-            dispatchWorkflow(token, OWNER, CODE_REPO, VALIDATE_WORKFLOW_FILE, CODE_REPO_BRANCH, {}),
-        ]);
-
-        summaryEl.textContent = 'チェックを実行中...（完了を待っています。数分かかります）';
-
-        const [freshnessRun, validationRun] = await Promise.all([
-            waitForWorkflowRun(token, FRESHNESS_WORKFLOW_FILE, freshnessBaseline ? freshnessBaseline.id : null),
-            waitForWorkflowRun(token, VALIDATE_WORKFLOW_FILE, validationBaseline ? validationBaseline.id : null),
-        ]);
-
-        const problems = [];
-        if (!freshnessRun) problems.push('鮮度チェックの実行が見つかりませんでした');
-        else if (freshnessRun.conclusion !== 'success') problems.push(`鮮度チェックが失敗しました（結果: ${freshnessRun.conclusion}）`);
-        if (!validationRun) problems.push('品質チェックの実行が見つかりませんでした');
-        else if (validationRun.conclusion !== 'success') problems.push(`品質チェックが失敗しました（結果: ${validationRun.conclusion}）`);
-
-        await loadFreshnessStatus();
-
-        if (problems.length > 0) {
-            const warn = document.createElement('p');
-            warn.className = 'status-line--warning';
-            warn.textContent = problems.join(' / ') + '（GitHubのActionsタブで詳細を確認してください）';
-            summaryEl.prepend(warn);
-        }
-    } catch (error) {
-        console.error(error);
-        summaryEl.textContent = `失敗しました: ${error.message}`;
-    }
-}
-
-// ===== データ更新：チェック（鮮度チェック・品質チェックを両方実行し、完了を待って状態パネルへ反映） =====
-document.getElementById('status-check-btn')?.addEventListener('click', async (event) => {
-    const btn = event.currentTarget;
-    btn.disabled = true;
-    try {
-        await runFullCheck();
-    } finally {
-        btn.disabled = false;
-    }
-});
-
 // データ品質チェックの問題内訳をcontainerに描画する。
-// 状態パネルの「チェック」実行後、問題が1件以上あるときにloadFreshnessStatusから呼ばれる。
+// 問題が1件以上あるときにloadFreshnessStatusから呼ばれる（チェックは手元のPCが株価を足すたびに行う。brain #-681）。
 // assetTypeMapが渡された場合は、種類・内容ごとのグループ化（renderValidationIssueGroups）の1つ上に
 // 内国株式／その他（ETF等）の分類階層を挟む（無ければ分類無しの従来表示にフォールバックする）。
 function renderValidationIssues(container, validation, assetTypeMap) {

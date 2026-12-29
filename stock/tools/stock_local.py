@@ -4,7 +4,7 @@
 GitHubからはSoftHompoに403で断られ、EDINETのさかのぼりはGitHubの6時間の制限で遅いため、手元へ移した。
 - PCのタスクスケジューラ「StockLocal」から、毎日9:30とログオン時に pythonw.exe -I で起動される（登録は register_task.ps1）
 - 1つの処理の中で、株価→EDINETの順に動かす（2つが同時に stock_data を書かないため）
-- 株価（fetch_softhompo.py → build_latest_prices.py）の守り：平日だけ／9時前は動かない／前回の成功から20時間たっていなければ
+- 株価（fetch_softhompo.py → build_latest_prices.py → check_freshness.py・validate_prices.py）の守り：平日だけ／9時前は動かない／前回の成功から20時間たっていなければ
   動かない／1回の通信は15回まで／間隔は5秒以上。取れなかった日の分は、次に動いたときに月のzipから埋まる
 - EDINET（fetch_edinet.py）：さかのぼり（edinet_status.json の backfill_done が false）か取得待ちが残る間は、
   30分ずつ区切って時間の上限なしで続け、区切りごとにcommit・pushする。スリープ・再起動で止まっても次は続きから
@@ -59,7 +59,8 @@ EDINET_START_AFTER = dt.datetime(2026, 12, 17, 0, 30, tzinfo=JST)
 FAIL_NOTIFY = 2          # 続けてこの回数失敗したら知らせる
 PRICE_TRIES_PER_DAY = 2  # 株価：1日に取りに行く回数の上限（失敗した日に、EDINETの区切りごとに取りに行かないため）
 
-PRICE_PATHS = ["stock/prices", "stock/price_splits.csv", "stock/bulk_update_status.json", "stock/latest_prices.csv"]
+PRICE_PATHS = ["stock/prices", "stock/price_splits.csv", "stock/bulk_update_status.json", "stock/latest_prices.csv",
+               "stock/freshness_report.json", "stock/validation_report.json"]
 FORECAST_PATHS = ["stock/div_forecasts.csv", "stock/dividends.csv"]
 LISTINGS_PATHS = ["stock/master.csv", "stock/delisted.csv", "stock/delisting_schedule.csv", "stock/delisting_candidates.csv"]
 LISTINGS_DAY = 3         # 銘柄の一覧：毎月この日以後の最初の回に1回
@@ -217,6 +218,16 @@ def prices_due(st, force):
     return None
 
 
+def check_prices():
+    """保存データの鮮度・品質のチェック（1分半ほど）。株価を足すたびに動かし、アプリの「チェック」ボタンの代わりにする
+    （2026-12-29、brain #-681）。問題が見つかっても止めず、結果のファイルをcommitしてTOPの「要対応」に出す。"""
+    exclude = ["--exclude-file", str(DATA / "delisted.csv")]
+    run_py("check_freshness.py", "--dir", str(DATA / "prices"), "--stale-days", "10", *exclude,
+           "--status-file", str(DATA / "bulk_update_status.json"), "--report", str(DATA / "freshness_report.json"), timeout=900)
+    run_py("validate_prices.py", "--dir", str(DATA / "prices"), *exclude,
+           "--report", str(DATA / "validation_report.json"), timeout=900)
+
+
 def step_prices(st, force=False):
     why = prices_due(st, force)
     if why:
@@ -233,6 +244,7 @@ def step_prices(st, force=False):
         if run_py("build_latest_prices.py", "--dir", str(DATA / "prices"), "--splits", str(DATA / "price_splits.csv"),
                   "--output", str(DATA / "latest_prices.csv"), timeout=1800)[0]:
             raise RuntimeError("最新株価の一覧を作れませんでした")
+        check_prices()
         # 失敗の記録（last_error）もcommitして、アプリのTOPの「要対応」に出す
         commit_push(PRICE_PATHS, "chore: 株価データ更新（SoftHompo、手元のPC）")
         if code:

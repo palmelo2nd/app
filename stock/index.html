@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=65">
+    <link rel="stylesheet" href="css/style.css?v=66">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -656,13 +656,11 @@
                     </details>
                 </div>
 
-                <!-- 現在の状態：株価データの鮮度を常時表示（詳細な検証結果は「チェック」実行後にこの下の内訳で確認する） -->
+                <!-- 現在の状態：株価データの鮮度を常時表示（チェックは手元のPCが株価の更新のたびに行う。2026-12-29、brain #-681） -->
                 <div class="update-form status-panel">
                     <p class="update-form-title">保存データの確認</p>
-                    <div class="status-actions">
-                        <button type="button" id="status-check-btn" class="run-btn">チェック</button>
-                    </div>
-                    <div id="status-summary" class="update-status">トークンを入力し「チェック」を押してください。</div>
+                    <div id="status-summary" class="update-status">トークンを入力すると、チェックの結果が出ます。</div>
+                    <p class="update-status">チェックは、株価を足すたびにご本人のPCが行います。</p>
                 </div>
 
                 <!-- 上場廃止/追加登録：上場廃止銘柄の除外登録（stock/delisted.csv）と、master.csvには無いが
@@ -1506,6 +1504,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=65"></script>
+<script type="module" src="js/app.js?v=66"></script>
 </body>
 </html>
