@@ -291,11 +291,45 @@ def move_worktree(old_head, new_head):
     if preconditions():
         log("同期中に書き込みが始まったので、作業ツリーの移動は次の回に回します")
         return False
+    if git("rev-parse", "HEAD").stdout.strip() != old_head:  # preconditionsのgit statusの間に入ったcommitも拾う
+        log("同期中に新しいコミットが入ったので、作業ツリーの移動は次の回に回します")
+        return False
     r = git("reset", "-q", "--keep", new_head, check=False)
     if r.returncode != 0:
         raise Retry("作業ツリーの移動を見送りました（未コミットの変更と重なるファイルがあります）："
                     + (r.stderr or r.stdout).strip()[:300])
-    return True
+    # 確かめてからresetまでのわずかな間にcommitが入ると、そのcommitがmainから外れる（2026-12-28 11:45に起きた。brain #-697）。
+    # resetの直前のmainをreflogで見て、old_headでなければ、外れたcommitを控えの参照に残し、resetの前に戻す
+    before = reset_from(new_head)
+    if before is None or before == old_head:
+        return True
+    ref = f"refs/brain-sync/rescue/{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    git("update-ref", ref, before, check=False)
+    back = None
+    if git("rev-parse", "HEAD").stdout.strip() == new_head:
+        back = git("reset", "-q", "--keep", before, check=False)
+    if back is not None and back.returncode == 0:
+        log(f"作業ツリーの移動とcommit（{before[:9]}）が重なったので、移動の前に戻しました（控え：{ref}）。次の回に積み直します")
+        return False
+    notify("commitが外れた可能性があります",
+           f"作業ツリーの移動とcommitが重なりました。外れたcommitは {ref}（{before[:9]}）に残しています。"
+           f"app_dataで `git cherry-pick {old_head[:9]}..{before[:9]}` で拾い直してください。")
+    return False
+
+
+def reset_from(new_head):
+    """mainのreflogから、new_headへのreset（このプロセスが今したもの）の直前の値を返す。見つからなければNone。"""
+    path = GIT_DIR / "logs" / "refs" / "heads" / BRANCH
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-50:]
+    except OSError:
+        return None
+    for line in reversed(lines):
+        head, _, msg = line.partition("\t")
+        parts = head.split(" ")
+        if len(parts) >= 2 and parts[1] == new_head and msg.startswith("reset: moving to"):
+            return parts[0]
+    return None
 
 
 def sync():
