@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=68">
+    <link rel="stylesheet" href="css/style.css?v=69">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -143,18 +143,18 @@
         <div id="view-dataupdate" class="view-panel" style="display:none">
             <p class="section-label">データ</p>
 
-            <!-- 更新対象の切り替え（保有銘柄／売買履歴／配当履歴／株価／企業ID／配当／ラベル／銘柄情報／DEF） -->
+            <!-- 更新対象の切り替え（保有銘柄／売買履歴／配当履歴／ラベル＝新しい銘柄探しの候補一覧があるため外に出した（2026-12-29、brain #-684）／その他） -->
             <div class="view-toggle">
                 <button type="button" id="dataupdate-mode-holdings"  class="view-btn view-btn--active" data-mode="holdings">保有銘柄</button>
                 <button type="button" id="dataupdate-mode-gains"     class="view-btn" data-mode="gains">売買履歴</button>
                 <button type="button" id="dataupdate-mode-dividend_history" class="view-btn" data-mode="dividend_history">配当履歴</button>
+                <button type="button" id="dataupdate-mode-labels"    class="view-btn" data-mode="labels">ラベル</button>
                 <button type="button" id="dataupdate-others-btn"    class="view-btn view-btn--expander" aria-expanded="false" aria-controls="dataupdate-others">その他</button>
             </div>
             <div id="dataupdate-others" class="view-toggle view-toggle--others" style="display:none">
                 <button type="button" id="dataupdate-mode-price"     class="view-btn" data-mode="price">株価</button>
                 <button type="button" id="dataupdate-mode-irbank"    class="view-btn" data-mode="irbank">企業ID</button>
                 <button type="button" id="dataupdate-mode-dividend"  class="view-btn" data-mode="dividend">1株配当</button>
-                <button type="button" id="dataupdate-mode-labels"    class="view-btn" data-mode="labels">ラベル</button>
                 <button type="button" id="dataupdate-mode-assetinfo" class="view-btn" data-mode="assetinfo">銘柄情報</button>
                 <button type="button" id="dataupdate-mode-def"       class="view-btn" data-mode="def">DEF</button>
                 <button type="button" id="dataupdate-mode-fin"       class="view-btn" data-mode="fin">業績</button>
@@ -1522,6 +1522,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=68"></script>
+<script type="module" src="js/app.js?v=69"></script>
 </body>
 </html>

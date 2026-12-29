@@ -7,35 +7,35 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=68';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=69';
 import {
     fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=68';
-import { registerShellWorker } from './modules/shell.js?v=68';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=68';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=68';
+} from './modules/github.js?v=69';
+import { registerShellWorker } from './modules/shell.js?v=69';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=69';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=69';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=68';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=68';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=68';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=68';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=68';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=68';
+} from './modules/brokerCsv.js?v=69';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=69';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=69';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=69';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=69';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=69';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=68';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=68';
+} from './modules/portfolioScore.js?v=69';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=69';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=68';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=68';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=68';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=68';
-import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=68';
+} from './modules/scoreConditions.js?v=69';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=69';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=69';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=69';
+import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=69';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -263,7 +263,7 @@ STOCK_VIEWS.forEach(v => {
 const DATAUPDATE_MODES = ['holdings', 'gains', 'dividend_history', 'price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai', 'sources'];
 
 // よく使う3つ以外は「その他」にまとめる（2026-12-11、brain #-459。よく使う3つはapp_dataの更新回数で選んだ）
-const DATAUPDATE_OTHER_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai', 'sources'];
+const DATAUPDATE_OTHER_MODES = ['price', 'irbank', 'dividend', 'assetinfo', 'def', 'fin', 'yutai', 'sources'];
 
 /** 「その他」の中身を開け閉めする。 */
 function toggleDataupdateOthers(open) {
@@ -333,7 +333,7 @@ document.getElementById('tab-dashboard')?.addEventListener('click', () => {
 // 2026-12-09（brain #-72）、TOPのまとめてアップロードを一般ユーザーにも出すため、TOPタブを全員に表示し、
 // TOP内の資産サマリーだけを管理者に限った。
 const ADMIN_ONLY_TABS = ['info'];
-const ADMIN_ONLY_DATAUPDATE_MODES = DATAUPDATE_OTHER_MODES;
+const ADMIN_ONLY_DATAUPDATE_MODES = [...DATAUPDATE_OTHER_MODES, 'labels']; // ラベルは「その他」の外（配当履歴の右。2026-12-29、brain #-684）だが管理者だけのまま
 
 // 所有者を入力する欄。既定値は全部同じ（管理者は「T」、それ以外は空欄）
 const OWNER_INPUT_IDS = ['upload-owner', 'holdings-owner', 'holdings-csv-owner', 'gains-owner', 'gains-csv-owner', 'dividend-owner', 'dividend-csv-owner'];
