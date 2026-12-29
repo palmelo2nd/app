@@ -982,3 +982,9 @@ body {
 /* [ST-BREAKEVEN] TOP：ブル・ベアの損益の境界の図（2026-12-29、brain #-690） */
 .breakeven-chart { margin-top: 8px; }
 .breakeven-svg { width: 100%; max-width: 640px; height: auto; display: block; }
+
+/* [ST-SOURCES] 情報源の表の区切りの行（2026-12-29、brain #-683） */
+.sources-group {
+    font-weight: 600;
+    background: #f6f8fa;
+}

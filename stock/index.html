@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=67">
+    <link rel="stylesheet" href="css/style.css?v=68">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -159,6 +159,7 @@
                 <button type="button" id="dataupdate-mode-def"       class="view-btn" data-mode="def">DEF</button>
                 <button type="button" id="dataupdate-mode-fin"       class="view-btn" data-mode="fin">業績</button>
                 <button type="button" id="dataupdate-mode-yutai"     class="view-btn" data-mode="yutai">優待</button>
+                <button type="button" id="dataupdate-mode-sources"   class="view-btn" data-mode="sources">情報源</button>
             </div>
 
             <!-- 保有銘柄：証券会社ごとの保有銘柄インプット -->
@@ -1160,6 +1161,23 @@
                 </div>
             </div>
 
+            <!-- [ST-SOURCES] 情報源：各データの取り元・頻度・最後に取れた日時（状態ファイルから。2026-12-29、brain #-683） -->
+            <div id="dataupdate-sources-panel" style="display:none">
+            <div class="update-form">
+                <p class="update-form-title">情報源</p>
+                <button type="button" id="sources-reload-btn" class="run-btn run-btn--secondary">読込</button>
+                <div class="table-wrapper">
+                    <table id="sources-table" class="data-table"></table>
+                </div>
+                <p id="sources-status" class="update-status">トークンを入力し「情報源」を開くと読み込みます。</p>
+                <details class="advanced-settings">
+                    <summary>説明</summary>
+                    <p class="placeholder-text">市場のデータは、ご本人のPCの定期処理が毎朝9時半ごろ（PCが切れていたら次に起動したとき）に取ります。「状態」は頻度から見た目安で、毎日のものは株価が5日・EDINETと配当予想が3日、月1回のものは40日を超えると「古い」になります。優待の新設・変更は新しい知らせがあった日だけ記録されるので、古さは見ません。</p>
+                    <p class="placeholder-text">適時開示（TDnet）は自動の取得を断っているので使いません。保有・売買・配当の受け取りは、証券会社のCSVをご本人が登録します。</p>
+                </details>
+            </div>
+            </div>
+
             <!-- [ST-YUTAI] 優待：株主優待の一覧（stock_data/stock/yutai.csv に yutai_manual.csv を重ねる。2026-12-17、brain #-602） -->
             <div id="dataupdate-yutai-panel" style="display:none">
             <div class="update-form">
@@ -1504,6 +1522,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=67"></script>
+<script type="module" src="js/app.js?v=68"></script>
 </body>
 </html>

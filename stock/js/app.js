@@ -7,34 +7,35 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=67';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=68';
 import {
     fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=67';
-import { registerShellWorker } from './modules/shell.js?v=67';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=67';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=67';
+} from './modules/github.js?v=68';
+import { registerShellWorker } from './modules/shell.js?v=68';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=68';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=68';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=67';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=67';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=67';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=67';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=67';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=67';
+} from './modules/brokerCsv.js?v=68';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=68';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=68';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=68';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=68';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=68';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=67';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=67';
+} from './modules/portfolioScore.js?v=68';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=68';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=67';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=67';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=67';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=67';
+} from './modules/scoreConditions.js?v=68';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=68';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=68';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=68';
+import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=68';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -259,10 +260,10 @@ STOCK_VIEWS.forEach(v => {
 });
 
 // ===== データ更新：表示対象の切り替え（保有銘柄／売買履歴／株価／企業ID／配当／ラベル／銘柄情報／DEF／業績） =====
-const DATAUPDATE_MODES = ['holdings', 'gains', 'dividend_history', 'price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai'];
+const DATAUPDATE_MODES = ['holdings', 'gains', 'dividend_history', 'price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai', 'sources'];
 
 // よく使う3つ以外は「その他」にまとめる（2026-12-11、brain #-459。よく使う3つはapp_dataの更新回数で選んだ）
-const DATAUPDATE_OTHER_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai'];
+const DATAUPDATE_OTHER_MODES = ['price', 'irbank', 'dividend', 'labels', 'assetinfo', 'def', 'fin', 'yutai', 'sources'];
 
 /** 「その他」の中身を開け閉めする。 */
 function toggleDataupdateOthers(open) {
@@ -301,6 +302,7 @@ function autoLoadDataupdateMode(mode) {
     else if (mode === 'labels')    loadLabels();
     else if (mode === 'assetinfo') loadMasterFundList();
     else if (mode === 'yutai')     loadYutai();
+    else if (mode === 'sources')   loadSources();
 }
 
 DATAUPDATE_MODES.forEach(mode => {
@@ -837,6 +839,75 @@ async function loadPriceFetchStatus() {
         el.textContent = `取得の状態を読めませんでした: ${error.message}`;
     }
 }
+
+// ===== [ST-SOURCES] データ更新：情報源（各データの取り元・頻度・最後に取れた日時。2026-12-29、brain #-683） =====
+// 状態ファイル（bulk_update_status.json・edinet_status.json・freshness_report.json など）と各CSVの日付の列から作る。
+// 読めなかったファイルは「記録なし」になるだけで、表全体は出す。
+async function loadSources() {
+    const statusEl = document.getElementById('sources-status');
+    const table = document.getElementById('sources-table');
+    if (!statusEl || !table) return;
+    const token = getTokenValue();
+    if (!token) { statusEl.textContent = 'トークンを入力すると、情報源の一覧が出ます。'; return; }
+    statusEl.textContent = '読み込み中...';
+    const market = path => fetchFileIfExists(token, OWNER, MARKET_REPO, path).catch(error => { console.error(error); return null; });
+    const personal = path => fetchFileIfExists(token, OWNER, DATA_REPO, path).catch(error => { console.error(error); return null; });
+    const json = text => { try { return text ? JSON.parse(text) : null; } catch (e) { console.error(e); return null; } };
+    const csv = text => (text ? parseCsv(text) : null);
+    try {
+        const [bulk, edinet, freshness, validation, forecasts, delistingSchedule, yutai, yutaiNews, nikkei, holdings, gains, dividendHistory] = await Promise.all([
+            market(BULK_STATUS_PATH), market(EDINET_STATUS_PATH), market(FRESHNESS_REPORT_PATH), market(VALIDATION_REPORT_PATH),
+            market(DIV_FORECASTS_PATH), market(DELISTING_SCHEDULE_PATH), market(YUTAI_PATH), market(YUTAI_NEWS_PATH), market(NIKKEI_CLOSES_PATH),
+            personal(holdingsPath()), personal(realizedGainsPath()), personal(dividendHistoryPath()),
+        ]);
+        const rows = buildSourceRows({
+            bulk: json(bulk), edinet: json(edinet), freshness: json(freshness), validation: json(validation),
+            forecasts: csv(forecasts), delistingSchedule: csv(delistingSchedule), yutai: csv(yutai), yutaiNews: csv(yutaiNews),
+            nikkei: csv(nikkei), holdings: csv(holdings), gains: csv(gains), dividendHistory: csv(dividendHistory),
+        }, formatJstTimestamp().slice(0, 10));
+
+        const thead = document.createElement('thead');
+        const hRow = document.createElement('tr');
+        // スマホで日時と状態が先に見えるように、この順にする
+        ['データ', '最後に取れた日時', '状態', '頻度', '取り元', '中身'].forEach(label => {
+            const th = document.createElement('th');
+            th.textContent = label;
+            hRow.appendChild(th);
+        });
+        thead.appendChild(hRow);
+        const tbody = document.createElement('tbody');
+        let group = '';
+        rows.forEach(r => {
+            if (r.group !== group) {
+                group = r.group;
+                const gRow = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 6;
+                td.className = 'sources-group';
+                td.textContent = group === '市場' ? '市場のデータ（ご本人のPCが自動で取る）' : 'ご本人の記録（証券会社のCSVを登録）';
+                gRow.appendChild(td);
+                tbody.appendChild(gRow);
+            }
+            const tr = document.createElement('tr');
+            [r.item, r.last || '－', SOURCE_STATE_LABEL[r.state], r.frequency, r.source, r.detail].forEach((v, i) => {
+                const td = document.createElement('td');
+                td.textContent = v ?? '';
+                if (i === 2 && (r.state === 'old' || r.state === 'error')) td.classList.add('status-line--warning');
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        table.replaceChildren(thead, tbody);
+        const bad = rows.filter(r => r.state === 'old' || r.state === 'error').length;
+        statusEl.textContent = bad ? `古い・失敗ありが${bad}件あります。` : 'どのデータも予定どおり取れています。';
+        statusEl.classList.toggle('status-line--warning', bad > 0);
+    } catch (error) {
+        console.error(error);
+        statusEl.textContent = `情報源を読めませんでした: ${error.message}`;
+    }
+}
+
+document.getElementById('sources-reload-btn')?.addEventListener('click', loadSources);
 
 // ===== データ更新：上場廃止銘柄の登録（stock/delisted.csv）。人が確認して登録する方式（自動判定はしない） =====
 let delistedRows = [];     // 上場廃止銘柄一覧（メモリ上。読込/登録のたびに最新化）
