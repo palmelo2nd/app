@@ -18,13 +18,16 @@
  * (2) インプット:
  *   existingRows — 既存データの行（parseCsvの結果）
  *   pendingRows — 仮登録一覧の行（{ _pendingId, _importKey?, ...列 }）
- *   keyFn — 行から基本キーの文字列を作る関数
+ *   baseKeyFn — 行から基本キーの文字列を作る関数（この関数の中で名義ownerを足して使う）
  * (3) メイン: キーごとに、取込元ごとの件数の最大を求め、既存の件数を超える分だけを、件数が最大の
  *   取込元（同数なら先に出たもの）の行から、その取込元の中での出現順で既存の件数より後ろのものを選ぶ
  * (4) アウトプット: { toAdd: Array<行（_pendingId・_importKeyを除いた列だけ）>, skipped: 件数 }
  */
-export function selectNewPendingRows(existingRows, pendingRows, keyFn) {
+export function selectNewPendingRows(existingRows, pendingRows, baseKeyFn) {
     const MANUAL = '\u0000manual';
+    // 名義（owner）もキーに含める。名義の違う同じ日・同じ銘柄・同じ額の行（同じ株数を持つ2人の配当など）を、
+    // 取込元ごとの最大で片方捨てないため（2026-12-30、#-700の検査で見つけた）
+    const keyFn = r => [r.owner, baseKeyFn(r)].join('\u0001');
     const existingCounts = new Map();
     (existingRows || []).forEach(r => {
         const key = keyFn(r);
