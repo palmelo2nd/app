@@ -7,37 +7,38 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=72';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=73';
 import {
     fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=72';
-import { registerShellWorker } from './modules/shell.js?v=72';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=72';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=72';
+} from './modules/github.js?v=73';
+import { registerShellWorker } from './modules/shell.js?v=73';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=73';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=73';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=72';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=72';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=72';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=72';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=72';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=72';
+} from './modules/brokerCsv.js?v=73';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=73';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=73';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=73';
+import { selectNewPendingRows } from './modules/pendingMerge.js?v=73';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=73';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=73';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=72';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=72';
+} from './modules/portfolioScore.js?v=73';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=73';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=72';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=72';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=72';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=72';
-import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=72';
-import { peerMetrics, pickPeers, peerMedianRow } from './modules/peerCompare.js?v=72';
-import { YUTAI_HISTORY_HEADERS, YUTAI_VALUE_SOURCE_LABEL, parseFaceValue, latestRightsMonth, yutaiAnnualValue, buildYutaiValueMap, candidateYutaiYield, holdingYutaiYield, sumSharesByOwnerCode, sumDividendAndYutai } from './modules/yutaiValue.js?v=72';
+} from './modules/scoreConditions.js?v=73';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=73';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=73';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=73';
+import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=73';
+import { peerMetrics, pickPeers, peerMedianRow } from './modules/peerCompare.js?v=73';
+import { YUTAI_HISTORY_HEADERS, YUTAI_VALUE_SOURCE_LABEL, parseFaceValue, latestRightsMonth, yutaiAnnualValue, buildYutaiValueMap, candidateYutaiYield, holdingYutaiYield, sumSharesByOwnerCode, sumDividendAndYutai } from './modules/yutaiValue.js?v=73';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -2537,24 +2538,11 @@ async function saveGainsPendingToGitHub(token) {
     const existingText = await fetchFileIfExists(token, OWNER, DATA_REPO, realizedGainsPath());
     const existingRows = existingText ? parseCsv(existingText) : [];
 
-    const existingCounts = new Map(); // 基本キー -> 既存データ内での出現件数
-    existingRows.forEach(r => {
-        const key = gainsBaseKey(r);
-        existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
-    });
-
+    // 重なるファイルを同じ回に2つ入れても二重にならないよう、取込元ごとに数える（2026-12-30、brain #-700。pendingMerge.jsの説明）
     let nextId = nextGainsId(existingRows);
-    const pendingSeenCounts = new Map(); // 基本キー -> ここまでに処理した仮登録側の出現件数
-    let added = 0, skipped = 0;
-    gainsPendingRows.forEach(({ _pendingId, _importKey, ...row }) => {
-        const key = gainsBaseKey(row);
-        const occurrence = (pendingSeenCounts.get(key) || 0) + 1;
-        pendingSeenCounts.set(key, occurrence);
-
-        if (occurrence <= (existingCounts.get(key) || 0)) { skipped++; return; } // 既存データ側に対応する出現がある＝重複
-        existingRows.push({ id: String(nextId++), ...row });
-        added++;
-    });
+    const { toAdd, skipped } = selectNewPendingRows(existingRows, gainsPendingRows, gainsBaseKey);
+    toAdd.forEach(row => existingRows.push({ id: String(nextId++), ...row }));
+    const added = toAdd.length;
 
     // 全件が重複のときは書き込まない（同じ内容のコミットを作らないため。2026-12-20、brain #-613の実データ確認で見つけた）
     if (added > 0) {
@@ -3238,31 +3226,23 @@ async function saveDividendPendingToGitHub(token) {
     const existingText = await fetchFileIfExists(token, OWNER, DATA_REPO, dividendHistoryPath());
     const existingRows = existingText ? parseCsv(existingText) : [];
 
-    const existingCounts = new Map(); // 基本キー -> 既存データ内での出現件数
-    existingRows.forEach(r => {
-        const key = dividendBaseKey(r);
-        existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
-    });
-
+    // 売買履歴と同じく、取込元ごとに数える（2026-12-30、brain #-700。pendingMerge.jsの説明）
     let nextId = nextDividendId(existingRows);
-    const pendingSeenCounts = new Map(); // 基本キー -> ここまでに処理した仮登録側の出現件数
-    let added = 0, skipped = 0;
-    dividendPendingRows.forEach(({ _pendingId, _importKey, ...row }) => {
-        const key = dividendBaseKey(row);
-        const occurrence = (pendingSeenCounts.get(key) || 0) + 1;
-        pendingSeenCounts.set(key, occurrence);
+    const { toAdd, skipped } = selectNewPendingRows(existingRows, dividendPendingRows, dividendBaseKey);
+    toAdd.forEach(row => existingRows.push({ id: String(nextId++), ...row }));
+    const added = toAdd.length;
 
-        if (occurrence <= (existingCounts.get(key) || 0)) { skipped++; return; } // 既存データ側に対応する出現がある＝重複
-        existingRows.push({ id: String(nextId++), ...row });
-        added++;
-    });
-
-    const content = stringifyCsv(existingRows, DIVIDEND_HISTORY_HEADERS);
-    await commitFile(token, OWNER, DATA_REPO, dividendHistoryPath(), DATA_REPO_BRANCH, content, 'chore: 配当履歴を追加');
+    // 全件が重複のときは書き込まない（売買履歴と同じ。2026-12-30、brain #-700）
+    if (added > 0) {
+        const content = stringifyCsv(existingRows, DIVIDEND_HISTORY_HEADERS);
+        await commitFile(token, OWNER, DATA_REPO, dividendHistoryPath(), DATA_REPO_BRANCH, content, 'chore: 配当履歴を追加');
+    }
 
     dividendPendingRows = [];
     renderDividendPendingTable();
-    const message = `登録しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`;
+    const message = added > 0
+        ? `登録しました（追加: ${added}件 / 重複スキップ: ${skipped}件 / 合計: ${existingRows.length}件）。`
+        : `登録しました（追加: 0件 / 重複スキップ: ${skipped}件。すべて登録済みのため、書き込みはしていません）。`;
     document.getElementById('dividend-save-status').textContent = message;
     await loadDividendHistory();
     return message;
