@@ -43,6 +43,22 @@ const value = m.buildYutaiValueMap([row], []).get('9999');
 assert.equal(m.candidateYutaiYield(value, 1000), 1);        // 1,000円 ÷（100株×1,000円）
 assert.equal(m.holdingYutaiYield(value, 200, 1000), 0.5);   // 1,000円 ÷（200株×1,000円）
 assert.equal(m.holdingYutaiYield(value, 99, 1000), 0);      // 必要株数に届かない
+// 2つの証券会社に分けて持ち、合計で届く例（#-699）：同じ所有者×銘柄で合算し、年の価値は1回分を株数で割り振る
+const split = [
+    { owner: 'T', code: '9999', broker: 'A証券', shares: '60' },
+    { owner: 'T', code: '9999', broker: 'B証券', shares: '40' },
+    { owner: 'Y', code: '9999', broker: 'A証券', shares: '50' },  // 所有者が違えば合算しない
+];
+const totals = m.sumSharesByOwnerCode(split);
+assert.equal(totals.get('T|9999'), 100);
+assert.equal(totals.get('Y|9999'), 50);
+assert.equal(m.holdingYutaiYield(value, 60, 1000, 100), 1);   // 1,000円 ÷（合計100株×1,000円）
+assert.equal(m.holdingYutaiYield(value, 40, 1000, 100), 1);
+assert.equal(m.holdingYutaiYield(value, 60, 1000), 0);        // 合算しなければ届かない
+assert.equal(m.holdingYutaiYield(value, 50, 1000, totals.get('Y|9999')), 0);
+// 二重に数えない：行ごとの優待の金額（利回り×行の評価額）の合計＝年の価値1回分
+const rowYen = (s, t) => m.holdingYutaiYield(value, s, 1000, t) / 100 * s * 1000;
+assert.equal(Math.round(rowYen(60, 100) + rowYen(40, 100)), 1000);
 assert.equal(m.holdingYutaiYield(m.buildYutaiValueMap([setRow].map(r => ({ ...r, yutai_yield: '' })), []).get('9999'), 100, 1000), null);
 
 // 5. 年ごと・銘柄ごとの配当＋優待

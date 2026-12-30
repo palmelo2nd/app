@@ -7,37 +7,37 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=71';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=72';
 import {
     fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=71';
-import { registerShellWorker } from './modules/shell.js?v=71';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=71';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=71';
+} from './modules/github.js?v=72';
+import { registerShellWorker } from './modules/shell.js?v=72';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=72';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=72';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=71';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=71';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=71';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=71';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=71';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=71';
+} from './modules/brokerCsv.js?v=72';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=72';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=72';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=72';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=72';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=72';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=71';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=71';
+} from './modules/portfolioScore.js?v=72';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=72';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=71';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=71';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=71';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=71';
-import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=71';
-import { peerMetrics, pickPeers, peerMedianRow } from './modules/peerCompare.js?v=71';
-import { YUTAI_HISTORY_HEADERS, YUTAI_VALUE_SOURCE_LABEL, parseFaceValue, latestRightsMonth, yutaiAnnualValue, buildYutaiValueMap, candidateYutaiYield, holdingYutaiYield, sumDividendAndYutai } from './modules/yutaiValue.js?v=71';
+} from './modules/scoreConditions.js?v=72';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=72';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=72';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=72';
+import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=72';
+import { peerMetrics, pickPeers, peerMedianRow } from './modules/peerCompare.js?v=72';
+import { YUTAI_HISTORY_HEADERS, YUTAI_VALUE_SOURCE_LABEL, parseFaceValue, latestRightsMonth, yutaiAnnualValue, buildYutaiValueMap, candidateYutaiYield, holdingYutaiYield, sumSharesByOwnerCode, sumDividendAndYutai } from './modules/yutaiValue.js?v=72';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -1466,8 +1466,9 @@ let holdingsSort = { key: null, dir: 1 };
  * 銘柄名を`_name`として各行に付与する（検索・「銘柄名」列でのソート双方に使う。投資信託等、解決できない場合はcodeをそのまま使う）。 */
 function getFilteredHoldingsRows(nameMap = new Map()) {
     const search = holdingsFilters.search.trim().toLowerCase();
+    const sharesTotals = sumSharesByOwnerCode(holdingsRows); // 絞り込みの前の全行で合算する（#-699）
     let rows = holdingsRows
-        .map(row => ({ ...row, _name: nameMap.get(row.code) || row.code || '', ...holdingYieldColumns(row) }))
+        .map(row => ({ ...row, _name: nameMap.get(row.code) || row.code || '', ...holdingYieldColumns(row, sharesTotals) }))
         .filter(row =>
             (!holdingsFilters.owner   || row.owner   === holdingsFilters.owner) &&
             (!holdingsFilters.broker  || row.broker  === holdingsFilters.broker) &&
@@ -5148,17 +5149,23 @@ async function loadYutaiValueInputs(token, { force = false } = {}) {
     return yutaiValueInputs;
 }
 
-/** 保有の1行の配当利回り・優待利回り・配当＋優待（holdingsYieldInputsが無ければ空）。 */
-function holdingYieldColumns(row) {
+/** 保有の1行の配当利回り・優待利回り・配当＋優待（holdingsYieldInputsが無ければ空）。
+ * sharesTotalsは所有者×銘柄の合計株数（sumSharesByOwnerCode(holdingsRows)、#-699）。 */
+function holdingYieldColumns(row, sharesTotals = new Map()) {
     if (!holdingsYieldInputs) return { _divYield: null, _yutaiYield: null, _totalYield: null, _yutaiTitle: '' };
     const y = holdingsYieldInputs.yieldMap.get(row.code);
     const value = holdingsYieldInputs.valueMap.get(row.code);
     const divYield = y && Number.isFinite(y.yieldPct) ? y.yieldPct : null;
-    const yutaiYield = holdingYutaiYield(value, Number(row.shares), y?.close);
+    // 必要株数は同じ所有者×銘柄の合計株数で判定し、年の価値は行の株数に応じて割り振る（#-699）
+    const shares = Number(row.shares);
+    const totalShares = sharesTotals.get(`${row.owner || ''}|${row.code}`) || shares;
+    const yutaiYield = holdingYutaiYield(value, shares, y?.close, totalShares);
     let title = '';
     if (value && value.total !== null) {
+        const pooled = totalShares > shares;
         title = `年の価値 ${value.total.toLocaleString('ja-JP')}円（` + value.parts.map(p => `${p.month}月 ${p.value === null ? '－' : `${p.value.toLocaleString('ja-JP')}円`}・${YUTAI_VALUE_SOURCE_LABEL[p.source]}`).join('／') + '）'
-            + (value.minShares ? `　必要株数 ${value.minShares}株${Number(row.shares) < value.minShares ? '（届かないため0）' : ''}` : '');
+            + (value.minShares ? `　必要株数 ${value.minShares}株${pooled ? `（${row.owner || '所有者'}の合計 ${totalShares}株で判定）` : ''}${totalShares < value.minShares ? '（届かないため0）' : ''}` : '')
+            + (pooled && totalShares >= value.minShares && shares > 0 ? `　この行の分 ${Math.round(value.total * shares / totalShares).toLocaleString('ja-JP')}円（${shares}/${totalShares}株）` : '');
     }
     return {
         _divYield: divYield, _yutaiYield: yutaiYield, _yutaiTitle: title,

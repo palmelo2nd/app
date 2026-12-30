@@ -126,14 +126,35 @@ export function candidateYutaiYield(value, close) {
 }
 
 /**
- * 保有の優待利回り（％）：年の価値 ÷（保有株数×株価）。必要株数に届かなければ0。必要株数が分からなければnull。
- * 長期保有の条件は見ない（最小の条件で計算）。
+ * 保有の優待利回り（％）。必要株数は同じ所有者×銘柄の合計株数（証券会社・口座をまたぐ）で判定する（2026-12-30、brain #-699）。
+ * 届けば年の価値は所有者×銘柄で1回分だけ数え、行の株数に応じて割り振る：
+ *   行の優待＝年の価値×（行の株数÷合計株数）、行の利回り＝それ÷（行の株数×株価）＝年の価値÷（合計株数×株価）。
+ * 届かなければ0。必要株数が分からなければnull。長期保有の条件は見ない（最小の条件で計算）。
+ * @param {number} shares      その行の株数
+ * @param {number} totalShares 同じ所有者×銘柄の合計株数（省略すると行の株数）
  * @returns {number|null}
  */
-export function holdingYutaiYield(value, shares, close) {
+export function holdingYutaiYield(value, shares, close, totalShares = shares) {
     if (!value || value.total === null || !(shares > 0) || !(close > 0) || !value.minShares) return null;
-    if (shares < value.minShares) return 0;
-    return value.total / (shares * close) * 100;
+    const total = totalShares > 0 ? Math.max(totalShares, shares) : shares;
+    if (total < value.minShares) return 0;
+    return value.total / (total * close) * 100;
+}
+
+/**
+ * 保有の行から、所有者×銘柄ごとの合計株数を出す（証券会社・口座をまたいで合算。所有者が違えば別の株主として分ける）。
+ * @param {Array<object>} rows holdings.csv の行（owner,code,shares）
+ * @returns {Map<string, number>} キーは `${owner}|${code}`
+ */
+export function sumSharesByOwnerCode(rows) {
+    const map = new Map();
+    (rows || []).forEach(r => {
+        const n = Number(r.shares);
+        if (!r.code || !(n > 0)) return;
+        const key = `${r.owner || ''}|${r.code}`;
+        map.set(key, (map.get(key) || 0) + n);
+    });
+    return map;
 }
 
 /**
