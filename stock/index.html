@@ -7,7 +7,7 @@
     <!-- 2026-09-09：css/style.css・js/app.jsの「?v=N」はキャッシュバスティング用。JS/CSSを編集した際は
          js/app.js冒頭のコメントの手順に従い、ここも含めて全箇所を同じ新しい値に一括で書き換えること。
          marked.min.jsはCDN側でバージョン管理されるサードパーティのため対象外。 -->
-    <link rel="stylesheet" href="css/style.css?v=74">
+    <link rel="stylesheet" href="css/style.css?v=75">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -678,6 +678,8 @@
                 <div class="update-form-row">
                     <label>銘柄（保有中の優待銘柄）</label>
                     <select id="yutairec-pick"></select>
+                    <!-- 選んだ銘柄のかぶらいふの個別ページ（yutai.csvのsource_url。無い銘柄は出さない。2026-12-30、brain #-701） -->
+                    <a id="yutairec-source-link" target="_blank" rel="noopener noreferrer" style="display:none">かぶらいふで優待を見る</a>
                 </div>
                 <div class="update-form-row">
                     <label>所有者</label>
@@ -1617,6 +1619,6 @@
     </main>
 </div>
 
-<script type="module" src="js/app.js?v=74"></script>
+<script type="module" src="js/app.js?v=75"></script>
 </body>
 </html>

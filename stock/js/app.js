@@ -7,38 +7,38 @@
 // 文字列として個別に書く必要がある。JS/CSSを編集した際は、これらすべての「?v=N」を同じ新しい値に
 // 一括で書き換えること（例：sed的な一括置換、または該当箇所をgrepしてから1件ずつ更新）。
 // 現在のバージョン: 16
-import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=74';
+import { loadToken, saveToken, loadUserPw, saveUserPw } from './modules/storage.js?v=75';
 import {
     fetchFile, fetchFileIfExists, commitFile, onOfflineFallback, isOfflineMode
-} from './modules/github.js?v=74';
-import { registerShellWorker } from './modules/shell.js?v=74';
-import { parseCsv, stringifyCsv } from './modules/csv.js?v=74';
-import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=74';
+} from './modules/github.js?v=75';
+import { registerShellWorker } from './modules/shell.js?v=75';
+import { parseCsv, stringifyCsv } from './modules/csv.js?v=75';
+import { parseSbiHoldingsCsv, parseRakutenHoldingsCsv } from './modules/brokerCsv.js?v=75';
 import {
     parseSbiDomesticRealizedGainsCsv, parseSbiForeignRealizedGainsCsv,
     parseSbiFundRealizedGainsCsv, parseRakutenRealizedGainsCsv, parseRakutenFundRealizedGainsCsv,
     parseSbiDividendCsv, parseRakutenDividendCsv, detectBrokerCsvKind,
-} from './modules/brokerCsv.js?v=74';
-import { summarizeHoldings } from './modules/holdingsSummary.js?v=74';
-import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=74';
-import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=74';
-import { selectNewPendingRows } from './modules/pendingMerge.js?v=74';
-import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=74';
-import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=74';
+} from './modules/brokerCsv.js?v=75';
+import { summarizeHoldings } from './modules/holdingsSummary.js?v=75';
+import { buildAttentionItems, FORECAST_STATUS_LABEL } from './modules/dashboardAttention.js?v=75';
+import { pickLatestScoreRecord, monthRange, sumRealizedGains } from './modules/dashboardRecent.js?v=75';
+import { selectNewPendingRows } from './modules/pendingMerge.js?v=75';
+import { calcDefensiveScore, REFERENCE_LABELS, buildHistogramBins } from './modules/defensiveScore.js?v=75';
+import { calcFinancialScore, FIN_ITEMS, FIN_TYPE_LABELS } from './modules/financialScore.js?v=75';
 import {
     buildDividendPickMap, buildRealizedPnlMap, buildScoreTargetRows, calcPortfolioScore, rankCandidates,
     buildLabelCandidatePool, matchesAccountSelection, simulateToTargetDividend,
-} from './modules/portfolioScore.js?v=74';
-import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=74';
+} from './modules/portfolioScore.js?v=75';
+import { buildRadarPoints, buildRadarAxisPoints, pointsToSvgAttr, buildStackedBarGeometry, computeNiceAxisMax } from './modules/chartGeometry.js?v=75';
 import {
     conditionRowFromParams, paramsFromConditionRow, pickMostUsedConditionRow, describeConditionAuto,
-} from './modules/scoreConditions.js?v=74';
-import { buildDividendCalendar } from './modules/dividendCalendar.js?v=74';
-import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=74';
-import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=74';
-import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=74';
-import { peerMetrics, pickPeers, peerMedianRow } from './modules/peerCompare.js?v=74';
-import { YUTAI_HISTORY_HEADERS, YUTAI_VALUE_SOURCE_LABEL, parseFaceValue, latestRightsMonth, yutaiAnnualValue, buildYutaiValueMap, candidateYutaiYield, holdingYutaiYield, sumSharesByOwnerCode, sumDividendAndYutai } from './modules/yutaiValue.js?v=74';
+} from './modules/scoreConditions.js?v=75';
+import { buildDividendCalendar } from './modules/dividendCalendar.js?v=75';
+import { mergeYutai, filterYutai, buildYutaiWatch, pickYutaiNews, YUTAI_NEWS_KIND_LABEL } from './modules/yutai.js?v=75';
+import { buildBreakevenRows, pickRecentCloses, buildBreakevenChartGeometry } from './modules/leverageEtf.js?v=75';
+import { buildSourceRows, SOURCE_STATE_LABEL } from './modules/sourceStatus.js?v=75';
+import { peerMetrics, pickPeers, peerMedianRow } from './modules/peerCompare.js?v=75';
+import { YUTAI_HISTORY_HEADERS, YUTAI_VALUE_SOURCE_LABEL, parseFaceValue, latestRightsMonth, yutaiAnnualValue, buildYutaiValueMap, candidateYutaiYield, holdingYutaiYield, sumSharesByOwnerCode, sumDividendAndYutai } from './modules/yutaiValue.js?v=75';
 
 // 2026-09-10追加：画面右上の「v-badge」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を
 // 返すため、キャッシュバスティングの値を別途手入力・同期する必要がない（?v=N更新時、ここは自動で追従する）。
@@ -5204,11 +5204,20 @@ function renderYutaiRecordPick() {
     }));
 }
 
+/** 銘柄のかぶらいふの個別ページ（優待DBのsource_url）へのリンクを出す。URLの無い銘柄は隠す（2026-12-30、brain #-701）。 */
+function showYutaiRecordSourceLink(code) {
+    const link = document.getElementById('yutairec-source-link');
+    if (!link) return;
+    const url = code ? yutaiValueInputs?.yutaiByCode.get(String(code).trim())?.source_url : '';
+    if (url) { link.href = url; link.style.display = ''; } else { link.removeAttribute('href'); link.style.display = 'none'; }
+}
+
 /** 選んだ銘柄の内容・額面・直近の権利月・今日の日付を入れる。 */
 function fillYutaiRecordFromPick() {
     const key = document.getElementById('yutairec-pick').value;
-    if (!key) return;
+    if (!key) { showYutaiRecordSourceLink(document.getElementById('yutairec-code').value); return; }
     const [owner, code] = key.split('|');
+    showYutaiRecordSourceLink(code);
     const y = yutaiValueInputs?.yutaiByCode.get(code);
     if (!y) return;
     const today = formatJstTimestamp().slice(0, 10);
@@ -5276,6 +5285,7 @@ function loadYutaiRecordIntoForm(id) {
     document.getElementById('yutairec-pick').value = '';
     document.getElementById('yutairec-face-note').textContent = '';
     document.getElementById('yutairec-form-title').textContent = `直す（ID: ${row.id}）`;
+    showYutaiRecordSourceLink(row.code);
     document.getElementById('yutairec-delete-btn').style.display = '';
     renderYutaiRecordTable();
 }
@@ -5287,6 +5297,7 @@ function clearYutaiRecordForm() {
     document.getElementById('yutairec-pick').value = '';
     document.getElementById('yutairec-face-note').textContent = '';
     document.getElementById('yutairec-form-title').textContent = '新しい記録';
+    showYutaiRecordSourceLink('');
     document.getElementById('yutairec-delete-btn').style.display = 'none';
     renderYutaiRecordTable();
 }
@@ -5303,6 +5314,7 @@ async function commitYutaiRecords(change, message) {
 
 document.getElementById('yutairec-reload-btn')?.addEventListener('click', loadYutaiRecords);
 document.getElementById('yutairec-pick')?.addEventListener('change', fillYutaiRecordFromPick);
+document.getElementById('yutairec-code')?.addEventListener('change', e => showYutaiRecordSourceLink(e.target.value));
 document.getElementById('yutairec-clear-btn')?.addEventListener('click', clearYutaiRecordForm);
 document.getElementById('yutairec-save-btn')?.addEventListener('click', async () => {
     const statusEl = document.getElementById('yutairec-save-status');
