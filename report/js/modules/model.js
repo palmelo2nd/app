@@ -98,7 +98,7 @@ export function folderOf(report) {
 // 3段目のある2段目に、3段目の無い報告書（分類の付け忘れ）があれば、3段目に「未分類」を出す
 export const UNSORTED = '未分類';
 // 3段目の並び（調べ物の分類。2026-12-26、ご本人了承の順。ここに無いものは後ろに名前順）
-const SUB_ORDER = ['投資・業界', '食べ物・お店', '旅行・おでかけ', '科学・技術', 'ネット・アプリ', '健康・からだ', '暮らし・制度', '社会・人物'];
+const SUB_ORDER = ['投資・業界', '食材', 'お店', '旅行・おでかけ', '科学・技術', 'ネット・アプリ', '健康・からだ', '暮らし・制度', '社会・人物'];
 export function folderTree(reports) {
     const m = new Map();
     reports.forEach(r => {
