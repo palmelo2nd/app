@@ -5,12 +5,16 @@
 // [FA-SET] 設定はメニューの一番下の「設定」にまとめる（#-672）。上から「更新」（未送信・再読込・キャッシュ更新）、「トークン」（3つのアプリ共通）、
 //   「設定」（予定表・家計簿の開閉）。開閉を開くと、そのアプリの枠をその場へ移して設定の画面だけを出す（ページは移らない。閉じると元へ戻す）。
 //   中のアプリのコードは変えず、同じドメインの枠に小さなCSSを差し込んで、中の「設定」の入口（下のタブ・右上の歯車）とトークン・その他の欄を隠す。
-// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 6
+// [FA-SET] トークンは共通のキー family_pat_token を正本にし、開くたびに APPS の各アプリの <アプリ>_pat_token が空なら写す（#-704）。
+//   新しいアプリを APPS に足しても、各端末でトークンを入れ直さずに使える。共通のキーが空なら、今ある各アプリのキー・index_fam のキーから拾う。
+// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 7
 
 const APPS = { yotei: '../yotei/index.html', kakeibo: '../kakeibo/index.html', kaimono: '../kaimono/index.html' };
 const TAB_KEY = 'family_tab';
 const SIDE_KEY = 'family_side';  // PC・タブレットでの開閉（open／closed）
-const VERSION = '6';
+const VERSION = '7';
+const TOKEN_KEY = 'family_pat_token';   // 共通のトークン（#-704）
+const INDEX_TOKEN_KEY = 'index_pat_token_family_data';   // index_fam が保存したもの
 const NAMES = { yotei: '予定表', kakeibo: '家計簿', kaimono: '買い物' };
 const frames = document.getElementById('frames');
 const settings = document.getElementById('settings');
@@ -62,7 +66,21 @@ function embed(frame) {
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function lsGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function pendingCount(app) { try { return JSON.parse(lsGet(`${app}_pending`) || '[]').length; } catch { return 0; } }
-function tokenSet() { return Object.keys(APPS).some(a => lsGet(`${a}_pat_token`)) || !!lsGet('index_pat_token_family_data'); }
+function tokenSet() { return !!lsGet(TOKEN_KEY) || Object.keys(APPS).some(a => lsGet(`${a}_pat_token`)) || !!lsGet(INDEX_TOKEN_KEY); }
+
+// [FA-SET] 共通のトークンを各アプリへ写す（枠を作る前に呼ぶ）。共通のキーが空なら、今あるキーから拾って埋める（今の端末で入れ直さないため）。
+//   各アプリのキーに値があるときは上書きしない（アプリ単独で入れ直したものを消さないため。上書きは「登録」のときだけ）
+function shareToken() {
+    try {
+        let tok = lsGet(TOKEN_KEY);
+        if (!tok) {
+            tok = Object.keys(APPS).map(a => lsGet(`${a}_pat_token`)).find(Boolean) || lsGet(INDEX_TOKEN_KEY);
+            if (!tok) return;
+            localStorage.setItem(TOKEN_KEY, tok);
+        }
+        for (const a of Object.keys(APPS)) if (!lsGet(`${a}_pat_token`)) localStorage.setItem(`${a}_pat_token`, tok);
+    } catch (e) { console.warn('トークンを写せませんでした', e); }
+}
 
 function openSettings() {
     renderSettings();
@@ -178,11 +196,11 @@ function closeInline() {
 function saveToken() {
     const v = document.getElementById('f-token').value.trim();
     if (!v) return;
-    try { for (const a of Object.keys(APPS)) localStorage.setItem(`${a}_pat_token`, v); }
+    try { localStorage.setItem(TOKEN_KEY, v); for (const a of Object.keys(APPS)) localStorage.setItem(`${a}_pat_token`, v); }
     catch (e) { alert(`保存できませんでした：${e.message}`); return; }
     document.querySelectorAll('iframe').forEach(f => f.contentWindow?.location.reload());
     renderSettings();
-    alert('トークンを登録しました（3つのアプリに入れました）');
+    alert(`トークンを登録しました（${Object.keys(APPS).map(a => NAMES[a] || a).join('・')}に入れました）`);
 }
 
 function reloadApps() {
@@ -230,5 +248,6 @@ initSide();
 
 buttons.forEach(b => b.onclick = () => { show(b.dataset.app); if (!wide.matches) setSide(false, false); });
 
+shareToken();
 show(new URL(location.href).searchParams.get('tab') || localStorage.getItem(TAB_KEY) || 'yotei');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service Workerを登録できませんでした', e));
