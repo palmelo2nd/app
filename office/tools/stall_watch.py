@@ -20,7 +20,8 @@ PROJECTS = Path.home() / ".claude" / "projects"
 PREFIX = "C--Users-fuji1-Desktop-office-"
 # 記録のフォルダ（office\<管理名>）→呼び名
 DEPTS = {"myself": "秘書", "app": "システム部", "book": "編集部", "research": "情報部", "study": "研究室",
-         "lab": "設計部", "idea": "企画部", "ops": "管理部", "assistant": "秘書補佐"}
+         "lab": "設計部", "idea": "企画部", "ops": "管理部", "assistant": "秘書補佐",
+         "blog": "第1事業部"}
 CHECK_SEC = 300        # 記録を見直す間隔（秒）
 FIVE_HOUR_KEEP_H = 24  # 5時間枠で止まってから、この時間を過ぎたら出さない（片付け忘れの古い会話を出し続けないため）
 OTHER_KEEP_H = 8 * 24  # 週の枠など
