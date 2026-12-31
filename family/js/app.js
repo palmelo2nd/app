@@ -14,7 +14,8 @@ const TAB_KEY = 'family_tab';
 const SIDE_KEY = 'family_side';  // PC・タブレットでの開閉（open／closed）
 const VERSION = '7';
 const TOKEN_KEY = 'family_pat_token';   // 共通のトークン（#-704）
-const INDEX_TOKEN_KEY = 'index_pat_token_family_data';   // index_fam が保存したもの
+const INDEX_TOKEN_KEY = 'index_pat_token_family_data';   // index_fam が保存したもの（familyの「登録」でもここに書き、1本にそろえる）
+const SEEN_KEY = 'family_pat_index_seen';   // 前に見た index_fam のトークン（入れ替えに気づくため）
 const NAMES = { yotei: '予定表', kakeibo: '家計簿', kaimono: '買い物' };
 const frames = document.getElementById('frames');
 const settings = document.getElementById('settings');
@@ -68,17 +69,25 @@ function lsGet(key) { try { return localStorage.getItem(key); } catch { return n
 function pendingCount(app) { try { return JSON.parse(lsGet(`${app}_pending`) || '[]').length; } catch { return 0; } }
 function tokenSet() { return !!lsGet(TOKEN_KEY) || Object.keys(APPS).some(a => lsGet(`${a}_pat_token`)) || !!lsGet(INDEX_TOKEN_KEY); }
 
-// [FA-SET] 共通のトークンを各アプリへ写す（枠を作る前に呼ぶ）。共通のキーが空なら、今あるキーから拾って埋める（今の端末で入れ直さないため）。
-//   各アプリのキーに値があるときは上書きしない（アプリ単独で入れ直したものを消さないため。上書きは「登録」のときだけ）
+// [FA-SET] 共通のトークンを各アプリへ写す（枠を作る前に呼ぶ。#-704）。
+//   - 共通のキーが空なら、各アプリのキー・index_fam のキーの順に拾って埋める（共通化の前からの端末で入れ直さないため）
+//   - index_fam でトークンを入れ替えたら（前に見た値と違えば）、それを新しい共通のトークンにする（期限の更新で古い値が残らないため）
+//   - 各アプリのキーは、空か、前の共通のトークンと同じとき（familyが写したもの）だけ書き換える。アプリ単独で別の値を入れたものは残す
 function shareToken() {
     try {
-        let tok = lsGet(TOKEN_KEY);
-        if (!tok) {
-            tok = Object.keys(APPS).map(a => lsGet(`${a}_pat_token`)).find(Boolean) || lsGet(INDEX_TOKEN_KEY);
-            if (!tok) return;
-            localStorage.setItem(TOKEN_KEY, tok);
+        const old = lsGet(TOKEN_KEY);
+        const idx = lsGet(INDEX_TOKEN_KEY);
+        const seen = lsGet(SEEN_KEY);
+        let tok = old;
+        if (!tok) tok = Object.keys(APPS).map(a => lsGet(`${a}_pat_token`)).find(Boolean) || idx;
+        else if (idx && seen !== null && idx !== seen) tok = idx;
+        if (idx && idx !== seen) localStorage.setItem(SEEN_KEY, idx);
+        if (!tok) return;
+        if (tok !== old) localStorage.setItem(TOKEN_KEY, tok);
+        for (const a of Object.keys(APPS)) {
+            const cur = lsGet(`${a}_pat_token`);
+            if (!cur || (old && cur === old)) localStorage.setItem(`${a}_pat_token`, tok);
         }
-        for (const a of Object.keys(APPS)) if (!lsGet(`${a}_pat_token`)) localStorage.setItem(`${a}_pat_token`, tok);
     } catch (e) { console.warn('トークンを写せませんでした', e); }
 }
 
@@ -196,7 +205,7 @@ function closeInline() {
 function saveToken() {
     const v = document.getElementById('f-token').value.trim();
     if (!v) return;
-    try { localStorage.setItem(TOKEN_KEY, v); for (const a of Object.keys(APPS)) localStorage.setItem(`${a}_pat_token`, v); }
+    try { localStorage.setItem(TOKEN_KEY, v); localStorage.setItem(INDEX_TOKEN_KEY, v); localStorage.setItem(SEEN_KEY, v); for (const a of Object.keys(APPS)) localStorage.setItem(`${a}_pat_token`, v); }
     catch (e) { alert(`保存できませんでした：${e.message}`); return; }
     document.querySelectorAll('iframe').forEach(f => f.contentWindow?.location.reload());
     renderSettings();
