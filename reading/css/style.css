@@ -1164,3 +1164,37 @@ mark.reader-highlight-pink   { background: #fbcfe8; }
   font-size: 12px;
   opacity: 0.75;
 }
+
+/* [RD-LEDGER] 本棚の下の本の台帳の表（済み・順番待ち。brain #-226）。行が多いので枠の中でスクロール */
+.ledger-table-wrap {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.ledger-table th,
+.ledger-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.ledger-table th {
+  position: sticky;
+  top: 0;
+  background: #f5f7fa;
+  white-space: nowrap;
+}
+.ledger-table td:first-child {
+  white-space: nowrap;
+}
+.ledger-note {
+  margin: 6px 0 0;
+  font-size: 0.8em;
+  color: #888;
+}

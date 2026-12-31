@@ -8,8 +8,8 @@
 // 章の中はファイル名の新しい順、題名の頭に【状態】）。どちらかを変えたら、もう片方も合わせる。
 // 章が状態ではなくジャンルなので、状態を変えても章と並びは変わらない（2026-12-14、brain #-500。それまでは章＝状態）。
 // 状態とジャンルの絞り込み（filterDetail）は画面だけで行い、写しには書かない。
-import { fetchFile, saveFile } from './github.js?v=21';
-import { parseFrontMatter, getSortedChapters, getSortedPages } from './dataModel.js?v=21';
+import { fetchFile, saveFile } from './github.js?v=22';
+import { parseFrontMatter, getSortedChapters, getSortedPages } from './dataModel.js?v=22';
 
 export const REPORT_STATUSES = ['未確認', '保留', '承認', '却下'];
 const STATUS_RE = /確認：\s*(未確認|保留|承認|却下)/;

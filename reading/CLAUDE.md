@@ -17,6 +17,7 @@
 | `[RD-CRYPT]` | bookの暗号化版（book_data） | `docs/crypt.md` | `js/modules/crypto.js`・`js/modes/book.js` |
 | `[RD-BOOK]` | bookのデータ（本の一覧・ページ・既読・マーカー） | `docs/book_data.md` | `js/modes/book.js`・`js/modules/dataModel.js`・`js/modules/github.js`・`js/modules/storage.js` |
 | `[RD-SHELF]` | 本棚（カード一覧・進捗表示） | `docs/bookshelf.md` | `js/modes/book.js` |
+| `[RD-LEDGER]` | 本棚の下の本の台帳の表（済み・順番待ち。logのl04の写しを読む） | `docs/bookshelf.md` | `js/modes/book.js` |
 | `[RD-FIG]` | 図版（ページ画像） | `docs/figures.md` | `js/modes/book.js` |
 | `[RD-NEWS]` | 新聞ビュー（日経新聞・アーカイブ・テーマ記事） | `docs/newspaper.md` | `js/modes/book.js` |
 | `[RD-OFFLINE]` | 端末に保存した本・圏外（SW） | `docs/offline.md` | `js/modules/offline.js`・`js/modules/shell.js`・`sw.js` |

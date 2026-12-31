@@ -1,19 +1,19 @@
-// [RD-CRYPT][RD-BOOK][RD-SHELF][RD-FIG][RD-NEWS][RD-TABS] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
+// [RD-CRYPT][RD-BOOK][RD-SHELF][RD-LEDGER][RD-FIG][RD-NEWS][RD-TABS] 機能の記号（資料はreading/CLAUDE.mdの機能の索引。2026-12-01、brain #-223）
 // readingの「book」（書籍・新聞・講義ノート）。旧bookアプリ（v33）を2026-11-17に移した（brain #1695）。
 // JS/CSSを変更した際は、index.html・js/app.js・各modeの?v=Nを同じ値に揃えること（brain/cook等と同じ方式）。
 import {
     loadToken, saveToken, loadCache, saveCache, loadImageCache, saveImageCache, clearImageCache,
     loadEncKey, saveEncKey, loadProgress, saveProgress
-} from '../modules/storage.js?v=21';
-import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=21';
-import * as offline from '../modules/offline.js?v=21';
-import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=21';
-import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=21';
+} from '../modules/storage.js?v=22';
+import { fetchFile, saveFile, fetchImageDataUrl, fetchBlob, listDir } from '../modules/github.js?v=22';
+import * as offline from '../modules/offline.js?v=22';
+import { listShelfEntries, shelfEntrySize, shelfFileCount, refreshShelf, removeShelf, isShelfStale } from '../modules/shelfOffline.js?v=22';
+import { deriveKeyBase64, importKey, decryptToText, encryptText, decryptToDataUrl, mergeState, extractState } from '../modules/crypto.js?v=22';
 import {
     parseFrontMatter, stringifyBookFile,
     getSortedChapters, getSortedPages, computeProgress
-} from '../modules/dataModel.js?v=21';
-import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=21';
+} from '../modules/dataModel.js?v=22';
+import { makeDiagramsZoomable } from '../modules/diagramZoom.js?v=22';
 
 // 画面右上の「vバッジ」表示。import.meta.urlはこのモジュール自身の完全URL（?v=N込み）を返すため、
 // キャッシュバスティングの値を別途手入力・同期する必要がない（brainと同じ方式）。
@@ -195,6 +195,7 @@ async function loadBooks(token, silent = false) {
         setNetworkStatus('<span class="status-badge online-badge">オンライン（最新）</span>');
         renderShelf();
         checkSavedBooksForUpdates();
+        loadLedger(token);
     } catch (error) {
         console.error(error);
         const cached = loadCache(cacheId('books'));
@@ -873,6 +874,7 @@ function renderShelf() {
     content.innerHTML = `
         <h2 class="shelf-title">本棚</h2>
         <div id="shelf-groups"></div>
+        <div id="book-ledger"></div>
         <div id="offline-shelf-list"></div>
     `;
     const groupsEl = document.getElementById('shelf-groups');
@@ -897,7 +899,90 @@ function renderShelf() {
         groupsEl.appendChild(section);
         appendShelfCards(section.querySelector('.shelf-grid'), books);
     }
+    renderLedger();
     renderOfflineShelfList();
+}
+
+// ===== [RD-LEDGER] 本の台帳の表（済み・順番待ち。brain #-226） =====
+// 正本は編集部の office/book/台帳.md。readingの写し（app_dataの reading/04_log/l04_本の台帳.md。reading_copy.pyが5分おきに作る）を読み、
+// 「## 本棚（書き写し済み）」「## 順番待ち（…）」の2ページのMarkdownの表を出す。書き込みはしない
+const LEDGER_REPO = 'app_data';
+const LEDGER_PATH = 'reading/04_log/l04_本の台帳.md';
+const LEDGER_OPEN_KEY = 'book_ledger_open'; // 開いている表（'done'・'queue'）。最初は閉じる
+let ledgerData = null; // { done:{head,rows}, queue:{head,rows}, copied }
+
+async function loadLedger(token) {
+    try {
+        const { content, sha } = await fetchFile(token, OWNER, LEDGER_REPO, LEDGER_PATH);
+        saveCache('ledger', content, sha);
+        ledgerData = parseLedger(content);
+    } catch (error) {
+        console.error(error); // 通信できないときは前回の写し（renderLedgerがキャッシュを読む）
+    }
+    if (!selectedBook) renderLedger();
+}
+
+function parseLedger(text) {
+    const pages = parseFrontMatter(text).data.pageData || [];
+    const find = (prefix) => pages.find(p => String(p['表示ページ'] || '').startsWith(prefix));
+    const copied = (find('本棚')?.['本文'] || '').match(/写しの作成 ([\d-]+ [\d:]+)/)?.[1] || '';
+    return { done: parseMdTable(find('本棚')?.['本文']), queue: parseMdTable(find('順番待ち')?.['本文']), copied };
+}
+
+// Markdownの表（最初の見出し行＋区切り行のあとの「|」で始まる行）を { head, rows } にする。表が途中で空行で切れても続けて読む
+function parseMdTable(body) {
+    const out = { head: [], rows: [] };
+    if (!body) return out;
+    const cellsOf = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim().replace(/`/g, ''));
+    for (const line of body.split('\n')) {
+        if (!line.trim().startsWith('|')) continue;
+        const cells = cellsOf(line);
+        if (cells.every(c => /^:?-{3,}:?$/.test(c))) continue; // 区切り行
+        if (!out.head.length) { out.head = cells; continue; }
+        if (cells.join('|') === out.head.join('|')) continue; // 見出し行の繰り返し
+        out.rows.push(cells);
+    }
+    return out;
+}
+
+function renderLedger() {
+    const el = document.getElementById('book-ledger');
+    if (!el) return;
+    if (!ledgerData) {
+        const cached = loadCache('ledger');
+        if (cached) { try { ledgerData = parseLedger(cached.content); } catch (e) { console.error(e); } }
+    }
+    if (!ledgerData) { el.innerHTML = ''; return; }
+    let open = [];
+    try { open = JSON.parse(localStorage.getItem(LEDGER_OPEN_KEY)) || []; } catch { open = []; }
+    // 済みは番号・旧番号・書名・分野・状態、順番待ちは順・書名・備考を出す（F:の場所は出さない）
+    const sections = [
+        { key: 'done', title: '本の台帳：済み（書き写し済み）', table: ledgerData.done, cols: ['番号', '旧番号', '書名', '分野', '状態'] },
+        { key: 'queue', title: '本の台帳：順番待ち', table: ledgerData.queue, cols: ['順', '書名', '備考'] },
+    ];
+    el.innerHTML = '';
+    for (const sec of sections) {
+        const idx = sec.cols.map(c => sec.table.head.indexOf(c)).filter(i => i >= 0);
+        const details = document.createElement('details');
+        details.className = 'shelf-group ledger-group';
+        details.open = open.includes(sec.key);
+        const rowsHtml = sec.table.rows.map(r => `<tr>${idx.map(i => `<td>${escapeHtml(r[i] || '')}</td>`).join('')}</tr>`).join('');
+        details.innerHTML = `
+            <summary class="shelf-group-title">${escapeHtml(sec.title)}<span class="shelf-group-count">${sec.table.rows.length}冊</span></summary>
+            <div class="ledger-table-wrap"><table class="ledger-table">
+                <thead><tr>${idx.map(i => `<th>${escapeHtml(sec.table.head[i])}</th>`).join('')}</tr></thead>
+                <tbody>${rowsHtml || `<tr><td colspan="${idx.length || 1}">（なし）</td></tr>`}</tbody>
+            </table></div>
+            <p class="ledger-note">編集部の台帳（office/book/台帳.md）の写し${ledgerData.copied ? `（${escapeHtml(ledgerData.copied)}時点）` : ''}。台帳を書き換えると5分ほどで追いつきます</p>
+        `;
+        details.addEventListener('toggle', () => {
+            const set = new Set(open);
+            if (details.open) set.add(sec.key); else set.delete(sec.key);
+            open = [...set];
+            try { localStorage.setItem(LEDGER_OPEN_KEY, JSON.stringify(open)); } catch { /* 覚えられなくても表示は続ける */ }
+        });
+        el.appendChild(details);
+    }
 }
 
 const SHELF_CATEGORIES = ['新聞', 'テーマ記事', '学習', '調査と情報収集', '記録']; // テーマ記事は2026-12-08、brain #-406（1テーマ1冊）
