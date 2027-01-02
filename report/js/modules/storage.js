@@ -1,6 +1,6 @@
 // [RP-DATA] 機能の記号（資料はreport/docs/inbox.md。2026-12-22、brain #-618）
 // (1) インポート
-import { idbGet, idbSet } from './idb.js?v=5';
+import { idbGet, idbSet } from './idb.js?v=6';
 // 端末への保存。報告書の写しはIndexedDB（データベース report）、ほか（トークン・絞り込み・未送信）はlocalStorage。
 // localStorageのキーはすべて report_ で始める（キャッシュ更新で他のアプリに触れないため）。
 

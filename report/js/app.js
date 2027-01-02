@@ -6,12 +6,12 @@
 // [RP-SEARCH] 一覧の上の検索（入れるとフォルダ・状態の絞り込みを外して全部から探す）。[RP-KEEP] お気に入り（☆）とメモ（本文の文を選んで残す）は
 // app_data/report/keep.md に置き、左のフォルダの「★ お気に入り」「メモ」で見返す（2026-12-26、brain #-653）。
 // JS/CSSを変更した際は、index.html・このファイルのimportの?v=Nを全部同じ新しい値に揃えること。
-import { fetchFile, saveFile, listDir } from './modules/github.js?v=5';
-import { loadToken, saveToken, loadFiles, saveFiles, loadFilter, saveFilter, loadPending, savePending, loadKeep, saveKeep } from './modules/storage.js?v=5';
+import { fetchFile, saveFile, listDir } from './modules/github.js?v=6';
+import { loadToken, saveToken, loadFiles, saveFiles, loadFilter, saveFilter, loadPending, savePending, loadKeep, saveKeep } from './modules/storage.js?v=6';
 import { STATUSES, ME, parseReport, openCount, applyStatus, applyReply, applyMark, nowStr, folderTree, inFolder,
     normalize, searchTerms, matches, snippet, hitRanges,
-    KEEP_PATH, parseKeep, applyFav, applyMemoAdd, applyMemoEdit, applyMemoDelete } from './modules/model.js?v=5';
-import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=5';
+    KEEP_PATH, parseKeep, applyFav, applyMemoAdd, applyMemoEdit, applyMemoDelete } from './modules/model.js?v=6';
+import { registerShellWorker, requestPersistentStorage } from './modules/shell.js?v=6';
 
 const CURRENT_VERSION = new URL(import.meta.url).searchParams.get('v');
 const versionBadgeEl = document.getElementById('app-version-badge');

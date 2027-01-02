@@ -83,7 +83,10 @@ export function openCount(report) {
 // 1段目：「アプリ」と各部署。2段目：アプリならアプリのフォルダ名、部署なら作業のジャンル（本・日経・調べ物…）。
 // ジャンルの無いもの（その他）はどのフォルダにも入らず、受信トレイに残る。
 export const APP_TOP = 'アプリ';
-const DEPT_ORDER = ['秘書', 'システム部', '編集部', '情報部', '研究室', '設計部', '企画部', '管理部', '秘書補佐'];
+const DEPT_ORDER = ['秘書', 'システム部', '編集部', '情報部', '研究室', '設計部', '企画部', '管理部', '秘書補佐', '第1事業部'];
+// ジャンルの1段目で、書いた部署によらず1段目を決めるもの（例：優待ブログは情報部・企画部が書いても第1事業部の下。2027-01-02、brain #-712）
+// 返信の届け先は今までどおりファイル名の部署
+const GENRE_OWNER = { '優待ブログ': '第1事業部' };
 
 // (4) アウトプット: [1段目, 2段目] か [1段目, 2段目, 3段目] か null（受信トレイ）
 // 部署のジャンルに2段目があれば3段目にする（例：情報部 ＞ 調べ物 ＞ 投資・業界。2026-12-26、brain #-653）
@@ -91,7 +94,8 @@ export function folderOf(report) {
     const [g0, g1] = report.genre;
     if (!g0 || g0 === 'その他') return null;
     if (g0 === APP_TOP) return [APP_TOP, g1 || 'その他'];
-    return g1 ? [report.dept || 'その他', g0, g1] : [report.dept || 'その他', g0];
+    const top = GENRE_OWNER[g0] || report.dept || 'その他';
+    return g1 ? [top, g0, g1] : [top, g0];
 }
 
 // フォルダの木 [{ name, children: [{ name, children: [{ name }] }] }]。アプリ→部署（呼び名の表の順）→そのほか、2段目・3段目は名前順
