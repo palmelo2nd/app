@@ -31,7 +31,7 @@
 | mokuhyo | 目標（人ごとの年・月の目標と、◯△✖の振り返り・次の期間への引き継ぎ・一覧。2027-01-02、brain #-715） | `family_data/mokuhyo/`（年ごとのJSON＋`people.json`）。入口はfamilyの左のメニュー | MH |
 | shogi | 将棋検討（研究ノート・KIF・評価値） | `app_data/shogi/`（1ノート1ファイル、暗号化。パスフレーズはreadingの本と同じ） | SG |
 | soudan | 相談（ルームと人ごとにClaudeへ聞くチャット。答えるのは家のPC） | `app_data/soudan/`（app_data固定。アプリとPCの両方が書く） | SD |
-| master・index_common | 全体マップ（master）と用途別の入口（index_my・index_fam・index_save の中身）。CLAUDE.mdなし（READMEを見る） | 読むだけ（各データリポジトリの`index/apps.json`、masterは全体マップの知らせ） | MA・IX |
+| master・index_common | 全体マップ（master）と用途別の入口（index_my・index_fam・index_save の中身）。CLAUDE.mdなし（READMEを見る） | 各データリポジトリの`index/apps.json`（一覧の並べ替えで順番だけ書く。形は`{"apps": [...]}`のまま。2027-01-03、brain #-716、`[IX-SORT]`）、masterは全体マップの知らせ（読むだけ） | MA・IX |
 | diary・typing・flickflock | CLAUDE.mdなし（READMEを見る）。diaryはsave向け（index_saveのメニュー。myからは2026-12-16に外した、brain #-547） | `app_data_repo`に従う | — |
 | kanzi-capacitor・typing-capacitor | kanzi・typingのネイティブアプリ化のラッパー | — | — |
 
