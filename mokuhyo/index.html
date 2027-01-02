@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2f6fed">
+<title>目標</title>
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<!-- 目標（mokuhyo）。家族が人ごとに年・月の目標を書いて共有し、区切りに◯△✖で振り返る。入口はfamilyの左のメニュー。2027-01-02、brain #-715 -->
+<div class="app">
+  <header class="head">
+    <span class="title">目標</span>
+    <button type="button" class="right" id="open-settings" title="設定" aria-label="設定">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
+    </button>
+  </header>
+  <div class="sync" id="sync" hidden></div>
+  <section class="settings" id="settings" hidden></section>
+  <nav class="nav" id="nav"></nav>
+  <div id="banner"></div>
+  <main id="main"></main>
+  <div class="people" id="people"></div>
+</div>
+
+<div class="sheet-back" id="sheet-back" hidden></div>
+<div class="sheet" id="sheet" hidden></div>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>

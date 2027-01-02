@@ -1,0 +1,122 @@
+/* 目標（mokuhyo）。色・文字・角はDESIGN.mdに沿う。2027-01-02、brain #-715 */
+:root {
+  --navy: #1a2744;
+  --accent: #2f6fed;
+  --border: #dfe3ea;
+  --muted: #6b7280;
+  --soft: #eef3fe;
+  --ok: #28a745;
+  --danger: #c0392b;
+  /* [MH-REVIEW] ◯△✖の色 */
+  --g-o: #2b9b5f;
+  --g-t: #e07b00;
+  --g-x: #c0392b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #f0f2f5; color: #333;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif; font-size: 13px; }
+button, input, select { font-family: inherit; }
+.app { max-width: 640px; margin: 0 auto; min-height: 100vh; background: #f7f8fa; padding-bottom: calc(env(safe-area-inset-bottom) + 40px); }
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 上の帯 */
+.head { position: relative; background: var(--accent); color: #fff; padding: calc(env(safe-area-inset-top) + 12px) 48px 12px 14px; }
+.head .title { font-size: 18px; font-weight: 600; }
+.head .right { position: absolute; right: 6px; bottom: 6px; background: none; border: none; color: #fff; padding: 6px; cursor: pointer; }
+.head .right svg { width: 22px; height: 22px; display: block; }
+.sync { background: #fff2cc; color: #7f6000; font-size: 12px; padding: 6px 12px; text-align: center; }
+.sync.err { background: #fce4d6; color: #9c4221; }
+
+/* 設定 */
+.settings { background: #fff; border-bottom: 1px solid var(--border); padding: 12px 14px; }
+.settings label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.settings .row { display: flex; gap: 6px; margin-bottom: 10px; }
+.settings input { flex: 1; min-width: 0; font-size: 16px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.note { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+
+.btn-main { flex: none; height: 38px; padding: 0 14px; border: none; border-radius: 8px; background: var(--ok); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn-sub { height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--navy); font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn-danger { color: var(--danger); }
+
+/* 月・年・一覧の切り替えと期間（上に止める） */
+.nav { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--border); padding: 8px 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: none; background: #fff; color: var(--navy); font-size: 14px; font-weight: 600; padding: 0 14px; height: 34px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--accent); color: #fff; }
+.per { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.per button { border: none; background: none; color: var(--navy); font-size: 20px; width: 34px; height: 34px; cursor: pointer; }
+.per .label { font-size: 15px; font-weight: 700; color: var(--navy); min-width: 88px; text-align: center; }
+.per .today { font-size: 12px; width: auto; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; height: 26px; color: var(--accent); }
+
+/* [MH-REVIEW] 振り返りの知らせ */
+.banner { margin: 8px 10px 0; background: #fff2cc; color: #7f6000; border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.banner.ok { background: #e6f4ea; color: #1e6b3a; }
+.banner .btn-sub { height: 32px; font-size: 13px; }
+
+/* [MH-VIEW] 人ごとの箱 */
+.card { background: #fff; border: 1px solid var(--border); border-radius: 10px; margin: 10px; padding: 10px 12px; }
+.card h2 { margin: 0 0 6px; font-size: 16px; color: var(--navy); display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tally { font-size: 12px; font-weight: 600; color: var(--muted); display: inline-flex; gap: 8px; }
+.gr-o { color: var(--g-o); } .gr-t { color: var(--g-t); } .gr-x { color: var(--g-x); }
+.goals { list-style: none; margin: 0; padding: 0; }
+.goal { border-bottom: 1px solid var(--border); padding: 6px 0; }
+.goal:last-child { border-bottom: none; }
+.goal.g-o { border-left: 3px solid var(--g-o); padding-left: 6px; }
+.goal.g-t { border-left: 3px solid var(--g-t); padding-left: 6px; }
+.goal.g-x { border-left: 3px solid var(--g-x); padding-left: 6px; }
+.gmain { display: flex; align-items: center; gap: 4px; }
+.gtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gtext .t { font-size: 15px; line-height: 1.4; word-break: break-all; }
+.gtext .note, .rev { font-size: 12px; color: var(--muted); word-break: break-all; }
+.rev { display: block; margin-top: 2px; }
+.tag { align-self: flex-start; font-size: 11px; color: var(--accent); background: var(--soft); border-radius: 999px; padding: 1px 8px; }
+.mark { flex: none; font-size: 18px; font-weight: 700; width: 26px; text-align: center; }
+.grades { flex: none; display: flex; gap: 4px; }
+.gr { width: 38px; height: 36px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 17px; font-weight: 700; cursor: pointer; padding: 0; }
+.gr.on.gr-o { background: var(--g-o); border-color: var(--g-o); color: #fff; }
+.gr.on.gr-t { background: var(--g-t); border-color: var(--g-t); color: #fff; }
+.gr.on.gr-x { background: var(--g-x); border-color: var(--g-x); color: #fff; }
+.menu { flex: none; width: 32px; height: 36px; border: none; background: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 0; }
+.rev-in { width: 100%; margin-top: 6px; font-size: 16px; height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; }
+.empty { color: var(--muted); padding: 10px 0; font-size: 13px; list-style: none; }
+
+/* [MH-REVIEW] 前の期間から引き継ぐ */
+.carry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; }
+.carry small { color: var(--muted); font-size: 12px; width: 100%; }
+.chip { border: 1px dashed var(--accent); background: var(--soft); color: var(--accent); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.chip i { font-style: normal; font-weight: 700; margin-left: 4px; }
+
+.add { display: flex; gap: 6px; margin-top: 8px; }
+.add input { flex: 1; min-width: 0; font-size: 16px; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; }
+.next { text-align: center; padding: 6px 10px 12px; }
+
+/* [MH-LIST] 一覧 */
+.lblock { border-top: 1px solid var(--border); padding: 6px 0; }
+.lblock h3 { margin: 0 0 4px; font-size: 13px; display: flex; align-items: baseline; gap: 10px; }
+.plink { border: none; background: none; padding: 0; color: var(--accent); font-size: 14px; font-weight: 700; cursor: pointer; }
+.lgoals { list-style: none; margin: 0; padding: 0; }
+.lgoals li { display: flex; gap: 6px; padding: 2px 0; font-size: 14px; }
+.lgoals .mark { font-size: 15px; width: 20px; }
+.lgoals .mark.gr-none { color: #b4bac5; }
+.lgoals .t { flex: 1; min-width: 0; word-break: break-all; }
+
+/* [MH-PEOPLE] 人の名前 */
+.people { margin: 16px 10px 0; }
+.people summary { color: var(--muted); font-size: 13px; cursor: pointer; padding: 6px 0; }
+.prow { display: flex; gap: 6px; margin: 6px 0; }
+.prow input { flex: 1; min-width: 0; font-size: 16px; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; }
+
+/* [MH-EDIT] 下から出る小さい画面 */
+.sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 30; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 10px 10px 0 0; max-width: 640px; margin: 0 auto;
+  padding: 14px 16px calc(env(safe-area-inset-bottom) + 14px); box-shadow: 0 -4px 16px rgba(0,0,0,.12); max-height: 90vh; overflow-y: auto; }
+.sheet h3 { margin: 0 0 10px; font-size: 15px; color: var(--navy); }
+.sheet .fields { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.sheet label, .sheet .lab { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.sheet input { font-size: 16px; height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; color: #333; }
+.sheet .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet .btns .btn-main { height: 36px; }
+.sheet .btns .spacer { flex: 1; }
+.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); background: rgba(30,42,56,.92); color: #fff;
+  padding: 8px 16px; border-radius: 999px; font-size: 13px; z-index: 40; }

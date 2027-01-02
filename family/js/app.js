@@ -1,22 +1,22 @@
-// family（家族用アプリの入口）。2026-12-28。左のサイドメニュー（#-672で上のタブから変更）で予定表（../yotei/）・家計簿（../kakeibo/）・買い物リスト（../kaimono/、#-672）を切り替え、右の枠（iframe）に出す。
+// family（家族用アプリの入口）。2026-12-28。左のサイドメニュー（#-672で上のタブから変更）で予定表（../yotei/）・家計簿（../kakeibo/）・買い物リスト（../kaimono/、#-672）・目標（../mokuhyo/、#-715）を切り替え、右の枠（iframe）に出す。
 // 各アプリのコードは変えない（同じドメインなので、トークン・端末の保存・未送信はそれぞれのアプリのものをそのまま使う）。
 // 枠は初めて開いたときに作り、切り替えても消さない（入力の途中が消えないように）。最後に開いたタブを覚え、次はそこから始める。
 // [FA-SIDE] メニューは開閉式（#-672）。スマホは閉じて始め、開くと枠の上に重ねる（選ぶと閉じる）。PC・タブレットは開閉を覚える。
-// [FA-SET] 設定はメニューの一番下の「設定」にまとめる（#-672）。上から「更新」（未送信・再読込・キャッシュ更新）、「トークン」（3つのアプリ共通）、
+// [FA-SET] 設定はメニューの一番下の「設定」にまとめる（#-672）。上から「更新」（未送信・再読込・キャッシュ更新）、「トークン」（全部のアプリ共通）、
 //   「設定」（予定表・家計簿の開閉）。開閉を開くと、そのアプリの枠をその場へ移して設定の画面だけを出す（ページは移らない。閉じると元へ戻す）。
 //   中のアプリのコードは変えず、同じドメインの枠に小さなCSSを差し込んで、中の「設定」の入口（下のタブ・右上の歯車）とトークン・その他の欄を隠す。
 // [FA-SET] トークンは共通のキー family_pat_token を正本にし、開くたびに APPS の各アプリの <アプリ>_pat_token が空なら写す（#-704）。
 //   新しいアプリを APPS に足しても、各端末でトークンを入れ直さずに使える。共通のキーが空なら、今ある各アプリのキー・index_fam のキーから拾う。
-// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 7
+// キャッシュバスティング：index.html と import の「?v=N」をそろえて上げる。現在のバージョン: 8
 
-const APPS = { yotei: '../yotei/index.html', kakeibo: '../kakeibo/index.html', kaimono: '../kaimono/index.html' };
+const APPS = { yotei: '../yotei/index.html', kakeibo: '../kakeibo/index.html', kaimono: '../kaimono/index.html', mokuhyo: '../mokuhyo/index.html' };
 const TAB_KEY = 'family_tab';
 const SIDE_KEY = 'family_side';  // PC・タブレットでの開閉（open／closed）
-const VERSION = '7';
+const VERSION = '8';
 const TOKEN_KEY = 'family_pat_token';   // 共通のトークン（#-704）
 const INDEX_TOKEN_KEY = 'index_pat_token_family_data';   // index_fam が保存したもの（familyの「登録」でもここに書き、1本にそろえる）
 const SEEN_KEY = 'family_pat_index_seen';   // 前に見た index_fam のトークン（入れ替えに気づくため）
-const NAMES = { yotei: '予定表', kakeibo: '家計簿', kaimono: '買い物' };
+const NAMES = { yotei: '予定表', kakeibo: '家計簿', kaimono: '買い物', mokuhyo: '目標' };
 const frames = document.getElementById('frames');
 const settings = document.getElementById('settings');
 const setButton = document.getElementById('open-set');
@@ -215,14 +215,14 @@ function saveToken() {
 function reloadApps() {
     document.querySelectorAll('iframe').forEach(f => f.contentWindow?.location.reload());
     renderSettings();
-    alert('3つのアプリを読み込み直しています');
+    alert('アプリを読み込み直しています');
 }
 
 async function resetCache() {
-    if (!confirm('メニューと3つのアプリを最新版にして読み込み直します。よろしいですか？（予定・明細・リストと未送信の入力は消えません）')) return;
+    if (!confirm('メニューと中のアプリを最新版にして読み込み直します。よろしいですか？（予定・明細・リスト・目標と未送信の入力は消えません）')) return;
     const names = ['family', ...Object.keys(APPS)];
     try {
-        if ('caches' in window) await Promise.all(names.map(n => caches.delete(`${n}-shell`)));   // この4つのアプリ本体のキャッシュだけ消す
+        if ('caches' in window) await Promise.all(names.map(n => caches.delete(`${n}-shell`)));   // familyと中のアプリの本体のキャッシュだけ消す
         if ('serviceWorker' in navigator) {
             const scopes = names.map(n => new URL(`../${n}/`, location.href).href);
             const regs = await navigator.serviceWorker.getRegistrations();
