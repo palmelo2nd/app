@@ -86,6 +86,17 @@ body {
 .app-link-offline { font-size: 11px; color: #a52626; margin-top: 6px; }
 .app-links-note { grid-column: 1 / -1; margin: 0; }
 
+/* [IX-SORT] 並べ替え（2027-01-03、brain #-716。js/app.js）：一覧の下の小さなボタンと、並べ替え中の1列の並び */
+.app-links-sortbar { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.app-links-sortbar button { padding: 4px 12px; font-size: 12px; font-family: inherit; border: 1px solid #ccd; border-radius: 6px; background: #fff; color: #555; cursor: pointer; }
+.app-links-sortbar .app-sort-save { background: #1a2744; border-color: #1a2744; color: #fff; font-weight: 600; font-size: 14px; padding: 6px 18px; }
+.app-links-sortbar .app-sort-cancel { font-size: 14px; padding: 6px 14px; }
+.app-links.app-links-sorting { grid-template-columns: 1fr; gap: 8px; max-width: 480px; }
+.app-sort-row { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; padding: 8px 10px 8px 14px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.app-sort-name { flex: 1; font-weight: bold; font-size: 15px; }
+.app-sort-row button { width: 40px; height: 36px; font-size: 16px; border: 1px solid #ccd; border-radius: 6px; background: #f7f8fb; color: #1a2744; cursor: pointer; }
+.app-sort-row button:disabled { opacity: 0.3; cursor: default; }
+
 /* メニュー未表示時の案内（用途別INDEX、2026-11-02） */
 .app-links-message {
     color: #666;

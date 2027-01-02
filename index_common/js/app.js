@@ -1,7 +1,8 @@
 // キャッシュバスティング：全import文・index.htmlの「?v=N」は同じ値に揃えて更新する（brain等と同じ方式）。
-// 現在のバージョン: 36
-import { loadToken, saveToken, activate } from './modules/storage.js?v=39';
-import { setupArea } from './modules/area.js?v=39';
+// 現在のバージョン: 40
+import { loadToken, saveToken, activate } from './modules/storage.js?v=40';
+import { setupArea } from './modules/area.js?v=40';
+import { saveOrder } from './modules/sort.js?v=40';
 
 // 用途別INDEX（2026-11-02）：index_my／index_fam／index_saveの各index.htmlが window.INDEX_CONFIG で
 // 用途（読むデータリポジトリ）を渡し、このファイルを共通で読み込む。メニューは各データリポジトリの
@@ -79,6 +80,7 @@ function saveMenuCache(ids) {
 function renderMessage(text) {
     const box = document.getElementById('app-links');
     box.innerHTML = '';
+    box.classList.remove('app-links-sorting');
     const p = document.createElement('p');
     p.className = 'app-links-message';
     p.textContent = text;
@@ -109,6 +111,7 @@ function showMenu(ids, fromCache) {
     // オフィスの入口（index_my）では「オフィス」自身は出さない（office/index.htmlはindex_myへ戻るだけのため。2026-12-16、brain #-546）
     const apps = ids.filter(id => !(CONFIG.area === 'office' && id === 'office')).map(id => APPS.find(a => a.id === id) || { id, name: id, desc: '' });
     if (apps.length === 0) return renderMessage('表示するアプリはまだありません。');
+    if (sorting) return;   // 並べ替えのあいだは描き直さない（動かした途中の並びを消さないため）
     renderLinks(apps, fromCache);
 }
 
@@ -116,6 +119,7 @@ function renderLinks(apps, fromCache) {
     const offline = !navigator.onLine || fromCache;
     const box = document.getElementById('app-links');
     box.innerHTML = '';
+    box.classList.remove('app-links-sorting');
     if (fromCache) {
         const note = document.createElement('p');
         note.className = 'app-links-message app-links-note';
@@ -141,6 +145,72 @@ function renderLinks(apps, fromCache) {
         }
         box.appendChild(a);
     });
+    // [IX-SORT] 並べ替えの入口。アプリが2つ以上あり、電波が届いているときだけ（並びはapps.jsonに書くため）
+    if (apps.length >= 2 && !offline) {
+        const bar = document.createElement('div');
+        bar.className = 'app-links-sortbar';
+        bar.innerHTML = '<button type="button" class="app-links-sort-btn">並べ替え</button>';
+        bar.querySelector('button').addEventListener('click', () => startSort(apps));
+        box.appendChild(bar);
+    }
+}
+
+// ===== [IX-SORT] アプリの並べ替え（2027-01-03、brain #-716）。↑↓で動かし「保存」でapps.jsonへ書く（全端末で同じ並び） =====
+let sorting = null;   // 並べ替え中のアプリの並び（null＝並べ替えていない）
+
+function startSort(apps) {
+    sorting = apps.slice();
+    renderSort();
+}
+function endSort() {
+    sorting = null;
+    if (shownIds) showMenu(shownIds, !navigator.onLine);
+}
+
+function renderSort(message = '') {
+    const box = document.getElementById('app-links');
+    box.innerHTML = '';
+    box.classList.add('app-links-sorting');
+    const head = document.createElement('p');
+    head.className = 'app-links-message app-links-note';
+    head.textContent = message || '↑↓で順番を動かして「保存」を押してください。ほかの端末でも同じ並びになります。';
+    box.appendChild(head);
+    sorting.forEach((app, i) => {
+        const row = document.createElement('div');
+        row.className = 'app-sort-row';
+        row.innerHTML = '<span class="app-sort-name"></span><button type="button" data-d="-1" aria-label="上へ">↑</button><button type="button" data-d="1" aria-label="下へ">↓</button>';
+        row.querySelector('.app-sort-name').textContent = app.name;
+        const [up, down] = row.querySelectorAll('button');
+        up.disabled = i === 0;
+        down.disabled = i === sorting.length - 1;
+        row.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+            const j = i + Number(b.dataset.d);
+            [sorting[i], sorting[j]] = [sorting[j], sorting[i]];
+            renderSort();
+        }));
+        box.appendChild(row);
+    });
+    const bar = document.createElement('div');
+    bar.className = 'app-links-sortbar';
+    bar.innerHTML = '<button type="button" class="app-sort-cancel">やめる</button><button type="button" class="app-sort-save">保存</button>';
+    bar.querySelector('.app-sort-cancel').addEventListener('click', endSort);
+    bar.querySelector('.app-sort-save').addEventListener('click', async (ev) => {
+        const token = loadToken(CONFIG.dataRepo);
+        if (!token) return alert('トークンを保存してから並べ替えてください');
+        if (!navigator.onLine) return alert('圏外のため保存できません。電波の届くところでもう一度押してください');
+        ev.target.disabled = true;
+        ev.target.textContent = '保存中…';
+        try {
+            const ids = await saveOrder({ owner: OWNER, repo: CONFIG.dataRepo, path: MENU_PATH, token, visible: sorting.map(a => a.id) });
+            saveMenuCache(ids);
+            shownIds = ids;
+            endSort();
+        } catch (error) {
+            console.error(error);
+            renderSort(`${error.message}`);
+        }
+    });
+    box.appendChild(bar);
 }
 
 // 電波が切れた・戻ったら描き直す（戻ったときは最新の一覧を取り直す）
