@@ -319,7 +319,7 @@ function saveReview(input) {
     const g = findGoal(input.dataset.review);
     const review = input.value.trim();
     if (!g || review === (g.review || '')) return;
-    commit(yearOf(g.period), { op: 'grade', id: g.id, grade: g.grade || '', review });
+    commit(yearOf(g.period), { op: 'grade', id: g.id, review });   // 印は送らない（ほかの端末が付けた印を消さないため）
     toast('振り返りを保存しました');
 }
 
@@ -388,7 +388,7 @@ function sheetAction(act) {
         const grade = $('#sheet').dataset.grade || '';
         closeSheet();
         if (text !== g.text || note !== (g.note || '')) commit(name, { op: 'edit', id: g.id, text, note });
-        if (grade !== (g.grade || '') || review !== (g.review || '')) commit(name, { op: 'grade', id: g.id, grade, review });
+        if (grade !== (g.grade || '') || review !== (g.review || '')) commit(name, { op: 'grade', id: g.id, ...(grade !== (g.grade || '') ? { grade } : {}), ...(review !== (g.review || '') ? { review } : {}) });   // 変えた欄だけ送る
     } else if (act === 'up' || act === 'down') {
         commit(name, { op: 'move', id: g.id, dir: act === 'up' ? -1 : 1 });
     } else if (act === 'delete') {

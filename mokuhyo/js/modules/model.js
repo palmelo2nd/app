@@ -57,7 +57,7 @@ export function newId(prefix = '') {
 
 /**
  * 目標の操作を当てる。当てる先が無い操作（ほかの端末で消された目標の直しなど）は何もしない。
- * op：{ op:'add', goal } ／ { op:'edit', id, text, note } ／ { op:'grade', id, grade, review? } ／ { op:'delete', id }
+ * op：{ op:'add', goal } ／ { op:'edit', id, text, note } ／ { op:'grade', id, grade?, review? } … 送った欄だけ当てる（メモだけの直しで、ほかの端末が付けた印を消さないため） ／ { op:'delete', id }
  *     { op:'move', id, dir:-1|1 } … 同じ人・同じ期間の中で1つ上・下へ
  * 引き継ぎ（from）は add のときに付ける。同じ元から同じ人・期間へ二重に引き継がない
  */
@@ -74,7 +74,7 @@ export function applyGoalOp(goals, op) {
         case 'edit':
             return goals.map(g => g.id !== op.id ? g : { ...g, text: op.text, note: op.note ?? g.note ?? '', ...stamp });
         case 'grade':
-            return goals.map(g => g.id !== op.id ? g : { ...g, grade: op.grade || '', ...(op.review !== undefined ? { review: op.review } : {}), ...stamp });
+            return goals.map(g => g.id !== op.id ? g : { ...g, ...(op.grade !== undefined ? { grade: op.grade || '' } : {}), ...(op.review !== undefined ? { review: op.review } : {}), ...stamp });
         case 'delete':
             return goals.filter(g => g.id !== op.id);
         case 'move': {
